@@ -6,6 +6,7 @@ import {
   GitBranch,
   MapPin,
   Network,
+  Pause,
   ScrollText,
   Shield,
   Swords,
@@ -30,6 +31,7 @@ interface Props {
   build: InventoryAndBuildSnapshot;
   catalog: CatalogResponse | null;
   livePlayer?: PlayerTickDto | null;
+  isPaused?: boolean;
   onBuildUpdated: (build: InventoryAndBuildSnapshot, toast: string) => void;
   onClose: () => void;
   lang?: UiLang;
@@ -41,6 +43,7 @@ export function CharacterDrawer({
   build,
   catalog,
   livePlayer,
+  isPaused = false,
   onBuildUpdated,
   onClose,
   lang = "en",
@@ -168,6 +171,12 @@ export function CharacterDrawer({
                   <MapPin size={12} aria-hidden="true" />
                   {areaLabel}
                 </span>
+                {isPaused && (
+                  <span className="char-status-pill ok">
+                    <Pause size={11} aria-hidden="true" />
+                    {t(lang, "gamePaused")}
+                  </span>
+                )}
               </div>
             </div>
 

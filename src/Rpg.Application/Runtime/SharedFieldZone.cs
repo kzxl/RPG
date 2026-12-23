@@ -16,6 +16,7 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
     private readonly Channel<Func<GameSessionController, Task>> _channel = Channel.CreateBounded<Func<GameSessionController, Task>>(new BoundedChannelOptions(256) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly object _occupantGate = new();
     private readonly Dictionary<Guid, Vector2> _occupants = new();
+    private readonly HashSet<Guid> _pausedOccupants = new();
     private readonly CancellationTokenSource _cts = new();
     private Task? _consumer;
     private Task? _ticker;
@@ -33,6 +34,16 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
     public ulong AreaSeed { get; }
     public int OccupantCount { get { lock (_occupantGate) return _occupants.Count; } }
     public bool IsDormant => OccupantCount == 0;
+    public bool IsSoloPaused
+    {
+        get
+        {
+            lock (_occupantGate)
+                return _occupants.Count == 1 &&
+                       _pausedOccupants.Count == 1 &&
+                       _occupants.Keys.All(id => _pausedOccupants.Contains(id));
+        }
+    }
     public DateTimeOffset? LastEmptyUtc { get { lock (_occupantGate) return _lastEmptyTicks == 0 ? null : new DateTimeOffset(_lastEmptyTicks, TimeSpan.Zero); } }
     public DateTimeOffset CreatedUtc { get; } = DateTimeOffset.UtcNow;
     public long CompletedTicks => Interlocked.Read(ref _ticks);
@@ -56,11 +67,37 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
         }
     }
 
+    public bool CanPauseSolo(Guid characterId)
+    {
+        lock (_occupantGate)
+            return _occupants.Count <= 1 && (_occupants.Count == 0 || _occupants.ContainsKey(characterId));
+    }
+
+    public bool SetCharacterPaused(Guid characterId, bool paused)
+    {
+        lock (_occupantGate)
+        {
+            if (paused)
+            {
+                if (_occupants.Count > 1)
+                {
+                    _pausedOccupants.Remove(characterId);
+                    return false;
+                }
+                _pausedOccupants.Add(characterId);
+                return _occupants.Count == 1 && _occupants.ContainsKey(characterId);
+            }
+            _pausedOccupants.Remove(characterId);
+            return false;
+        }
+    }
+
     public void LeaveOccupant(Guid characterId, DateTimeOffset? nowUtc = null)
     {
         lock (_occupantGate)
         {
             _occupants.Remove(characterId);
+            _pausedOccupants.Remove(characterId);
             if (_occupants.Count == 0)
                 _lastEmptyTicks = (nowUtc ?? DateTimeOffset.UtcNow).UtcTicks;
         }
@@ -221,9 +258,9 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(_cts.Token).ConfigureAwait(false))
             {
-                if (IsDormant)
+                if (IsDormant || IsSoloPaused)
                 {
-                    await Task.Delay(250, _cts.Token).ConfigureAwait(false);
+                    await Task.Delay(100, _cts.Token).ConfigureAwait(false);
                     continue;
                 }
                 await ExecuteAsync(session =>

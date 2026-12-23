@@ -100,7 +100,14 @@ public sealed partial class GameSessionController
     public void SetStatusToast(string message) => LastStatusToast = message;
     public float UiScalePercent { get; set; } = 100f;
     public bool IsRealTimeMode { get; set; } = false;
+    public bool IsPaused => Clock.IsPaused;
     public bool UseCastWindup { get; set; } = false;
+
+    public void SetPaused(bool paused)
+    {
+        Clock.IsPaused = paused;
+        if (paused) MoveTargetWorld = null;
+    }
     public List<string> RecentAudioVfxEvents { get; } = [];
     public List<Rpg.Application.Contracts.AudioVfxEventDto> SequencedAudioVfxEvents { get; } = [];
     public long BuildVersion { get; private set; }

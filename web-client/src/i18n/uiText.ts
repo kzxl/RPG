@@ -399,6 +399,7 @@ const EN_TEXT = {
   maxRankReached: "Maximum rank reached",
   noRanksToRefund: "No ranks to refund",
   saveUpToDate: "Build is up to date",
+  gamePaused: "Paused",
 } as const;
 
 export type UiTextKey = keyof typeof EN_TEXT;
@@ -800,6 +801,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   maxRankReached: "Đã đạt bậc tối đa",
   noRanksToRefund: "Không có bậc để hoàn lại",
   saveUpToDate: "Bản dựng đã được cập nhật",
+  gamePaused: "Tạm dừng",
 };
 
 export const UI_TEXT: Record<UiLang, Record<UiTextKey, string>> = {

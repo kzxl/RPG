@@ -227,7 +227,7 @@ public sealed partial class GameSessionController
 
     public int TickRealTime(float deltaSeconds)
     {
-        if (!IsRealTimeMode || !Player.IsAlive || deltaSeconds <= 0f) return 0;
+        if (!IsRealTimeMode || !Player.IsAlive || Clock.IsPaused || deltaSeconds <= 0f) return 0;
 
         _realTimeAccumulator += deltaSeconds;
         int ticks = 0;
@@ -247,6 +247,7 @@ public sealed partial class GameSessionController
 
     public void StepSimulationTicks(int tickCount = 30)
     {
+        if (Clock.IsPaused) return;
         float dt = (float)RuntimeConfig.FixedTickDelta;
         var combatantMap = new Dictionary<Guid, Combatant> { [Player.Id] = Player };
         foreach (var m in ActiveMonsters) combatantMap[m.Combatant.Id] = m.Combatant;

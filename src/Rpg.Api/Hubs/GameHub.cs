@@ -59,8 +59,16 @@ public sealed class GameHub : Hub
         {
             actor.OnClientConnected();
         }
+        if (actor.ActiveFieldZoneId is { } joinZoneId && _instances.FieldZones.GetZoneById(joinZoneId) is { } joinZone)
+        {
+            joinZone.SetCharacterPaused(actor.CharacterId, false);
+        }
 
-        var initial = await actor.ExecuteAsync(session => actor.BuildCurrentSnapshots(session, includeExplored: true));
+        var initial = await actor.ExecuteAsync(session =>
+        {
+            session.SetPaused(false);
+            return actor.BuildCurrentSnapshots(session, includeExplored: true);
+        });
         await Clients.Caller.SendAsync("MapTerrain", initial.Map);
         await Clients.Caller.SendAsync("WorldTick", initial.Tick);
     }
@@ -142,6 +150,11 @@ public sealed class GameHub : Hub
             var owned = _instances.GetOwnedActor(userId, instanceId);
             if (owned.Success && owned.Value != null)
             {
+                if (owned.Value.ActiveFieldZoneId is { } leaveZoneId && _instances.FieldZones.GetZoneById(leaveZoneId) is { } leaveZone)
+                {
+                    leaveZone.SetCharacterPaused(owned.Value.CharacterId, false);
+                }
+                await owned.Value.ExecuteAsync(s => { s.SetPaused(false); return true; });
                 owned.Value.OnClientDisconnected();
                 if (owned.Value.ConnectedClients == 0)
                 {
@@ -372,6 +385,36 @@ public sealed class GameHub : Hub
         }
     }
 
+    public async Task<bool> SetPaused(Guid instanceId, bool paused)
+    {
+        if (Context.User == null || !Context.User.TryGetUserId(out var userId)) return false;
+        var owned = _instances.GetOwnedActor(userId, instanceId);
+        if (!owned.Success || owned.Value == null) return false;
+
+        var actor = owned.Value;
+        var zone = actor.ActiveFieldZoneId is { } zoneId ? _instances.FieldZones.GetZoneById(zoneId) : null;
+        if (zone != null)
+        {
+            if (paused)
+            {
+                if (!zone.CanPauseSolo(actor.CharacterId))
+                {
+                    await actor.ExecuteAsync(s => { s.SetPaused(false); return true; });
+                    return false;
+                }
+                bool zonePaused = zone.SetCharacterPaused(actor.CharacterId, true);
+                await actor.ExecuteAsync(s => { s.SetPaused(zonePaused); return true; });
+                return zonePaused;
+            }
+            zone.SetCharacterPaused(actor.CharacterId, false);
+            await actor.ExecuteAsync(s => { s.SetPaused(false); return true; });
+            return false;
+        }
+
+        await actor.ExecuteAsync(s => { s.SetPaused(paused); return true; });
+        return paused;
+    }
+
     public Task StopAction(Guid instanceId)
     {
         if (Context.User == null || !Context.User.TryGetUserId(out var userId)) return Task.CompletedTask;
@@ -430,6 +473,11 @@ public sealed class GameHub : Hub
                 var owned = _instances.GetOwnedActor(userId, instanceId);
                 if (owned.Success && owned.Value != null)
                 {
+                    if (owned.Value.ActiveFieldZoneId is { } discZoneId && _instances.FieldZones.GetZoneById(discZoneId) is { } discZone)
+                    {
+                        discZone.SetCharacterPaused(owned.Value.CharacterId, false);
+                    }
+                    await owned.Value.ExecuteAsync(s => { s.SetPaused(false); return true; });
                     _instances.UnregisterConnection(instanceId, Context.ConnectionId);
                     owned.Value.OnClientDisconnected();
                     if (owned.Value.ConnectedClients == 0)

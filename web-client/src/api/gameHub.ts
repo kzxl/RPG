@@ -187,6 +187,16 @@ export class GameHubClient {
     );
   }
 
+  async setPaused(paused: boolean): Promise<boolean> {
+    if (!this.isConnected()) return false;
+    try {
+      const result = await this.connection!.invoke<boolean>("SetPaused", this.instanceId, paused);
+      return Boolean(result);
+    } catch {
+      return false;
+    }
+  }
+
   stopAction(): void {
     if (!this.isConnected()) return;
     void this.connection!.invoke("StopAction", this.instanceId).catch(() => {});

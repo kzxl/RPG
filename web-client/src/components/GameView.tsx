@@ -87,6 +87,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   const [announcement, setAnnouncement] = useState<SystemAnnouncementBanner | null>(null);
   const [evictedReason, setEvictedReason] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
+  const [isGamePaused, setIsGamePaused] = useState(false);
 
   const npcsRef = useRef<NpcDto[]>([]);
   const npcMarkersRef = useRef<Record<string, string> | undefined>(build.npcQuestMarkers);
@@ -322,6 +323,28 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     npcMarkersRef,
     pausedRef: loadingOpaqueRef,
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    if (drawer === "character" && connected) {
+      isDraggingMoveRef.current = false;
+      void hubRef.current?.setPaused(true).then((active) => {
+        if (!cancelled) setIsGamePaused(active);
+      });
+    } else {
+      setIsGamePaused(false);
+      if (connected) void hubRef.current?.setPaused(false);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [drawer, connected, hubRef]);
+
+  useEffect(() => {
+    return () => {
+      void hubRef.current?.setPaused(false);
+    };
+  }, [hubRef]);
 
   useEffect(() => {
     let cancelled = false;
@@ -792,6 +815,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           initialTab={charTab}
           catalog={catalog}
           livePlayer={tick.player}
+          isPaused={isGamePaused}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
           onClose={closeDrawer}
         />

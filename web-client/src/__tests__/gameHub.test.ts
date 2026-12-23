@@ -81,4 +81,15 @@ describe("GameHubClient", () => {
     expect(stopMock).toHaveBeenCalled();
     expect(invokeMock).not.toHaveBeenCalledWith("JoinInstance", "inst-strict");
   });
+
+  it("invokes SetPaused and returns server pause acknowledgement", async () => {
+    invokeMock.mockImplementationOnce(async () => undefined); // JoinInstance
+    invokeMock.mockImplementationOnce(async () => true); // SetPaused
+    const client = new GameHubClient();
+    await client.connect("inst-pause", noopHandlers);
+
+    const active = await client.setPaused(true);
+    expect(active).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("SetPaused", "inst-pause", true);
+  });
 });
