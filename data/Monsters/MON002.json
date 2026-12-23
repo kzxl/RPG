@@ -9,7 +9,7 @@
     "Fire": 25
   },
   "moveSpeedMeters": 3.2,
-  "aggroRadiusMeters": 12,
+  "aggroRadiusMeters": 10,
   "leashRadiusMeters": 30,
   "experienceReward": 32,
   "spawnCost": 1,
@@ -27,9 +27,9 @@
     {
       "skillId": "SKL001",
       "weight": 1.5,
-      "minRangeMeters": 2.5,
-      "maxRangeMeters": 12,
-      "idealRangeMeters": 8,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 7.5,
+      "idealRangeMeters": 5.8,
       "windupMs": 500,
       "recoveryMs": 400,
       "cooldownSeconds": 2.2,
@@ -39,5 +39,12 @@
       "unlockPhase": 1
     }
   ],
-  "phaseThresholds": []
+  "phaseThresholds": [],
+  "tags": [
+    "Cultist",
+    "Ranged",
+    "Caster",
+    "Fire"
+  ],
+  "dropTableIds": []
 }

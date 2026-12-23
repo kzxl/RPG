@@ -2,14 +2,17 @@
   "id": "SB02",
   "name": "loc.mon.sb02.name",
   "kind": "Boss",
-  "maxHealth": 9200,
-  "baseDamage": 165,
+  "maxHealth": 2000,
+  "baseDamage": 56,
   "attackSpeed": 1.15,
-  "baseResistances": {},
+  "baseResistances": {
+    "Acid": 25,
+    "Chaos": 20
+  },
   "moveSpeedMeters": 3.5,
-  "aggroRadiusMeters": 20,
+  "aggroRadiusMeters": 14,
   "leashRadiusMeters": 30,
-  "experienceReward": 2000,
+  "experienceReward": 900,
   "spawnCost": 20,
   "retreatThreshold": 0,
   "canFlee": false,
@@ -24,7 +27,7 @@
       "skillId": "SB02_STRIKE",
       "weight": 1,
       "minRangeMeters": 0,
-      "maxRangeMeters": 4,
+      "maxRangeMeters": 2.8,
       "idealRangeMeters": 1.8,
       "windupMs": 650,
       "recoveryMs": 450,
@@ -38,5 +41,11 @@
   "phaseThresholds": [
     0.66,
     0.33
-  ]
+  ],
+  "tags": [
+    "Boss",
+    "Beast",
+    "Blight"
+  ],
+  "dropTableIds": []
 }

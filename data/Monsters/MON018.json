@@ -1,0 +1,64 @@
+{
+  "id": "MON018",
+  "name": "loc.mon.mon018.name",
+  "kind": "EliteMonster",
+  "maxHealth": 195,
+  "baseDamage": 25,
+  "attackSpeed": 1.35,
+  "baseResistances": {
+    "Chaos": 40
+  },
+  "moveSpeedMeters": 4.8,
+  "aggroRadiusMeters": 12,
+  "leashRadiusMeters": 30,
+  "experienceReward": 160,
+  "spawnCost": 4,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Aggressive",
+  "skillIds": [
+    "SKL009"
+  ],
+  "skillEntries": [
+    {
+      "skillId": "SKL009",
+      "weight": 1.4,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 6.5,
+      "idealRangeMeters": 4.8,
+      "windupMs": 550,
+      "recoveryMs": 350,
+      "cooldownSeconds": 3.2,
+      "damageScale": 1.25,
+      "damageType": "Chaos",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    },
+    {
+      "skillId": "MS_RIFT_REAP",
+      "weight": 1.7,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 2.4,
+      "idealRangeMeters": 1.8,
+      "windupMs": 420,
+      "recoveryMs": 300,
+      "cooldownSeconds": 2,
+      "damageScale": 1.45,
+      "damageType": "Chaos",
+      "executeTargetHpBelow": 0.45,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Undead",
+    "Fast",
+    "Melee",
+    "Chaos"
+  ],
+  "dropTableIds": []
+}

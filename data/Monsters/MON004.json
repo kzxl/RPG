@@ -10,7 +10,7 @@
     "Chaos": 15
   },
   "moveSpeedMeters": 2.8,
-  "aggroRadiusMeters": 20,
+  "aggroRadiusMeters": 11,
   "leashRadiusMeters": 30,
   "experienceReward": 120,
   "spawnCost": 4,
@@ -29,8 +29,8 @@
       "skillId": "SKL007",
       "weight": 1.4,
       "minRangeMeters": 0,
-      "maxRangeMeters": 3,
-      "idealRangeMeters": 2,
+      "maxRangeMeters": 2.4,
+      "idealRangeMeters": 1.8,
       "windupMs": 550,
       "recoveryMs": 400,
       "cooldownSeconds": 3,
@@ -40,5 +40,12 @@
       "unlockPhase": 1
     }
   ],
-  "phaseThresholds": []
+  "phaseThresholds": [],
+  "tags": [
+    "Undead",
+    "Melee",
+    "Armored",
+    "Shielded"
+  ],
+  "dropTableIds": []
 }

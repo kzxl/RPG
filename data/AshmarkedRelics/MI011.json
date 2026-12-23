@@ -1,0 +1,32 @@
+{
+  "id": "MI011",
+  "name": "Cantor\u0027s Ash-Cowl",
+  "baseItemId": "BASE008",
+  "dropSourceMonsterIds": [
+    "MON009",
+    "MON008",
+    "B02"
+  ],
+  "dropChance": 0.06,
+  "implicitModifiers": [
+    {
+      "id": "MI011_FIRE",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "Fire",
+      "value": 0.28,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MI011_ALLR",
+      "type": "AllElementalResistance",
+      "mode": "Added",
+      "appliesTo": "All",
+      "value": 12,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "flavorText": "Brass-veiled hood worn by Choir singers beneath the crater ashfall."
+}

@@ -1,31 +1,39 @@
 {
   "id": "LTT_AR10_11",
   "kind": "Spawn",
-  "baseDropChance": 0.3,
+  "baseDropChance": 0.35,
+  "commonWeight": 600,
+  "magicWeight": 300,
+  "rareWeight": 95,
+  "uniqueWeight": 5,
   "entries": [
     {
-      "refId": "MON005",
-      "weight": 35,
-      "minCount": 1,
-      "maxCount": 2
+      "refId": "MON014",
+      "weight": 30,
+      "minCount": 2,
+      "maxCount": 3,
+      "minItemLevel": 1
     },
     {
-      "refId": "MON004",
-      "weight": 35,
-      "minCount": 1,
-      "maxCount": 2
-    },
-    {
-      "refId": "MON002",
+      "refId": "MON015",
       "weight": 20,
       "minCount": 1,
-      "maxCount": 2
+      "maxCount": 2,
+      "minItemLevel": 1
     },
     {
-      "refId": "MON001",
-      "weight": 10,
-      "minCount": 2,
-      "maxCount": 3
+      "refId": "MON013",
+      "weight": 25,
+      "minCount": 1,
+      "maxCount": 2,
+      "minItemLevel": 1
+    },
+    {
+      "refId": "MON005",
+      "weight": 25,
+      "minCount": 1,
+      "maxCount": 2,
+      "minItemLevel": 1
     }
   ],
   "bossGuarantees": null

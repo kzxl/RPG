@@ -1,0 +1,66 @@
+{
+  "id": "MON013",
+  "name": "loc.mon.mon013.name",
+  "kind": "EliteMonster",
+  "maxHealth": 210,
+  "baseDamage": 24,
+  "attackSpeed": 1,
+  "baseResistances": {
+    "Lightning": 45,
+    "Physical": 20
+  },
+  "moveSpeedMeters": 1.6,
+  "aggroRadiusMeters": 12.5,
+  "leashRadiusMeters": 30,
+  "experienceReward": 145,
+  "spawnCost": 4,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": true,
+  "aiBehavior": "Ranged",
+  "skillIds": [
+    "SKL003",
+    "SKL006"
+  ],
+  "skillEntries": [
+    {
+      "skillId": "SKL006",
+      "weight": 1.6,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 9,
+      "idealRangeMeters": 7,
+      "windupMs": 650,
+      "recoveryMs": 400,
+      "cooldownSeconds": 2.6,
+      "damageScale": 1.3,
+      "damageType": "Lightning",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    },
+    {
+      "skillId": "SKL003",
+      "weight": 1.3,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 8.5,
+      "idealRangeMeters": 6.5,
+      "windupMs": 500,
+      "recoveryMs": 350,
+      "cooldownSeconds": 2.2,
+      "damageScale": 1.1,
+      "damageType": "Lightning",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Construct",
+    "Ranged",
+    "Armored",
+    "Lightning"
+  ],
+  "dropTableIds": []
+}

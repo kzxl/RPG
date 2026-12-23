@@ -1,0 +1,32 @@
+{
+  "id": "MI007",
+  "name": "Rimeglass Scepter",
+  "baseItemId": "BASE002",
+  "dropSourceMonsterIds": [
+    "MON014",
+    "MON015",
+    "B05"
+  ],
+  "dropChance": 0.06,
+  "implicitModifiers": [
+    {
+      "id": "MI007_COLD",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "Cold",
+      "value": 0.36,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MI007_CRES",
+      "type": "ColdResistance",
+      "mode": "Added",
+      "appliesTo": "Cold",
+      "value": 12,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "flavorText": "Fractured Stillmere glass that holds winter inside its iron spine."
+}

@@ -1,4 +1,5 @@
 {
+  "isTown": false,
   "id": "AR12",
   "name": "loc.map.ar12.name",
   "kind": "EndgameMap",
@@ -7,7 +8,7 @@
   "layout": "Rooms",
   "sizePreset": "Large",
   "spawnBudget": 98,
-  "spawnTableId": "LTT_AR12_14",
+  "spawnTableId": "LTT_AR12",
   "lootTableId": "LOT_AR03",
   "mapModifiersAllowed": true,
   "maxMapModifiers": 5,

@@ -1,4 +1,5 @@
 {
+  "isTown": true,
   "id": "AR16",
   "name": "loc.map.ar16.name",
   "kind": "Campaign",
@@ -14,17 +15,37 @@
   "mapModifiersApplyToBoss": false,
   "respawnPolicy": "OnEnter",
   "exits": [
-    { "toAreaId": "AR08", "gate": "None" },
-    { "toAreaId": "AR03", "gate": "None" },
-    { "toAreaId": "AR09", "gate": "None" },
-    { "toAreaId": "AR10", "gate": "None" },
-    { "toAreaId": "AR04", "gate": "None" }
+    {
+      "toAreaId": "AR08",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR03",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR09",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR10",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR04",
+      "gate": "None"
+    }
   ],
   "bossId": null,
   "achievementIds": [],
   "endgameTierBase": 1,
   "spawnPoints": [],
-  "checkpoints": [{ "x": 0, "y": 0 }],
+  "checkpoints": [
+    {
+      "x": 0,
+      "y": 0
+    }
+  ],
   "vignetteKey": "vig.ar16",
   "motifKey": "motif.lamps"
 }

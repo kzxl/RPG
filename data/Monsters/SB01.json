@@ -2,14 +2,16 @@
   "id": "SB01",
   "name": "loc.mon.sb01.name",
   "kind": "Boss",
-  "maxHealth": 8500,
-  "baseDamage": 150,
+  "maxHealth": 1400,
+  "baseDamage": 42,
   "attackSpeed": 1.15,
-  "baseResistances": {},
+  "baseResistances": {
+    "Fire": 30
+  },
   "moveSpeedMeters": 3.5,
-  "aggroRadiusMeters": 20,
+  "aggroRadiusMeters": 14,
   "leashRadiusMeters": 30,
-  "experienceReward": 2000,
+  "experienceReward": 600,
   "spawnCost": 20,
   "retreatThreshold": 0,
   "canFlee": false,
@@ -24,7 +26,7 @@
       "skillId": "SB01_STRIKE",
       "weight": 1,
       "minRangeMeters": 0,
-      "maxRangeMeters": 4,
+      "maxRangeMeters": 2.8,
       "idealRangeMeters": 1.8,
       "windupMs": 650,
       "recoveryMs": 450,
@@ -38,5 +40,11 @@
   "phaseThresholds": [
     0.66,
     0.33
-  ]
+  ],
+  "tags": [
+    "Boss",
+    "Cultist",
+    "Fire"
+  ],
+  "dropTableIds": []
 }

@@ -1,0 +1,48 @@
+{
+  "id": "MON011",
+  "name": "loc.mon.mon011.name",
+  "kind": "NormalMonster",
+  "maxHealth": 48,
+  "baseDamage": 9,
+  "attackSpeed": 1.4,
+  "baseResistances": {
+    "Acid": 30
+  },
+  "moveSpeedMeters": 4.2,
+  "aggroRadiusMeters": 10,
+  "leashRadiusMeters": 30,
+  "experienceReward": 28,
+  "spawnCost": 1,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Aggressive",
+  "skillIds": [],
+  "skillEntries": [
+    {
+      "skillId": "MS_LEECH_BITE",
+      "weight": 1.1,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 1.9,
+      "idealRangeMeters": 1.4,
+      "windupMs": 420,
+      "recoveryMs": 280,
+      "cooldownSeconds": 1.5,
+      "damageScale": 1,
+      "damageType": "Acid",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Beast",
+    "Swarm",
+    "Blight",
+    "Melee"
+  ],
+  "dropTableIds": []
+}

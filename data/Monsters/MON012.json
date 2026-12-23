@@ -1,0 +1,63 @@
+{
+  "id": "MON012",
+  "name": "loc.mon.mon012.name",
+  "kind": "EliteMonster",
+  "maxHealth": 290,
+  "baseDamage": 21,
+  "attackSpeed": 0.85,
+  "baseResistances": {
+    "Physical": 35,
+    "Lightning": 15
+  },
+  "moveSpeedMeters": 2.6,
+  "aggroRadiusMeters": 11,
+  "leashRadiusMeters": 30,
+  "experienceReward": 140,
+  "spawnCost": 4,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": true,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Defensive",
+  "skillIds": [],
+  "skillEntries": [
+    {
+      "skillId": "MS_PHALANX_CHARGE",
+      "weight": 1.6,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 4.8,
+      "idealRangeMeters": 3.4,
+      "windupMs": 700,
+      "recoveryMs": 450,
+      "cooldownSeconds": 4,
+      "damageScale": 1.45,
+      "damageType": "Physical",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    },
+    {
+      "skillId": "MS_PHALANX_THRUST",
+      "weight": 1.2,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 2.4,
+      "idealRangeMeters": 1.8,
+      "windupMs": 500,
+      "recoveryMs": 350,
+      "cooldownSeconds": 2.2,
+      "damageScale": 1.15,
+      "damageType": "Physical",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Construct",
+    "Armored",
+    "Shielded",
+    "Melee"
+  ],
+  "dropTableIds": []
+}

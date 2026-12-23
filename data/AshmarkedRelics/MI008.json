@@ -1,0 +1,32 @@
+{
+  "id": "MI008",
+  "name": "Mire-Etched Grips",
+  "baseItemId": "BASE014",
+  "dropSourceMonsterIds": [
+    "MON016",
+    "MON017",
+    "MON011"
+  ],
+  "dropChance": 0.06,
+  "implicitModifiers": [
+    {
+      "id": "MI008_ACID",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "Acid",
+      "value": 0.3,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MI008_DOT",
+      "type": "DamageOverTime",
+      "mode": "Increased",
+      "appliesTo": "All",
+      "value": 0.22,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "flavorText": "Tanned hide gauntlets soaked in Weeping Fen seepage until their seams turned green."
+}

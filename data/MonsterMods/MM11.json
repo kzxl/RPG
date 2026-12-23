@@ -1,0 +1,25 @@
+{
+  "id": "MM11",
+  "name": "loc.mm.mm11.name",
+  "scope": "Offensive",
+  "weight": 90,
+  "modifiers": [
+    {
+      "id": "MM11",
+      "type": "AttackSpeed",
+      "mode": "Increased",
+      "appliesTo": "Attack",
+      "value": 0.25,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "effects": [],
+  "allowedTags": [
+    "Swarm",
+    "Beast"
+  ],
+  "excludedModIds": [],
+  "minAreaLevel": 1,
+  "rewardBonusMultiplier": 0.09
+}

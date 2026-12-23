@@ -1,0 +1,49 @@
+{
+  "id": "MON015",
+  "name": "loc.mon.mon015.name",
+  "kind": "EliteMonster",
+  "maxHealth": 320,
+  "baseDamage": 24,
+  "attackSpeed": 0.8,
+  "baseResistances": {
+    "Cold": 35,
+    "Physical": 20
+  },
+  "moveSpeedMeters": 2.5,
+  "aggroRadiusMeters": 11,
+  "leashRadiusMeters": 30,
+  "experienceReward": 150,
+  "spawnCost": 4,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": true,
+  "aiBehavior": "Defensive",
+  "skillIds": [],
+  "skillEntries": [
+    {
+      "skillId": "MS_GLACIER_SLAM",
+      "weight": 1.4,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 2.6,
+      "idealRangeMeters": 1.9,
+      "windupMs": 700,
+      "recoveryMs": 500,
+      "cooldownSeconds": 3.2,
+      "damageScale": 1.45,
+      "damageType": "Cold",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Elemental",
+    "Armored",
+    "Melee",
+    "Cold"
+  ],
+  "dropTableIds": []
+}

@@ -1,0 +1,47 @@
+{
+  "id": "MON006",
+  "name": "loc.mon.mon006.name",
+  "kind": "NormalMonster",
+  "maxHealth": 32,
+  "baseDamage": 6,
+  "attackSpeed": 1.45,
+  "baseResistances": {
+    "Fire": 15
+  },
+  "moveSpeedMeters": 5,
+  "aggroRadiusMeters": 10,
+  "leashRadiusMeters": 30,
+  "experienceReward": 18,
+  "spawnCost": 1,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Aggressive",
+  "skillIds": [],
+  "skillEntries": [
+    {
+      "skillId": "MS_SKITTER_NIP",
+      "weight": 1,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 1.8,
+      "idealRangeMeters": 1.3,
+      "windupMs": 400,
+      "recoveryMs": 250,
+      "cooldownSeconds": 1.1,
+      "damageScale": 0.9,
+      "damageType": "Physical",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Beast",
+    "Swarm",
+    "Melee"
+  ],
+  "dropTableIds": []
+}

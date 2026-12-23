@@ -7,7 +7,7 @@
   "attackSpeed": 1.15,
   "baseResistances": {},
   "moveSpeedMeters": 3.5,
-  "aggroRadiusMeters": 20,
+  "aggroRadiusMeters": 14,
   "leashRadiusMeters": 30,
   "experienceReward": 2000,
   "spawnCost": 20,
@@ -24,7 +24,7 @@
       "skillId": "B06_STRIKE",
       "weight": 1,
       "minRangeMeters": 0,
-      "maxRangeMeters": 4,
+      "maxRangeMeters": 2.8,
       "idealRangeMeters": 1.8,
       "windupMs": 650,
       "recoveryMs": 450,
@@ -38,5 +38,7 @@
   "phaseThresholds": [
     0.66,
     0.33
-  ]
+  ],
+  "tags": [],
+  "dropTableIds": []
 }

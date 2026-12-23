@@ -16,6 +16,17 @@ namespace Rpg.Application.Session;
 public sealed partial class GameSessionController
 {
     private int _flaskChargeKillCounter;
+    private readonly HashSet<Guid> _summonedMinionIds = [];
+    private readonly HashSet<Guid> _hymnBuffedIds = [];
+    private readonly List<PendingDeathBurst> _pendingDeathBursts = [];
+
+    private sealed record PendingDeathBurst(
+        System.Numerics.Vector2 Position,
+        float RadiusMeters,
+        float BaseDamage,
+        DamageType DamageType,
+        float RemainingSeconds,
+        string Label);
 
     public SkillExecutionResult CastSlotSkillOnTarget(int slotIndex, Guid? targetMonsterId, System.Numerics.Vector2? fallbackWorldMeters = null, bool standStill = false)
     {
@@ -369,13 +380,125 @@ public sealed partial class GameSessionController
                 }
             }
 
-            var intents = EnemyAi.Tick(dt, Clock, Player, ActiveMonsters, Rng, Events, bossController: WorldMap.CurrentBossController);
+            var intents = EnemyAi.Tick(dt, Clock, Player, ActiveMonsters, Rng, Events, hasLineOfSight: HasMapLineOfSight, bossController: WorldMap.CurrentBossController);
             foreach (var intent in intents)
             {
                 if (intent.Kind != AiIntentKind.CastIntent || intent.Skill == null) continue;
                 var attacker = ActiveMonsters.FirstOrDefault(m => m.Combatant.Id == intent.MonsterId);
                 if (attacker == null || !attacker.Combatant.IsAlive) continue;
+
+                // Support/Buffer skill (MON009 Choir Cantor): grants non-stacking ward & haste to nearby allies.
+                if (string.Equals(intent.Skill.SkillId, "MS_CHOIR_HYMN", StringComparison.OrdinalIgnoreCase))
+                {
+                    var allies = ActiveMonsters
+                        .Where(a => a.Combatant.IsAlive &&
+                                    a.Template.Kind != CombatantKind.Boss &&
+                                    System.Numerics.Vector2.DistanceSquared(a.Combatant.Position, attacker.Combatant.Position) <= 7.0f * 7.0f)
+                        .OrderBy(a => System.Numerics.Vector2.DistanceSquared(a.Combatant.Position, attacker.Combatant.Position))
+                        .Take(4)
+                        .ToList();
+                    if (allies.Count == 0) allies.Add(attacker);
+
+                    int buffed = 0;
+                    foreach (var ally in allies)
+                    {
+                        if (_hymnBuffedIds.Add(ally.Combatant.Id))
+                        {
+                            ally.Combatant.AddTemporaryModifier(new Rpg.Core.Modifiers.Modifier
+                            {
+                                Id = "CHOIR_HYMN_WARD",
+                                Type = ModifierType.AllElementalResistance,
+                                Mode = ModifierMode.Added,
+                                AppliesTo = "All",
+                                Value = 15f
+                            });
+                            ally.Combatant.AddTemporaryModifier(new Rpg.Core.Modifiers.Modifier
+                            {
+                                Id = "CHOIR_HYMN_HASTE",
+                                Type = ModifierType.AttackSpeed,
+                                Mode = ModifierMode.Increased,
+                                AppliesTo = "Attack",
+                                Value = 0.15f
+                            });
+                            ally.Combatant.RecomputeStats(preserveRatios: true);
+                            buffed++;
+                        }
+                    }
+
+                    VisualPings.Add(new SkillVisualPing(
+                        attacker.Combatant.Position, 7.0f, DamageType.Fire, IsBeneficial: true,
+                        0.75f, 0.75f, SkillId: "MS_CHOIR_HYMN", OriginMeters: attacker.Combatant.Position));
+                    AddFloatingNumber(
+                        buffed > 0 ? $"+WARD ({buffed})" : "+WARD",
+                        attacker.Combatant.Position + new System.Numerics.Vector2(0f, -0.9f),
+                        isCritical: false, isDot: false, isImmune: false);
+                    continue;
+                }
+
+                // Summoner skill (MON010 Ossuary Weaver): raises weakened MON001 thrall with strict cap.
+                if (string.Equals(intent.Skill.SkillId, "MS_OSSUARY_RAISE", StringComparison.OrdinalIgnoreCase))
+                {
+                    _summonedMinionIds.RemoveWhere(id => !ActiveMonsters.Any(x => x.Combatant.Id == id && x.Combatant.IsAlive));
+                    int nearbySummoned = ActiveMonsters.Count(x =>
+                        x.Combatant.IsAlive &&
+                        _summonedMinionIds.Contains(x.Combatant.Id) &&
+                        System.Numerics.Vector2.DistanceSquared(x.Combatant.Position, attacker.Combatant.Position) <= 16.0f * 16.0f);
+
+                    if (_summonedMinionIds.Count < 4 && nearbySummoned < 2 && Catalog.Monsters.TryGetValue("MON001", out var thrallTemplate))
+                    {
+                        float ang = Rng.NextFloat() * MathF.Tau;
+                        var spawnPos = ResolveMapMovement(
+                            attacker.Combatant.Position,
+                            attacker.Combatant.Position + new System.Numerics.Vector2(MathF.Cos(ang) * 2.2f, MathF.Sin(ang) * 2.2f));
+                        int minionLevel = Math.Max(1, WorldMap.EffectiveMonsterLevel - 2);
+                        var minion = MonsterEntity.CreateScaled(
+                            thrallTemplate, minionLevel, spawnPos, 9500 + (int)(Clock.TickCount % 1000),
+                            WorldMap.BuildSummedMonsterModifiers());
+                        minion.RewardExperienceMultiplier = 0.25f;
+                        minion.RewardLootMultiplier = 0f;
+                        minion.RegisterThreat(Player.Id, 10f, Clock.ElapsedSeconds);
+                        _summonedMinionIds.Add(minion.Combatant.Id);
+                        ActiveMonsters.Add(minion);
+                        combatantMap[minion.Combatant.Id] = minion.Combatant;
+
+                        VisualPings.Add(new SkillVisualPing(
+                            spawnPos, 1.8f, DamageType.Chaos, IsBeneficial: false,
+                            0.65f, 0.65f, SkillId: "MS_OSSUARY_RAISE", OriginMeters: attacker.Combatant.Position));
+                        AddFloatingNumber("RAISE!", spawnPos + new System.Numerics.Vector2(0f, -0.8f), isCritical: false, isDot: false, isImmune: false);
+                    }
+                    continue;
+                }
+
                 if (Player.IsImmuneToDamage) continue;
+
+                // Gap-closer lunge/charge skills advance the monster physically toward the player before striking.
+                if (intent.Skill.SkillId is "MS_HOUND_LUNGE" or "MS_SHARD_EXECUTE" or "MS_PHALANX_CHARGE")
+                {
+                    var delta = Player.Position - attacker.Combatant.Position;
+                    float curDist = delta.Length();
+                    if (curDist > 1.2f)
+                    {
+                        float stepDist = MathF.Min(3.5f, curDist - 1.1f);
+                        var lungeTarget = attacker.Combatant.Position + (delta / curDist) * stepDist;
+                        attacker.Combatant.Position = ResolveMapMovement(attacker.Combatant.Position, lungeTarget);
+                    }
+                }
+
+                // Belt-and-suspenders distance & line-of-sight gate at impact resolution.
+                float impactDist = System.Numerics.Vector2.Distance(attacker.Combatant.Position, Player.Position);
+                if (impactDist > EnemyAiSystem.ComputeHitReachMeters(intent.Skill) ||
+                    !HasMapLineOfSight(attacker.Combatant.Position, Player.Position))
+                {
+                    continue;
+                }
+
+                // Emit a visible projectile/spell ping for ranged monster attacks so origin is clear.
+                if (intent.Skill.MaxRangeMeters >= 4.0f)
+                {
+                    VisualPings.Add(new SkillVisualPing(
+                        Player.Position, 1.0f, intent.Skill.DamageType, IsBeneficial: false,
+                        0.35f, 0.35f, SkillId: intent.Skill.SkillId, OriginMeters: attacker.Combatant.Position));
+                }
 
                 float hitDmg = attacker.Template.BaseDamage * intent.Skill.DamageScale;
                 var enemyHit = DamagePipeline.CalculateHit(
@@ -395,6 +518,22 @@ public sealed partial class GameSessionController
                         enemyHit.IsCritical,
                         isDot: false,
                         isImmune: false);
+
+                    // Leech drain skill (MON011 Grave Leech): heals attacker on confirmed hit.
+                    if (string.Equals(intent.Skill.SkillId, "MS_LEECH_BITE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        float heal = MathF.Min(attacker.Combatant.MaxHealth * 0.08f, enemyHit.FinalDamage * 0.5f);
+                        float prevHp = attacker.Combatant.Health;
+                        attacker.Combatant.Health = MathF.Min(attacker.Combatant.MaxHealth, attacker.Combatant.Health + heal);
+                        float actualHeal = attacker.Combatant.Health - prevHp;
+                        if (actualHeal >= 1f)
+                        {
+                            AddFloatingNumber(
+                                $"+{actualHeal:F0}",
+                                attacker.Combatant.Position + new System.Numerics.Vector2(0f, -0.8f),
+                                isCritical: false, isDot: false, isImmune: false);
+                        }
+                    }
                 }
             }
 
@@ -417,6 +556,7 @@ public sealed partial class GameSessionController
             }
 
             HandleDefeatedMonsters();
+            TickPendingDeathBursts(dt);
 
             var respawned = SpawnSystem.TickRespawns(Clock, Player, WorldMap.EffectiveMonsterLevel, WorldMap.BuildSummedMonsterModifiers(), WorldMap.CurrentMapInstance, Catalog.MonsterMods.Values.ToList(), Rng);
             if (respawned.Count > 0)
@@ -453,6 +593,34 @@ public sealed partial class GameSessionController
         }
     }
 
+    internal void TickPendingDeathBursts(float dt)
+    {
+        for (int i = _pendingDeathBursts.Count - 1; i >= 0; i--)
+        {
+            var burst = _pendingDeathBursts[i];
+            float rem = burst.RemainingSeconds - dt;
+            if (rem > 0f)
+            {
+                _pendingDeathBursts[i] = burst with { RemainingSeconds = rem };
+                continue;
+            }
+
+            _pendingDeathBursts.RemoveAt(i);
+            if (!Player.IsAlive || Player.IsImmuneToDamage) continue;
+            if (System.Numerics.Vector2.Distance(Player.Position, burst.Position) > burst.RadiusMeters) continue;
+
+            float resPct = Player.Derived.Resistances.TryGetValue(burst.DamageType, out float r) ? r : 0f;
+            float dmg = MathF.Max(1f, burst.BaseDamage * (1f - Math.Clamp(resPct / 100f, -1f, 0.75f)));
+            Player.MarkDamageTaken(Clock.ElapsedSeconds);
+            Player.ApplyDamage(dmg);
+            WorldMap.TookDamageInCurrentArea = true;
+            AddFloatingNumber(
+                $"-{dmg:F0}",
+                Player.Position + new System.Numerics.Vector2(0f, -0.7f),
+                isCritical: true, isDot: false, isImmune: false);
+        }
+    }
+
     private void AddFloatingNumber(string text, System.Numerics.Vector2 worldPos, bool isCritical, bool isDot, bool isImmune, float delaySeconds = 0f)
     {
         while (FloatingNumbers.Count >= 30)
@@ -486,6 +654,25 @@ public sealed partial class GameSessionController
             if (m.Combatant.IsAlive || m.State == MonsterAiState.Dead) continue;
             m.State = MonsterAiState.Dead;
             m.DeadAtSeconds = Clock.ElapsedSeconds;
+            _summonedMinionIds.Remove(m.Combatant.Id);
+            _hymnBuffedIds.Remove(m.Combatant.Id);
+
+            if (m.Template.Tags.Contains("Volatile", StringComparer.OrdinalIgnoreCase) ||
+                m.AppliedModIds.Contains("MM05", StringComparer.OrdinalIgnoreCase))
+            {
+                var burstType = m.Template.Tags.Contains("Acid", StringComparer.OrdinalIgnoreCase)
+                    ? DamageType.Acid
+                    : DamageType.Fire;
+                float burstDmg = m.Template.BaseDamage * MonsterEntity.ComputeLevelDmgScale(m.Combatant.Level) * 1.15f;
+                const float delaySeconds = 0.9f;
+                const float radiusMeters = 3.6f;
+                _pendingDeathBursts.Add(new PendingDeathBurst(
+                    m.Combatant.Position, radiusMeters, burstDmg, burstType, delaySeconds, "VOLATILE!"));
+                VisualPings.Add(new SkillVisualPing(
+                    m.Combatant.Position, radiusMeters, burstType, IsBeneficial: false,
+                    delaySeconds, delaySeconds, SkillId: "VOLATILE_DEATH", OriginMeters: m.Combatant.Position));
+                AddFloatingNumber("VOLATILE!", m.Combatant.Position + new System.Numerics.Vector2(0f, -0.9f), isCritical: true, isDot: false, isImmune: false);
+            }
             foreach (var lore in Catalog.LoreEntries.Values)
             {
                 if (lore.UnlockEvent == "MonsterKilled" && lore.UnlockRefId.Equals(m.Template.Id, StringComparison.OrdinalIgnoreCase))
@@ -731,6 +918,15 @@ public sealed partial class GameSessionController
                     break;
             }
         }
+    }
+
+    public bool HasMapLineOfSight(System.Numerics.Vector2 from, System.Numerics.Vector2 to)
+    {
+        if (WorldMap.CurrentMapInstance != null)
+        {
+            return WorldMap.CurrentMapInstance.HasLineOfSight(from, to, WorldMap.IsBossDoorLocked);
+        }
+        return true;
     }
 
     public System.Numerics.Vector2 ResolveMapMovement(System.Numerics.Vector2 from, System.Numerics.Vector2 to)

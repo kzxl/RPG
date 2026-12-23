@@ -1,4 +1,5 @@
 {
+  "isTown": false,
   "id": "AR08",
   "name": "loc.map.ar08.name",
   "kind": "Campaign",
@@ -7,7 +8,7 @@
   "layout": "CourtyardGrid",
   "sizePreset": "Medium",
   "spawnBudget": 76,
-  "spawnTableId": "LTT_AR03",
+  "spawnTableId": "LTT_AR08",
   "lootTableId": "LOT_AR03",
   "mapModifiersAllowed": true,
   "maxMapModifiers": 5,

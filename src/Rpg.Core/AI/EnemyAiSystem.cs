@@ -13,10 +13,13 @@ public sealed partial class EnemyAiSystem
 {
     public const float ClosePerceptionRadiusMeters = 30.0f;
     public const string BasicMeleeSkillId = "BASIC_MELEE";
-    public const float BasicMeleeRangeMeters = 1.8f;
+    public const float BasicMeleeRangeMeters = 1.6f;
     public const float BasicAttackIntervalScale = 1.5f;
     public const float MinMonsterSeparationMeters = 0.9f;
     public const float SeparationPushMetersPerSecond = 3.0f;
+
+    public static float ComputeHitReachMeters(MonsterSkillEntry skill)
+        => skill.MaxRangeMeters + (skill.MaxRangeMeters <= 3.5f ? 0.6f : 1.5f);
 
     public static float BasicAttackIntervalSeconds(MonsterData template)
         => BasicAttackIntervalScale / MathF.Max(0.2f, template.AttackSpeed);
@@ -162,7 +165,7 @@ public sealed partial class EnemyAiSystem
                         var basicSkill = new MonsterSkillEntry
                         {
                             SkillId = BasicMeleeSkillId,
-                            MaxRangeMeters = 2.0f,
+                            MaxRangeMeters = 1.8f,
                             WindupMs = 400,
                             RecoveryMs = Math.Max(350, monster.Template.CastGapMs),
                             CooldownSeconds = BasicAttackIntervalSeconds(monster.Template),
@@ -199,7 +202,14 @@ public sealed partial class EnemyAiSystem
                             {
                                 monster.PutSkillOnCooldown(BasicMeleeSkillId, BasicAttackIntervalSeconds(monster.Template), clock.ElapsedSeconds);
                             }
-                            intents.Add(new AiIntent(monster.Combatant.Id, AiIntentKind.CastIntent, player.Position, player.Id, castSkill));
+
+                            bool isSelfOrSupport = castSkill.DamageScale <= 0f;
+                            bool inReach = distToPlayer <= ComputeHitReachMeters(castSkill);
+                            bool hasLos = hasLineOfSight == null || hasLineOfSight(monster.Combatant.Position, player.Position);
+                            if (isSelfOrSupport || (inReach && hasLos))
+                            {
+                                intents.Add(new AiIntent(monster.Combatant.Id, AiIntentKind.CastIntent, player.Position, player.Id, castSkill));
+                            }
                         }
                         monster.StateRemainingSeconds = Math.Max(0.2, (castSkill?.RecoveryMs ?? monster.Template.CastGapMs) / 1000.0);
                         monster.PendingSkill = null;

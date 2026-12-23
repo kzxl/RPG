@@ -1,4 +1,5 @@
 {
+  "isTown": false,
   "id": "AR10",
   "name": "loc.map.ar10.name",
   "kind": "EndgameMap",
@@ -7,7 +8,7 @@
   "layout": "Rooms",
   "sizePreset": "Large",
   "spawnBudget": 94,
-  "spawnTableId": "LTT_AR10_11",
+  "spawnTableId": "LTT_AR10",
   "lootTableId": "LOT_AR03",
   "mapModifiersAllowed": true,
   "maxMapModifiers": 5,

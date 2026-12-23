@@ -1,0 +1,32 @@
+{
+  "id": "MI012",
+  "name": "Glass-Fang Edge",
+  "baseItemId": "BASE005",
+  "dropSourceMonsterIds": [
+    "MON007",
+    "MON018",
+    "B06"
+  ],
+  "dropChance": 0.05,
+  "implicitModifiers": [
+    {
+      "id": "MI012_PHYS",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "Physical",
+      "value": 0.3,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MI012_CRIT",
+      "type": "CriticalChance",
+      "mode": "Added",
+      "appliesTo": "All",
+      "value": 6,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "flavorText": "A jagged fallglass blade honed on folded-road stone."
+}

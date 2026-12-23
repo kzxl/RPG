@@ -272,6 +272,9 @@ public sealed partial class GameSessionController
         _transitionAddIds.Clear();
         _enragedBossIds.Clear();
         _ambushGuardianIds.Clear();
+        _summonedMinionIds.Clear();
+        _hymnBuffedIds.Clear();
+        _pendingDeathBursts.Clear();
         if (!preserveSpireRun)
         {
             ActiveSpireFloor = null;

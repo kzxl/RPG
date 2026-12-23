@@ -1,0 +1,35 @@
+{
+  "id": "MM13",
+  "name": "loc.mm.mm13.name",
+  "scope": "Defensive",
+  "weight": 85,
+  "modifiers": [
+    {
+      "id": "MM13_CR",
+      "type": "ColdResistance",
+      "mode": "Added",
+      "appliesTo": "Cold",
+      "value": 30,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MM13_DMG",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "Cold",
+      "value": 0.15,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "effects": [],
+  "allowedTags": [
+    "Cold",
+    "Elemental",
+    "Undead"
+  ],
+  "excludedModIds": [],
+  "minAreaLevel": 1,
+  "rewardBonusMultiplier": 0.1
+}

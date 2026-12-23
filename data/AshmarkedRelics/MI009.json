@@ -1,0 +1,31 @@
+{
+  "id": "MI009",
+  "name": "Phalanx Iron Greaves",
+  "baseItemId": "BASE017",
+  "dropSourceMonsterIds": [
+    "MON012",
+    "B01"
+  ],
+  "dropChance": 0.06,
+  "implicitModifiers": [
+    {
+      "id": "MI009_HP",
+      "type": "Health",
+      "mode": "Added",
+      "appliesTo": "Health",
+      "value": 60,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MI009_PRES",
+      "type": "PhysicalResistance",
+      "mode": "Added",
+      "appliesTo": "Physical",
+      "value": 12,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "flavorText": "Heavy lockstep boots salvaged from the Pass of Spears garrison."
+}

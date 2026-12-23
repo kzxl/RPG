@@ -1,0 +1,65 @@
+{
+  "id": "MON014",
+  "name": "loc.mon.mon014.name",
+  "kind": "NormalMonster",
+  "maxHealth": 82,
+  "baseDamage": 16,
+  "attackSpeed": 1.1,
+  "baseResistances": {
+    "Cold": 45
+  },
+  "moveSpeedMeters": 3.5,
+  "aggroRadiusMeters": 11.5,
+  "leashRadiusMeters": 30,
+  "experienceReward": 62,
+  "spawnCost": 2,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": true,
+  "aiBehavior": "Ranged",
+  "skillIds": [
+    "SKL002",
+    "SKL007"
+  ],
+  "skillEntries": [
+    {
+      "skillId": "SKL002",
+      "weight": 1.5,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 8,
+      "idealRangeMeters": 6.2,
+      "windupMs": 600,
+      "recoveryMs": 400,
+      "cooldownSeconds": 3.2,
+      "damageScale": 1.15,
+      "damageType": "Cold",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    },
+    {
+      "skillId": "SKL007",
+      "weight": 1.3,
+      "minRangeMeters": 1.5,
+      "maxRangeMeters": 7.5,
+      "idealRangeMeters": 5.8,
+      "windupMs": 450,
+      "recoveryMs": 350,
+      "cooldownSeconds": 2,
+      "damageScale": 1,
+      "damageType": "Cold",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Undead",
+    "Elemental",
+    "Caster",
+    "Cold"
+  ],
+  "dropTableIds": []
+}

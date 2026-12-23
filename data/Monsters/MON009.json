@@ -1,0 +1,65 @@
+{
+  "id": "MON009",
+  "name": "loc.mon.mon009.name",
+  "kind": "EliteMonster",
+  "maxHealth": 195,
+  "baseDamage": 17,
+  "attackSpeed": 1.05,
+  "baseResistances": {
+    "Fire": 25,
+    "Chaos": 20
+  },
+  "moveSpeedMeters": 3.1,
+  "aggroRadiusMeters": 12,
+  "leashRadiusMeters": 30,
+  "experienceReward": 135,
+  "spawnCost": 4,
+  "retreatThreshold": 0.2,
+  "canFlee": true,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Ranged",
+  "skillIds": [
+    "SKL001"
+  ],
+  "skillEntries": [
+    {
+      "skillId": "MS_CHOIR_HYMN",
+      "weight": 2,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 9,
+      "idealRangeMeters": 6.5,
+      "windupMs": 650,
+      "recoveryMs": 400,
+      "cooldownSeconds": 6.5,
+      "damageScale": 0,
+      "damageType": "Fire",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    },
+    {
+      "skillId": "SKL001",
+      "weight": 1.3,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 7.5,
+      "idealRangeMeters": 5.8,
+      "windupMs": 500,
+      "recoveryMs": 380,
+      "cooldownSeconds": 2.4,
+      "damageScale": 1,
+      "damageType": "Fire",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Cultist",
+    "Caster",
+    "Support",
+    "Fire"
+  ],
+  "dropTableIds": []
+}

@@ -1,0 +1,31 @@
+{
+  "id": "MI010",
+  "name": "Conduit Resonance Pendant",
+  "baseItemId": "BASE020",
+  "dropSourceMonsterIds": [
+    "MON013",
+    "MON005"
+  ],
+  "dropChance": 0.05,
+  "implicitModifiers": [
+    {
+      "id": "MI010_LIGHT",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "Lightning",
+      "value": 0.34,
+      "priority": 0,
+      "description": ""
+    },
+    {
+      "id": "MI010_CAST",
+      "type": "SpellSpeed",
+      "mode": "Increased",
+      "appliesTo": "Spell",
+      "value": 0.12,
+      "priority": 0,
+      "description": ""
+    }
+  ],
+  "flavorText": "A copper relay coil that still hums with ungrounded Roarcliff arcs."
+}

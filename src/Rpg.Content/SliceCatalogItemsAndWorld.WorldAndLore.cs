@@ -12,31 +12,127 @@ internal static partial class SliceCatalogItemsAndWorld
     public static void PopulateMonstersWorldAndLore(ContentRegistry reg)
     {
         // 5 Slice Monsters (`08` A.5 / `15` §6 / `26` §19) + Slice Boss B01
-        AddMonster(reg, "MON001", "Hollow Thrall", CombatantKind.NormalMonster, 60f, 8f, 1.0f, 3.0f, 12f, 25, 1, false, 0f, MonsterAiBehavior.Aggressive,
-            [], [new MonsterSkillEntry { SkillId = "MS_THRALL_CLAW", Weight = 1.0f, MaxRangeMeters = 2.0f, WindupMs = 450, RecoveryMs = 300, CooldownSeconds = 1.2f, DamageScale = 1.0f }]);
+        AddMonster(reg, "MON001", "Hollow Thrall", CombatantKind.NormalMonster, 60f, 8f, 1.0f, 3.0f, 10f, 25, 1, false, 0f, MonsterAiBehavior.Aggressive,
+            [], [new MonsterSkillEntry { SkillId = "MS_THRALL_CLAW", Weight = 1.0f, MaxRangeMeters = 1.8f, IdealRangeMeters = 1.4f, WindupMs = 450, RecoveryMs = 300, CooldownSeconds = 1.2f, DamageScale = 1.0f }],
+            tags: ["Undead", "Melee", "Ashborn"]);
 
-        AddMonster(reg, "MON002", "Cinder Acolyte", CombatantKind.NormalMonster, 45f, 12f, 1.1f, 3.2f, 12f, 32, 1, true, 0.25f, MonsterAiBehavior.Ranged,
-            ["SKL001"], [new MonsterSkillEntry { SkillId = "SKL001", Weight = 1.5f, MinRangeMeters = 2.5f, MaxRangeMeters = 12.0f, IdealRangeMeters = 8.0f, WindupMs = 500, RecoveryMs = 400, CooldownSeconds = 2.2f, DamageScale = 1.0f, DamageType = DamageType.Fire }],
-            new Dictionary<DamageType, float> { [DamageType.Fire] = 25f });
+        AddMonster(reg, "MON002", "Cinder Acolyte", CombatantKind.NormalMonster, 45f, 12f, 1.1f, 3.2f, 10f, 32, 1, true, 0.25f, MonsterAiBehavior.Ranged,
+            ["SKL001"], [new MonsterSkillEntry { SkillId = "SKL001", Weight = 1.5f, MinRangeMeters = 2.0f, MaxRangeMeters = 7.5f, IdealRangeMeters = 5.8f, WindupMs = 500, RecoveryMs = 400, CooldownSeconds = 2.2f, DamageScale = 1.0f, DamageType = DamageType.Fire }],
+            new Dictionary<DamageType, float> { [DamageType.Fire] = 25f },
+            tags: ["Cultist", "Ranged", "Caster", "Fire"]);
 
-        AddMonster(reg, "MON003", "Plague Hound", CombatantKind.NormalMonster, 80f, 10f, 1.35f, 4.5f, 14f, 38, 1, false, 0f, MonsterAiBehavior.Aggressive,
-            [], [new MonsterSkillEntry { SkillId = "MS_HOUND_LUNGE", Weight = 1.2f, MaxRangeMeters = 5.0f, IdealRangeMeters = 3.0f, WindupMs = 450, RecoveryMs = 300, CooldownSeconds = 2.0f, DamageScale = 1.15f, DamageType = DamageType.Chaos }],
-            new Dictionary<DamageType, float> { [DamageType.Acid] = 20f });
+        AddMonster(reg, "MON003", "Plague Hound", CombatantKind.NormalMonster, 80f, 10f, 1.35f, 4.5f, 11f, 38, 1, false, 0f, MonsterAiBehavior.Aggressive,
+            [], [new MonsterSkillEntry { SkillId = "MS_HOUND_LUNGE", Weight = 1.2f, MaxRangeMeters = 3.2f, IdealRangeMeters = 2.2f, WindupMs = 450, RecoveryMs = 300, CooldownSeconds = 2.0f, DamageScale = 1.15f, DamageType = DamageType.Acid }],
+            new Dictionary<DamageType, float> { [DamageType.Acid] = 20f },
+            tags: ["Beast", "Melee", "Fast", "Blight"]);
 
-        AddMonster(reg, "MON004", "Bone Guard", CombatantKind.EliteMonster, 260f, 18f, 0.9f, 2.8f, 20f, 120, 4, false, 0f, MonsterAiBehavior.Defensive,
-            ["SKL007"], [new MonsterSkillEntry { SkillId = "SKL007", Weight = 1.4f, MaxRangeMeters = 3.0f, IdealRangeMeters = 2.0f, WindupMs = 550, RecoveryMs = 400, CooldownSeconds = 3.0f, DamageScale = 1.35f, DamageType = DamageType.Physical }],
-            new Dictionary<DamageType, float> { [DamageType.Physical] = 25f, [DamageType.Chaos] = 15f });
+        AddMonster(reg, "MON004", "Bone Guard", CombatantKind.EliteMonster, 260f, 18f, 0.9f, 2.8f, 11f, 120, 4, false, 0f, MonsterAiBehavior.Defensive,
+            ["SKL007"], [new MonsterSkillEntry { SkillId = "SKL007", Weight = 1.4f, MaxRangeMeters = 2.4f, IdealRangeMeters = 1.8f, WindupMs = 550, RecoveryMs = 400, CooldownSeconds = 3.0f, DamageScale = 1.35f, DamageType = DamageType.Physical }],
+            new Dictionary<DamageType, float> { [DamageType.Physical] = 25f, [DamageType.Chaos] = 15f },
+            tags: ["Undead", "Melee", "Armored", "Shielded"]);
 
-        AddMonster(reg, "MON005", "Storm Siren", CombatantKind.EliteMonster, 180f, 22f, 1.2f, 3.8f, 20f, 130, 4, false, 0f, MonsterAiBehavior.Ranged,
-            ["SKL003"], [new MonsterSkillEntry { SkillId = "SKL003", Weight = 1.5f, MinRangeMeters = 3.0f, MaxRangeMeters = 14.0f, IdealRangeMeters = 9.0f, WindupMs = 500, RecoveryMs = 350, CooldownSeconds = 2.5f, DamageScale = 1.2f, DamageType = DamageType.Lightning }],
-            new Dictionary<DamageType, float> { [DamageType.Lightning] = 35f });
+        AddMonster(reg, "MON005", "Storm Siren", CombatantKind.EliteMonster, 180f, 22f, 1.2f, 3.8f, 12f, 130, 4, false, 0f, MonsterAiBehavior.Ranged,
+            ["SKL003"], [new MonsterSkillEntry { SkillId = "SKL003", Weight = 1.5f, MinRangeMeters = 2.5f, MaxRangeMeters = 8.5f, IdealRangeMeters = 6.5f, WindupMs = 500, RecoveryMs = 350, CooldownSeconds = 2.5f, DamageScale = 1.2f, DamageType = DamageType.Lightning }],
+            new Dictionary<DamageType, float> { [DamageType.Lightning] = 35f },
+            tags: ["Elemental", "Ranged", "Caster", "Lightning"]);
 
-        AddMonster(reg, "B01", "The Warlord", CombatantKind.Boss, 5000f, 100f, 1.1f, 3.4f, 20f, 1500, 20, false, 0f, MonsterAiBehavior.Boss,
+        // 13 Expansion Monsters (MON006-MON018) covering all 9 biomes, missing elements (Cold, Acid), and combat roles
+        AddMonster(reg, "MON006", "Ash Skitterer", CombatantKind.NormalMonster, 32f, 6f, 1.45f, 5.0f, 10f, 18, 1, false, 0f, MonsterAiBehavior.Aggressive,
+            [], [new MonsterSkillEntry { SkillId = "MS_SKITTER_NIP", Weight = 1.0f, MaxRangeMeters = 1.8f, IdealRangeMeters = 1.3f, WindupMs = 400, RecoveryMs = 250, CooldownSeconds = 1.1f, DamageScale = 0.9f, DamageType = DamageType.Physical }],
+            new Dictionary<DamageType, float> { [DamageType.Fire] = 15f },
+            tags: ["Beast", "Swarm", "Melee"]);
+
+        AddMonster(reg, "MON007", "Glass-Shard Stalker", CombatantKind.NormalMonster, 78f, 13f, 1.30f, 4.6f, 11f, 46, 2, false, 0f, MonsterAiBehavior.Aggressive,
+            [], [
+                new MonsterSkillEntry { SkillId = "MS_SHARD_SLASH", Weight = 1.1f, MaxRangeMeters = 2.2f, IdealRangeMeters = 1.6f, WindupMs = 420, RecoveryMs = 300, CooldownSeconds = 1.8f, DamageScale = 1.1f, DamageType = DamageType.Physical },
+                new MonsterSkillEntry { SkillId = "MS_SHARD_EXECUTE", Weight = 1.6f, MaxRangeMeters = 3.4f, IdealRangeMeters = 2.4f, WindupMs = 450, RecoveryMs = 350, CooldownSeconds = 3.5f, DamageScale = 1.55f, DamageType = DamageType.Physical, ExecuteTargetHpBelow = 0.40f }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Physical] = 15f },
+            tags: ["Beast", "Fast", "Melee"]);
+
+        AddMonster(reg, "MON008", "Cinder Lobber", CombatantKind.NormalMonster, 68f, 15f, 0.95f, 2.9f, 11f, 48, 2, true, 0.25f, MonsterAiBehavior.Ranged,
+            ["SKL005"], [new MonsterSkillEntry { SkillId = "SKL005", Weight = 1.5f, MinRangeMeters = 2.5f, MaxRangeMeters = 8.0f, IdealRangeMeters = 6.2f, WindupMs = 750, RecoveryMs = 450, CooldownSeconds = 3.4f, DamageScale = 1.25f, DamageType = DamageType.Fire }],
+            new Dictionary<DamageType, float> { [DamageType.Fire] = 40f },
+            tags: ["Cultist", "Ranged", "Artillery", "Fire"]);
+
+        AddMonster(reg, "MON009", "Choir Cantor", CombatantKind.EliteMonster, 195f, 17f, 1.05f, 3.1f, 12f, 135, 4, true, 0.20f, MonsterAiBehavior.Ranged,
+            ["SKL001"], [
+                new MonsterSkillEntry { SkillId = "MS_CHOIR_HYMN", Weight = 2.0f, MinRangeMeters = 0f, MaxRangeMeters = 9.0f, IdealRangeMeters = 6.5f, WindupMs = 650, RecoveryMs = 400, CooldownSeconds = 6.5f, DamageScale = 0f, DamageType = DamageType.Fire },
+                new MonsterSkillEntry { SkillId = "SKL001", Weight = 1.3f, MinRangeMeters = 2.0f, MaxRangeMeters = 7.5f, IdealRangeMeters = 5.8f, WindupMs = 500, RecoveryMs = 380, CooldownSeconds = 2.4f, DamageScale = 1.0f, DamageType = DamageType.Fire }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Fire] = 25f, [DamageType.Chaos] = 20f },
+            tags: ["Cultist", "Caster", "Support", "Fire"]);
+
+        AddMonster(reg, "MON010", "Ossuary Weaver", CombatantKind.EliteMonster, 205f, 19f, 1.0f, 2.9f, 12f, 145, 4, false, 0f, MonsterAiBehavior.Ranged,
+            ["SKL004"], [
+                new MonsterSkillEntry { SkillId = "MS_OSSUARY_RAISE", Weight = 1.9f, MinRangeMeters = 0f, MaxRangeMeters = 9.5f, IdealRangeMeters = 6.8f, WindupMs = 700, RecoveryMs = 450, CooldownSeconds = 8.0f, DamageScale = 0f, DamageType = DamageType.Chaos },
+                new MonsterSkillEntry { SkillId = "SKL004", Weight = 1.4f, MinRangeMeters = 2.0f, MaxRangeMeters = 8.0f, IdealRangeMeters = 6.0f, WindupMs = 550, RecoveryMs = 400, CooldownSeconds = 2.8f, DamageScale = 1.15f, DamageType = DamageType.Chaos }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Chaos] = 35f },
+            tags: ["Undead", "Caster", "Summoner", "Chaos"]);
+
+        AddMonster(reg, "MON011", "Grave Leech", CombatantKind.NormalMonster, 48f, 9f, 1.40f, 4.2f, 10f, 28, 1, false, 0f, MonsterAiBehavior.Aggressive,
+            [], [new MonsterSkillEntry { SkillId = "MS_LEECH_BITE", Weight = 1.1f, MaxRangeMeters = 1.9f, IdealRangeMeters = 1.4f, WindupMs = 420, RecoveryMs = 280, CooldownSeconds = 1.5f, DamageScale = 1.0f, DamageType = DamageType.Acid }],
+            new Dictionary<DamageType, float> { [DamageType.Acid] = 30f },
+            tags: ["Beast", "Swarm", "Blight", "Melee"]);
+
+        AddMonster(reg, "MON012", "Ward Phalanx", CombatantKind.EliteMonster, 290f, 21f, 0.85f, 2.6f, 11f, 140, 4, false, 0f, MonsterAiBehavior.Defensive,
+            [], [
+                new MonsterSkillEntry { SkillId = "MS_PHALANX_CHARGE", Weight = 1.6f, MinRangeMeters = 2.0f, MaxRangeMeters = 4.8f, IdealRangeMeters = 3.4f, WindupMs = 700, RecoveryMs = 450, CooldownSeconds = 4.0f, DamageScale = 1.45f, DamageType = DamageType.Physical },
+                new MonsterSkillEntry { SkillId = "MS_PHALANX_THRUST", Weight = 1.2f, MaxRangeMeters = 2.4f, IdealRangeMeters = 1.8f, WindupMs = 500, RecoveryMs = 350, CooldownSeconds = 2.2f, DamageScale = 1.15f, DamageType = DamageType.Physical }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Physical] = 35f, [DamageType.Lightning] = 15f },
+            tags: ["Construct", "Armored", "Shielded", "Melee"],
+            isImmuneToStun: true);
+
+        AddMonster(reg, "MON013", "Arc Conduit", CombatantKind.EliteMonster, 210f, 24f, 1.0f, 1.6f, 12.5f, 145, 4, false, 0f, MonsterAiBehavior.Ranged,
+            ["SKL003", "SKL006"], [
+                new MonsterSkillEntry { SkillId = "SKL006", Weight = 1.6f, MinRangeMeters = 2.0f, MaxRangeMeters = 9.0f, IdealRangeMeters = 7.0f, WindupMs = 650, RecoveryMs = 400, CooldownSeconds = 2.6f, DamageScale = 1.3f, DamageType = DamageType.Lightning },
+                new MonsterSkillEntry { SkillId = "SKL003", Weight = 1.3f, MinRangeMeters = 2.0f, MaxRangeMeters = 8.5f, IdealRangeMeters = 6.5f, WindupMs = 500, RecoveryMs = 350, CooldownSeconds = 2.2f, DamageScale = 1.1f, DamageType = DamageType.Lightning }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Lightning] = 45f, [DamageType.Physical] = 20f },
+            tags: ["Construct", "Ranged", "Armored", "Lightning"],
+            isImmuneToFreeze: true);
+
+        AddMonster(reg, "MON014", "Rime Wraith", CombatantKind.NormalMonster, 82f, 16f, 1.10f, 3.5f, 11.5f, 62, 2, false, 0f, MonsterAiBehavior.Ranged,
+            ["SKL002", "SKL007"], [
+                new MonsterSkillEntry { SkillId = "SKL002", Weight = 1.5f, MinRangeMeters = 2.0f, MaxRangeMeters = 8.0f, IdealRangeMeters = 6.2f, WindupMs = 600, RecoveryMs = 400, CooldownSeconds = 3.2f, DamageScale = 1.15f, DamageType = DamageType.Cold },
+                new MonsterSkillEntry { SkillId = "SKL007", Weight = 1.3f, MinRangeMeters = 1.5f, MaxRangeMeters = 7.5f, IdealRangeMeters = 5.8f, WindupMs = 450, RecoveryMs = 350, CooldownSeconds = 2.0f, DamageScale = 1.0f, DamageType = DamageType.Cold }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Cold] = 45f },
+            tags: ["Undead", "Elemental", "Caster", "Cold"],
+            isImmuneToFreeze: true);
+
+        AddMonster(reg, "MON015", "Glacier Brute", CombatantKind.EliteMonster, 320f, 24f, 0.80f, 2.5f, 11f, 150, 4, false, 0f, MonsterAiBehavior.Defensive,
+            [], [new MonsterSkillEntry { SkillId = "MS_GLACIER_SLAM", Weight = 1.4f, MaxRangeMeters = 2.6f, IdealRangeMeters = 1.9f, WindupMs = 700, RecoveryMs = 500, CooldownSeconds = 3.2f, DamageScale = 1.45f, DamageType = DamageType.Cold }],
+            new Dictionary<DamageType, float> { [DamageType.Cold] = 35f, [DamageType.Physical] = 20f },
+            tags: ["Elemental", "Armored", "Melee", "Cold"],
+            isImmuneToFreeze: true);
+
+        AddMonster(reg, "MON016", "Blight Spitter", CombatantKind.NormalMonster, 74f, 15f, 1.05f, 2.8f, 11f, 60, 2, true, 0.25f, MonsterAiBehavior.Ranged,
+            ["SKL008"], [new MonsterSkillEntry { SkillId = "SKL008", Weight = 1.5f, MinRangeMeters = 2.0f, MaxRangeMeters = 6.5f, IdealRangeMeters = 5.0f, WindupMs = 520, RecoveryMs = 380, CooldownSeconds = 2.5f, DamageScale = 1.15f, DamageType = DamageType.Acid }],
+            new Dictionary<DamageType, float> { [DamageType.Acid] = 45f },
+            tags: ["Flora", "Ranged", "Blight", "Acid"]);
+
+        AddMonster(reg, "MON017", "Mire Hulk", CombatantKind.EliteMonster, 340f, 22f, 0.82f, 2.4f, 11f, 155, 4, false, 0f, MonsterAiBehavior.Defensive,
+            [], [new MonsterSkillEntry { SkillId = "MS_MIRE_CRUSH", Weight = 1.3f, MaxRangeMeters = 2.5f, IdealRangeMeters = 1.8f, WindupMs = 650, RecoveryMs = 450, CooldownSeconds = 2.8f, DamageScale = 1.35f, DamageType = DamageType.Acid }],
+            new Dictionary<DamageType, float> { [DamageType.Acid] = 35f, [DamageType.Physical] = 20f },
+            tags: ["Flora", "Armored", "Melee", "Volatile", "Acid"]);
+
+        AddMonster(reg, "MON018", "Rift Shade", CombatantKind.EliteMonster, 195f, 25f, 1.35f, 4.8f, 12f, 160, 4, false, 0f, MonsterAiBehavior.Aggressive,
+            ["SKL009"], [
+                new MonsterSkillEntry { SkillId = "SKL009", Weight = 1.4f, MinRangeMeters = 2.0f, MaxRangeMeters = 6.5f, IdealRangeMeters = 4.8f, WindupMs = 550, RecoveryMs = 350, CooldownSeconds = 3.2f, DamageScale = 1.25f, DamageType = DamageType.Chaos },
+                new MonsterSkillEntry { SkillId = "MS_RIFT_REAP", Weight = 1.7f, MaxRangeMeters = 2.4f, IdealRangeMeters = 1.8f, WindupMs = 420, RecoveryMs = 300, CooldownSeconds = 2.0f, DamageScale = 1.45f, DamageType = DamageType.Chaos, ExecuteTargetHpBelow = 0.45f }
+            ],
+            new Dictionary<DamageType, float> { [DamageType.Chaos] = 40f },
+            tags: ["Undead", "Fast", "Melee", "Chaos"]);
+
+        AddMonster(reg, "B01", "The Warlord", CombatantKind.Boss, 5000f, 100f, 1.1f, 3.4f, 14f, 1500, 20, false, 0f, MonsterAiBehavior.Boss,
             ["SKL005", "SKL009"],
             [
-                new MonsterSkillEntry { SkillId = "B01_CLEAVE", Weight = 1.5f, MaxRangeMeters = 3.2f, IdealRangeMeters = 2.0f, WindupMs = 650, RecoveryMs = 450, CooldownSeconds = 2.0f, DamageScale = 1.0f, DamageType = DamageType.Physical, UnlockPhase = 1 },
-                new MonsterSkillEntry { SkillId = "SKL005", Weight = 1.8f, MaxRangeMeters = 10.0f, IdealRangeMeters = 5.0f, WindupMs = 700, RecoveryMs = 500, CooldownSeconds = 4.5f, DamageScale = 0.8f, DamageType = DamageType.Fire, UnlockPhase = 2 },
-                new MonsterSkillEntry { SkillId = "SKL009", Weight = 2.0f, MaxRangeMeters = 14.0f, IdealRangeMeters = 6.0f, WindupMs = 800, RecoveryMs = 600, CooldownSeconds = 6.0f, DamageScale = 1.0f, DamageType = DamageType.Chaos, UnlockPhase = 3 }
+                new MonsterSkillEntry { SkillId = "B01_CLEAVE", Weight = 1.5f, MaxRangeMeters = 2.8f, IdealRangeMeters = 2.0f, WindupMs = 650, RecoveryMs = 450, CooldownSeconds = 2.0f, DamageScale = 1.0f, DamageType = DamageType.Physical, UnlockPhase = 1 },
+                new MonsterSkillEntry { SkillId = "SKL005", Weight = 1.8f, MaxRangeMeters = 7.5f, IdealRangeMeters = 4.8f, WindupMs = 700, RecoveryMs = 500, CooldownSeconds = 4.5f, DamageScale = 0.8f, DamageType = DamageType.Fire, UnlockPhase = 2 },
+                new MonsterSkillEntry { SkillId = "SKL009", Weight = 2.0f, MaxRangeMeters = 9.5f, IdealRangeMeters = 6.0f, WindupMs = 800, RecoveryMs = 600, CooldownSeconds = 6.0f, DamageScale = 1.0f, DamageType = DamageType.Chaos, UnlockPhase = 3 }
             ],
             new Dictionary<DamageType, float> { [DamageType.Physical] = 20f, [DamageType.Fire] = 30f, [DamageType.Cold] = 30f, [DamageType.Lightning] = 30f },
             phaseThresholds: [0.66f, 0.33f]);
@@ -47,12 +143,14 @@ internal static partial class SliceCatalogItemsAndWorld
         RegisterCoreBoss(reg, "B04", "The Cinder-Stuck", 5600f, 110f, [0.66f, 0.33f]);
         RegisterCoreBoss(reg, "B05", "The Plane-Bound Chorus", 6200f, 120f, [0.66f, 0.33f]);
         RegisterCoreBoss(reg, "B06", "The Mile-Warden", 6800f, 130f, [0.66f, 0.33f]);
-        RegisterCoreBoss(reg, "SB01", "Furnace-Speaker Vael", 8500f, 150f, [0.66f, 0.33f]);
-        RegisterCoreBoss(reg, "SB02", "Kennel-Master Vorn", 9200f, 165f, [0.66f, 0.33f]);
+        RegisterCoreBoss(reg, "SB01", "Furnace-Speaker Vael", 1400f, 42f, [0.66f, 0.33f],
+            new Dictionary<DamageType, float> { [DamageType.Fire] = 30f }, xp: 600, tags: ["Boss", "Cultist", "Fire"]);
+        RegisterCoreBoss(reg, "SB02", "Kennel-Master Vorn", 2000f, 56f, [0.66f, 0.33f],
+            new Dictionary<DamageType, float> { [DamageType.Acid] = 25f, [DamageType.Chaos] = 20f }, xp: 900, tags: ["Boss", "Beast", "Blight"]);
 
-        // 10 Monster Mods (`MM01–MM10`, `15` §6.2) with mutual-exclusion and reward bonus metadata
+        // 13 Monster Mods (`MM01–MM13`, `15` §6.2) with mutual-exclusion, tag targeting, and reward bonus metadata
         AddMonsterMod(reg, "MM01", "Armored", MonsterModScope.Defensive, 100, [Mod("MM01", ModifierType.AllElementalResistance, ModifierMode.Added, "All", 20f)], excludedModIds: [], rewardBonus: 0.05f);
-        AddMonsterMod(reg, "MM02", "Vital", MonsterModScope.Defensive, 100, [Mod("MM02", ModifierType.Health, ModifierMode.Increased, "Health", 0.35f)], excludedModIds: ["MM08"], rewardBonus: 0.08f);
+        AddMonsterMod(reg, "MM02", "Vital", MonsterModScope.Defensive, 100, [Mod("MM02", ModifierType.Health, ModifierMode.Increased, "Health", 0.35f)], excludedModIds: ["MM08", "MM12"], rewardBonus: 0.08f);
         AddMonsterMod(reg, "MM03", "Brutal", MonsterModScope.Offensive, 100, [Mod("MM03", ModifierType.DamageMultiplier, ModifierMode.Increased, "All", 0.25f)], excludedModIds: [], rewardBonus: 0.08f);
         AddMonsterMod(reg, "MM04", "Hasted", MonsterModScope.Offensive, 100, [Mod("MM04", ModifierType.AttackSpeed, ModifierMode.Increased, "Attack", 0.20f)], excludedModIds: [], rewardBonus: 0.08f);
         AddMonsterMod(reg, "MM05", "Cinderburst", MonsterModScope.OnDeath, 80, [Mod("MM05", ModifierType.DamageMultiplier, ModifierMode.Increased, "Fire", 0.15f)], excludedModIds: [], rewardBonus: 0.10f);
@@ -61,37 +159,85 @@ internal static partial class SliceCatalogItemsAndWorld
         AddMonsterMod(reg, "MM08", "Unstoppable", MonsterModScope.ControlImmune, 70, [Mod("MM08", ModifierType.PhysicalResistance, ModifierMode.Added, "Physical", 25f)], excludedModIds: ["MM02"], rewardBonus: 0.12f);
         AddMonsterMod(reg, "MM09", "Deadly", MonsterModScope.Damage, 90, [Mod("MM09", ModifierType.CriticalChance, ModifierMode.Added, "All", 10f)], excludedModIds: [], rewardBonus: 0.10f);
         AddMonsterMod(reg, "MM10", "Rift-Touched", MonsterModScope.Damage, 85, [Mod("MM10", ModifierType.DamageMultiplier, ModifierMode.Increased, "Chaos", 0.20f)], excludedModIds: [], rewardBonus: 0.12f);
+        AddMonsterMod(reg, "MM11", "Pack Frenzy", MonsterModScope.Offensive, 90, [Mod("MM11", ModifierType.AttackSpeed, ModifierMode.Increased, "Attack", 0.25f)], excludedModIds: [], rewardBonus: 0.09f, allowedTags: ["Swarm", "Beast"]);
+        AddMonsterMod(reg, "MM12", "Runic Bulwark", MonsterModScope.Defensive, 85, [Mod("MM12_HP", ModifierType.Health, ModifierMode.Increased, "Health", 0.30f), Mod("MM12_PR", ModifierType.PhysicalResistance, ModifierMode.Added, "Physical", 15f)], excludedModIds: ["MM02"], rewardBonus: 0.11f, allowedTags: ["Construct", "Armored", "Shielded"]);
+        AddMonsterMod(reg, "MM13", "Rime Shroud", MonsterModScope.Defensive, 85, [Mod("MM13_CR", ModifierType.ColdResistance, ModifierMode.Added, "Cold", 30f), Mod("MM13_DMG", ModifierType.DamageMultiplier, ModifierMode.Increased, "Cold", 0.15f)], excludedModIds: [], rewardBonus: 0.10f, allowedTags: ["Cold", "Elemental", "Undead"]);
 
-        // Spawn & Loot Tables (`16` §3.3, `18` §3.5)
+        // Spawn & Loot Tables (`16` §3.3, `18` §3.5) — dedicated per-biome ecology
         reg.LootTables["LTT_AR01"] = new LootTableData
         {
             Id = "LTT_AR01", Kind = "Spawn",
-            Entries = [new("MON001", 80, 2, 4), new("MON002", 15, 1, 2), new("MON003", 5, 1, 2)]
+            Entries = [new("MON001", 45, 2, 4), new("MON006", 35, 3, 5), new("MON002", 20, 1, 2)]
         };
         reg.LootTables["LTT_AR02"] = new LootTableData
         {
             Id = "LTT_AR02", Kind = "Spawn",
-            Entries = [new("MON001", 50, 2, 4), new("MON002", 25, 1, 2), new("MON003", 20, 1, 3), new("MON004", 5, 1, 1)]
+            Entries = [new("MON001", 30, 2, 3), new("MON011", 30, 2, 4), new("MON003", 20, 1, 2), new("MON004", 12, 1, 1), new("MON010", 8, 1, 1)]
         };
         reg.LootTables["LTT_AR03"] = new LootTableData
         {
             Id = "LTT_AR03", Kind = "Spawn",
-            Entries = [new("MON001", 40, 2, 3), new("MON003", 25, 1, 2), new("MON005", 20, 1, 1), new("MON004", 15, 1, 1)]
+            Entries = [new("MON004", 25, 1, 2), new("MON012", 25, 1, 2), new("MON005", 20, 1, 1), new("MON013", 15, 1, 1), new("MON009", 15, 1, 1)]
+        };
+        reg.LootTables["LTT_AR05"] = new LootTableData
+        {
+            Id = "LTT_AR05", Kind = "Spawn",
+            Entries = [new("MON007", 35, 1, 3), new("MON006", 30, 3, 5), new("MON003", 20, 1, 2), new("MON002", 15, 1, 2)]
+        };
+        reg.LootTables["LTT_AR06"] = new LootTableData
+        {
+            Id = "LTT_AR06", Kind = "Spawn",
+            Entries = [new("MON002", 35, 2, 3), new("MON008", 35, 1, 2), new("MON009", 15, 1, 1), new("MON001", 15, 2, 3)]
+        };
+        reg.LootTables["LTT_AR07"] = new LootTableData
+        {
+            Id = "LTT_AR07", Kind = "Spawn",
+            Entries = [new("MON004", 25, 1, 2), new("MON010", 25, 1, 1), new("MON011", 30, 2, 4), new("MON001", 20, 2, 3)]
+        };
+        reg.LootTables["LTT_AR08"] = new LootTableData
+        {
+            Id = "LTT_AR08", Kind = "Spawn",
+            Entries = [new("MON012", 30, 1, 2), new("MON007", 25, 1, 3), new("MON001", 25, 2, 3), new("MON002", 20, 1, 2)]
         };
         reg.LootTables["LTT_AR09"] = new LootTableData
         {
             Id = "LTT_AR09", Kind = "Spawn",
-            Entries = [new("MON002", 45, 2, 3), new("MON001", 30, 2, 3), new("MON005", 25, 1, 2)]
+            Entries = [new("MON008", 35, 1, 3), new("MON009", 25, 1, 1), new("MON002", 25, 2, 3), new("MON006", 15, 3, 5)]
+        };
+        reg.LootTables["LTT_AR10"] = new LootTableData
+        {
+            Id = "LTT_AR10", Kind = "Spawn",
+            Entries = [new("MON014", 45, 2, 3), new("MON015", 30, 1, 2), new("MON004", 15, 1, 2), new("MON005", 10, 1, 1)]
+        };
+        reg.LootTables["LTT_AR11"] = new LootTableData
+        {
+            Id = "LTT_AR11", Kind = "Spawn",
+            Entries = [new("MON013", 30, 1, 2), new("MON005", 30, 1, 2), new("MON012", 25, 1, 2), new("MON009", 15, 1, 1)]
+        };
+        reg.LootTables["LTT_AR12"] = new LootTableData
+        {
+            Id = "LTT_AR12", Kind = "Spawn",
+            Entries = [new("MON016", 35, 2, 3), new("MON017", 25, 1, 1), new("MON011", 25, 2, 4), new("MON003", 15, 1, 2)]
+        };
+        reg.LootTables["LTT_AR13"] = new LootTableData
+        {
+            Id = "LTT_AR13", Kind = "Spawn",
+            Entries = [new("MON018", 30, 1, 2), new("MON010", 25, 1, 1), new("MON017", 25, 1, 1), new("MON011", 20, 2, 3)]
+        };
+        reg.LootTables["LTT_AR14"] = new LootTableData
+        {
+            Id = "LTT_AR14", Kind = "Spawn",
+            Entries = [new("MON018", 30, 1, 2), new("MON012", 25, 1, 2), new("MON013", 20, 1, 2), new("MON015", 15, 1, 1), new("MON009", 10, 1, 1)]
         };
         reg.LootTables["LTT_AR10_11"] = new LootTableData
         {
             Id = "LTT_AR10_11", Kind = "Spawn",
-            Entries = [new("MON005", 35, 1, 2), new("MON004", 35, 1, 2), new("MON002", 20, 1, 2), new("MON001", 10, 2, 3)]
+            Entries = [new("MON014", 30, 2, 3), new("MON015", 20, 1, 2), new("MON013", 25, 1, 2), new("MON005", 25, 1, 2)]
         };
         reg.LootTables["LTT_AR12_14"] = new LootTableData
         {
             Id = "LTT_AR12_14", Kind = "Spawn",
-            Entries = [new("MON003", 30, 2, 3), new("MON004", 25, 1, 2), new("MON005", 25, 1, 2), new("MON002", 20, 1, 2)]
+            Entries = [new("MON016", 25, 2, 3), new("MON017", 25, 1, 1), new("MON018", 30, 1, 2), new("MON011", 20, 2, 3)]
         };
 
         reg.LootTables["LOT_AR01"] = new LootTableData { Id = "LOT_AR01", Kind = "Loot", BaseDropChance = 0.30f, Entries = [new("BASE001", 20), new("BASE003", 20), new("BASE007", 20), new("BASE010", 20), new("BASE023", 20)] };
@@ -283,6 +429,34 @@ internal static partial class SliceCatalogItemsAndWorld
         AddLore(reg, "LRE036", LoreKind.Area, "Frosthollow Haven", "AreaEntered", "AR16", 95,
             "A windbreak sanctum cut into the ridge overlooking the fractured roads. Couriers from every shattered province meet beneath its brass lanterns to trade sealed ledgers before stepping back into the storm.");
 
+        // Expansion Monster Bestiary Lore Entries (LRE037-LRE049: MON006-MON018)
+        AddLore(reg, "LRE037", LoreKind.Monster, "Ash Skitterer", "MonsterKilled", "MON006", 80,
+            "Six-legged scavengers fused from field beetles and warm kiln slag. They burrow beneath cooling ash furrows and burst upward in chattering swarms whenever living footsteps vibrate the crust.");
+        AddLore(reg, "LRE038", LoreKind.Monster, "Glass-Shard Stalker", "MonsterKilled", "MON007", 80,
+            "Lean predators that hunted too close when the Glass March fused. Translucent blades of amber quartz jut from their spines, rattling like wind chimes before they lunge at weakened quarry.");
+        AddLore(reg, "LRE039", LoreKind.Monster, "Cinder Lobber", "MonsterKilled", "MON008", 80,
+            "Choir artillerymen who haul riveted iron braziers across the crater rim. Behind soot-black masks they chant the distance between wagon posts, lobbing molten coals to pin trespassers in place.");
+        AddLore(reg, "LRE040", LoreKind.Monster, "Choir Cantor", "MonsterKilled", "MON009", 80,
+            "Bronze-masked priests of the Ashen Choir who raise censers instead of swords. Their measured liturgy steadies wounded zealots and hardens ash-scorched hide until the singer falls silent.");
+        AddLore(reg, "LRE041", LoreKind.Monster, "Ossuary Weaver", "MonsterKilled", "MON010", 80,
+            "Flooded crypt scribes bound to their burial shrouds by black-water seepage. Clicking bone staves against the drowned stone, they stitch discarded husks back into service.");
+        AddLore(reg, "LRE042", LoreKind.Monster, "Grave Leech", "MonsterKilled", "MON011", 80,
+            "Blind, slick scavengers bred where seepage drains meet bone pits. They slip across flooded stairs in wet clusters, drinking warmth from every cut and leaving stinging acid burns behind.");
+        AddLore(reg, "LRE043", LoreKind.Monster, "Ward Phalanx", "MonsterKilled", "MON012", 80,
+            "Stone-and-iron sentries raised from the pass garrisons to hold closed gates forever. Deaf to pain and recoil, they lower heavy lances and thunder down the cobbles in lockstep.");
+        AddLore(reg, "LRE044", LoreKind.Monster, "Arc Conduit", "MonsterKilled", "MON013", 80,
+            "Copper-ringed relay pylons warped by the lightning stuck along Roarcliff. Barely able to drag their iron anchors, they pivot silently and discharge ungrounded voltage across open courtyards.");
+        AddLore(reg, "LRE045", LoreKind.Monster, "Rime Wraith", "MonsterKilled", "MON014", 80,
+            "Spirits frozen mid-breath beneath Stillmere's standing ripples. Drifting above cracked ice like pale smoke, they scatter frost rings that slow intruders to the pace of the halted lake.");
+        AddLore(reg, "LRE046", LoreKind.Monster, "Glacier Brute", "MonsterKilled", "MON015", 80,
+            "Hulking shapes of layered blue ice and drowned timber dragged upright by the Still. Every heavy swing splits the air with a sound like a fracturing shore.");
+        AddLore(reg, "LRE047", LoreKind.Monster, "Blight Spitter", "MonsterKilled", "MON016", 80,
+            "Swollen fen-growths anchored by writhing roots where reeds refuse to rot. When disturbed, their bladders contract and spray pale acidic mist across the narrow causeways.");
+        AddLore(reg, "LRE048", LoreKind.Monster, "Mire Hulk", "MonsterKilled", "MON017", 80,
+            "Towering tangles of dissolved bone, moss, and pressurized blight sacks walking the Weeping Fen. Even in collapse they remain lethal, rupturing in a delayed burst of acid.");
+        AddLore(reg, "LRE049", LoreKind.Monster, "Rift Shade", "MonsterKilled", "MON018", 80,
+            "Frayed echoes torn from the folded road of the Sundered Mile. Flickering along stone fissures, they strike with void-stained blades and finish any wanderer who staggers.");
+
         // Rare Affix Pack localization keys (G1)
         Loc.Register("rare.vampiric_volley", "Vampiric Volley");
         Loc.Register("rare.frostbound_bulwark", "Frostbound Bulwark");
@@ -302,7 +476,8 @@ internal static partial class SliceCatalogItemsAndWorld
         ContentRegistry reg, string id, string enName, CombatantKind kind, float hp, float baseDmg, float aps,
         float speed, float aggro, long xp, int cost, bool canFlee, float retreatThresh, MonsterAiBehavior ai,
         IReadOnlyList<string> skillIds, IReadOnlyList<MonsterSkillEntry> skillEntries,
-        IReadOnlyDictionary<DamageType, float>? resistances = null, IReadOnlyList<float>? phaseThresholds = null)
+        IReadOnlyDictionary<DamageType, float>? resistances = null, IReadOnlyList<float>? phaseThresholds = null,
+        IReadOnlyList<string>? tags = null, bool isImmuneToStun = false, bool isImmuneToFreeze = false)
     {
         string key = $"loc.mon.{id.ToLowerInvariant()}.name";
         Loc.Register(key, enName);
@@ -312,22 +487,27 @@ internal static partial class SliceCatalogItemsAndWorld
             BaseResistances = resistances ?? new Dictionary<DamageType, float>(),
             MoveSpeedMeters = speed, AggroRadiusMeters = aggro, LeashRadiusMeters = 30f,
             ExperienceReward = xp, SpawnCost = cost, CanFlee = canFlee, RetreatThreshold = retreatThresh,
+            IsImmuneToStun = isImmuneToStun, IsImmuneToFreeze = isImmuneToFreeze,
             AiBehavior = ai, SkillIds = skillIds, SkillEntries = skillEntries,
-            PhaseThresholds = phaseThresholds ?? []
+            PhaseThresholds = phaseThresholds ?? [], Tags = tags ?? []
         };
     }
 
-    private static void RegisterCoreBoss(ContentRegistry reg, string id, string enName, float hp, float dmg, IReadOnlyList<float> thresholds)
+    private static void RegisterCoreBoss(
+        ContentRegistry reg, string id, string enName, float hp, float dmg, IReadOnlyList<float> thresholds,
+        IReadOnlyDictionary<DamageType, float>? resistances = null, long xp = 2000, IReadOnlyList<string>? tags = null)
     {
         string key = $"loc.mon.{id.ToLowerInvariant()}.name";
         Loc.Register(key, enName);
         reg.Monsters[id] = new MonsterData
         {
             Id = id, Name = key, Kind = CombatantKind.Boss, MaxHealth = hp, BaseDamage = dmg, AttackSpeed = 1.15f,
-            MoveSpeedMeters = 3.5f, AggroRadiusMeters = 20f, LeashRadiusMeters = 30f, ExperienceReward = 2000, SpawnCost = 20,
+            BaseResistances = resistances ?? new Dictionary<DamageType, float>(),
+            MoveSpeedMeters = 3.5f, AggroRadiusMeters = 14f, LeashRadiusMeters = 30f, ExperienceReward = xp, SpawnCost = 20,
             AiBehavior = MonsterAiBehavior.Boss,
-            SkillEntries = [new MonsterSkillEntry { SkillId = $"{id}_STRIKE", Weight = 1.0f, MaxRangeMeters = 4.0f, WindupMs = 650, RecoveryMs = 450, CooldownSeconds = 2.5f }],
-            PhaseThresholds = thresholds
+            SkillEntries = [new MonsterSkillEntry { SkillId = $"{id}_STRIKE", Weight = 1.0f, MaxRangeMeters = 2.8f, IdealRangeMeters = 1.8f, WindupMs = 650, RecoveryMs = 450, CooldownSeconds = 2.5f }],
+            PhaseThresholds = thresholds,
+            Tags = tags ?? []
         };
     }
 
@@ -339,13 +519,15 @@ internal static partial class SliceCatalogItemsAndWorld
         int weight,
         IReadOnlyList<Modifier> mods,
         IReadOnlyList<string>? excludedModIds = null,
-        float rewardBonus = 0f)
+        float rewardBonus = 0f,
+        IReadOnlyList<string>? allowedTags = null)
     {
         string key = $"loc.mm.{id.ToLowerInvariant()}.name";
         Loc.Register(key, enName);
         reg.MonsterMods[id] = new MonsterModData
         {
             Id = id, Name = key, Scope = scope, Weight = weight, Modifiers = mods,
+            AllowedTags = allowedTags ?? [],
             ExcludedModIds = excludedModIds ?? [], RewardBonusMultiplier = rewardBonus
         };
     }

@@ -1,0 +1,50 @@
+{
+  "id": "MON008",
+  "name": "loc.mon.mon008.name",
+  "kind": "NormalMonster",
+  "maxHealth": 68,
+  "baseDamage": 15,
+  "attackSpeed": 0.95,
+  "baseResistances": {
+    "Fire": 40
+  },
+  "moveSpeedMeters": 2.9,
+  "aggroRadiusMeters": 11,
+  "leashRadiusMeters": 30,
+  "experienceReward": 48,
+  "spawnCost": 2,
+  "retreatThreshold": 0.25,
+  "canFlee": true,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Ranged",
+  "skillIds": [
+    "SKL005"
+  ],
+  "skillEntries": [
+    {
+      "skillId": "SKL005",
+      "weight": 1.5,
+      "minRangeMeters": 2.5,
+      "maxRangeMeters": 8,
+      "idealRangeMeters": 6.2,
+      "windupMs": 750,
+      "recoveryMs": 450,
+      "cooldownSeconds": 3.4,
+      "damageScale": 1.25,
+      "damageType": "Fire",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Cultist",
+    "Ranged",
+    "Artillery",
+    "Fire"
+  ],
+  "dropTableIds": []
+}

@@ -12,7 +12,7 @@
     "Lightning": 30
   },
   "moveSpeedMeters": 3.4,
-  "aggroRadiusMeters": 20,
+  "aggroRadiusMeters": 14,
   "leashRadiusMeters": 30,
   "experienceReward": 1500,
   "spawnCost": 20,
@@ -32,7 +32,7 @@
       "skillId": "B01_CLEAVE",
       "weight": 1.5,
       "minRangeMeters": 0,
-      "maxRangeMeters": 3.2,
+      "maxRangeMeters": 2.8,
       "idealRangeMeters": 2,
       "windupMs": 650,
       "recoveryMs": 450,
@@ -46,8 +46,8 @@
       "skillId": "SKL005",
       "weight": 1.8,
       "minRangeMeters": 0,
-      "maxRangeMeters": 10,
-      "idealRangeMeters": 5,
+      "maxRangeMeters": 7.5,
+      "idealRangeMeters": 4.8,
       "windupMs": 700,
       "recoveryMs": 500,
       "cooldownSeconds": 4.5,
@@ -60,7 +60,7 @@
       "skillId": "SKL009",
       "weight": 2,
       "minRangeMeters": 0,
-      "maxRangeMeters": 14,
+      "maxRangeMeters": 9.5,
       "idealRangeMeters": 6,
       "windupMs": 800,
       "recoveryMs": 600,
@@ -74,5 +74,7 @@
   "phaseThresholds": [
     0.66,
     0.33
-  ]
+  ],
+  "tags": [],
+  "dropTableIds": []
 }

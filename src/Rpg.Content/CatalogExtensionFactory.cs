@@ -163,6 +163,78 @@ public static class CatalogExtensionFactory
             ],
             "Living carapace plate tempered in the Resonance Calderas.");
 
+        reg.MonsterInfrequents["MI007"] = new MonsterInfrequentData(
+            "MI007",
+            "Rimeglass Scepter",
+            "BASE002",
+            ["MON014", "MON015", "B05"],
+            0.06f,
+            [
+                new Modifier { Id = "MI007_COLD", Type = ModifierType.DamageMultiplier, Mode = ModifierMode.Increased, AppliesTo = "Cold", Value = 0.36f },
+                new Modifier { Id = "MI007_CRES", Type = ModifierType.ColdResistance, Mode = ModifierMode.Added, AppliesTo = "Cold", Value = 12f }
+            ],
+            "Fractured Stillmere glass that holds winter inside its iron spine.");
+
+        reg.MonsterInfrequents["MI008"] = new MonsterInfrequentData(
+            "MI008",
+            "Mire-Etched Grips",
+            "BASE014",
+            ["MON016", "MON017", "MON011"],
+            0.06f,
+            [
+                new Modifier { Id = "MI008_ACID", Type = ModifierType.DamageMultiplier, Mode = ModifierMode.Increased, AppliesTo = "Acid", Value = 0.30f },
+                new Modifier { Id = "MI008_DOT", Type = ModifierType.DamageOverTime, Mode = ModifierMode.Increased, AppliesTo = "All", Value = 0.22f }
+            ],
+            "Tanned hide gauntlets soaked in Weeping Fen seepage until their seams turned green.");
+
+        reg.MonsterInfrequents["MI009"] = new MonsterInfrequentData(
+            "MI009",
+            "Phalanx Iron Greaves",
+            "BASE017",
+            ["MON012", "B01"],
+            0.06f,
+            [
+                new Modifier { Id = "MI009_HP", Type = ModifierType.Health, Mode = ModifierMode.Added, AppliesTo = "Health", Value = 60f },
+                new Modifier { Id = "MI009_PRES", Type = ModifierType.PhysicalResistance, Mode = ModifierMode.Added, AppliesTo = "Physical", Value = 12f }
+            ],
+            "Heavy lockstep boots salvaged from the Pass of Spears garrison.");
+
+        reg.MonsterInfrequents["MI010"] = new MonsterInfrequentData(
+            "MI010",
+            "Conduit Resonance Pendant",
+            "BASE020",
+            ["MON013", "MON005"],
+            0.05f,
+            [
+                new Modifier { Id = "MI010_LIGHT", Type = ModifierType.DamageMultiplier, Mode = ModifierMode.Increased, AppliesTo = "Lightning", Value = 0.34f },
+                new Modifier { Id = "MI010_CAST", Type = ModifierType.SpellSpeed, Mode = ModifierMode.Increased, AppliesTo = "Spell", Value = 0.12f }
+            ],
+            "A copper relay coil that still hums with ungrounded Roarcliff arcs.");
+
+        reg.MonsterInfrequents["MI011"] = new MonsterInfrequentData(
+            "MI011",
+            "Cantor's Ash-Cowl",
+            "BASE008",
+            ["MON009", "MON008", "B02"],
+            0.06f,
+            [
+                new Modifier { Id = "MI011_FIRE", Type = ModifierType.DamageMultiplier, Mode = ModifierMode.Increased, AppliesTo = "Fire", Value = 0.28f },
+                new Modifier { Id = "MI011_ALLR", Type = ModifierType.AllElementalResistance, Mode = ModifierMode.Added, AppliesTo = "All", Value = 12f }
+            ],
+            "Brass-veiled hood worn by Choir singers beneath the crater ashfall.");
+
+        reg.MonsterInfrequents["MI012"] = new MonsterInfrequentData(
+            "MI012",
+            "Glass-Fang Edge",
+            "BASE005",
+            ["MON007", "MON018", "B06"],
+            0.05f,
+            [
+                new Modifier { Id = "MI012_PHYS", Type = ModifierType.DamageMultiplier, Mode = ModifierMode.Increased, AppliesTo = "Physical", Value = 0.30f },
+                new Modifier { Id = "MI012_CRIT", Type = ModifierType.CriticalChance, Mode = ModifierMode.Added, AppliesTo = "All", Value = 6f }
+            ],
+            "A jagged fallglass blade honed on folded-road stone.");
+
         }
 
         if (reg.CraftingOrbs.Count == 0)

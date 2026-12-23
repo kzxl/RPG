@@ -46,7 +46,7 @@ public sealed partial class SaveAndPipelineTests
                 // 3. Procedural 88-entry asset pack generation (80 RGBA PNG + 8 PCM WAV)
                 AssetRegistry.ExportManifestToDirectory(catalog, tempAssets);
                 var manifest = AssetRegistry.BuildCanonicalManifest(catalog);
-                Assert.Equal(88, manifest.Entries.Count);
+                Assert.Equal(101, manifest.Entries.Count);
 
                 foreach (var entry in manifest.Entries)
                 {
@@ -316,7 +316,7 @@ public sealed partial class SaveAndPipelineTests
         CatalogExtensionFactory.PopulateCatalogExtensions(reg);
         Assert.Equal(8, reg.Components.Count);
         Assert.Equal(6, reg.CraftingOrbs.Count);
-        Assert.Equal(6, reg.MonsterInfrequents.Count);
+        Assert.Equal(12, reg.MonsterInfrequents.Count);
 
         string[] expectedComponentNames =
         [
@@ -338,14 +338,20 @@ public sealed partial class SaveAndPipelineTests
             "Ossuary Bulwark",
             "Outlaw's Whisper Signet",
             "Ilvara's Fang Kris",
-            "Caldera Bastion Plate"
+            "Caldera Bastion Plate",
+            "Rimeglass Scepter",
+            "Mire-Etched Grips",
+            "Phalanx Iron Greaves",
+            "Conduit Resonance Pendant",
+            "Cantor's Ash-Cowl",
+            "Glass-Fang Edge"
         ];
         Assert.Equal(expectedMiNames, reg.MonsterInfrequents.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Value.Name));
 
         var catalog = SliceCatalogFactory.CreateSliceCatalog();
         Assert.Equal(8, catalog.Components.Count);
         Assert.Equal(6, catalog.CraftingOrbs.Count);
-        Assert.Equal(6, catalog.MonsterInfrequents.Count);
+        Assert.Equal(12, catalog.MonsterInfrequents.Count);
         var report = ContentValidator.Validate(catalog, strictSliceCounts: true);
         Assert.True(report.Passed, string.Join(" | ", report.Errors));
     }

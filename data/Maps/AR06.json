@@ -1,4 +1,5 @@
 {
+  "isTown": false,
   "id": "AR06",
   "name": "loc.map.ar06.name",
   "kind": "Campaign",
@@ -7,7 +8,7 @@
   "layout": "ArenaSingle",
   "sizePreset": "Medium",
   "spawnBudget": 58,
-  "spawnTableId": "LTT_AR02",
+  "spawnTableId": "LTT_AR06",
   "lootTableId": "LOT_AR02",
   "mapModifiersAllowed": false,
   "maxMapModifiers": 0,

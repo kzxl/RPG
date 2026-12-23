@@ -8,14 +8,14 @@
   "uniqueWeight": 5,
   "entries": [
     {
-      "refId": "MON001",
-      "weight": 40,
-      "minCount": 2,
-      "maxCount": 3,
+      "refId": "MON004",
+      "weight": 25,
+      "minCount": 1,
+      "maxCount": 2,
       "minItemLevel": 1
     },
     {
-      "refId": "MON003",
+      "refId": "MON012",
       "weight": 25,
       "minCount": 1,
       "maxCount": 2,
@@ -29,7 +29,14 @@
       "minItemLevel": 1
     },
     {
-      "refId": "MON004",
+      "refId": "MON013",
+      "weight": 15,
+      "minCount": 1,
+      "maxCount": 1,
+      "minItemLevel": 1
+    },
+    {
+      "refId": "MON009",
       "weight": 15,
       "minCount": 1,
       "maxCount": 1,

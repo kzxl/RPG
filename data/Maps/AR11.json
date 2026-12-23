@@ -1,4 +1,5 @@
 {
+  "isTown": false,
   "id": "AR11",
   "name": "loc.map.ar11.name",
   "kind": "EndgameMap",
@@ -7,7 +8,7 @@
   "layout": "CourtyardGrid",
   "sizePreset": "Large",
   "spawnBudget": 96,
-  "spawnTableId": "LTT_AR10_11",
+  "spawnTableId": "LTT_AR11",
   "lootTableId": "LOT_AR03",
   "mapModifiersAllowed": true,
   "maxMapModifiers": 5,

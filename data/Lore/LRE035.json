@@ -3,7 +3,7 @@
   "kind": "Area",
   "name": "loc.lore.lre035.name",
   "bodyKey": "loc.lore.lre035.body",
-  "introKey": null,
+  "introKey": "",
   "unlockEvent": "AreaEntered",
   "unlockRefId": "AR15",
   "hidden": false,

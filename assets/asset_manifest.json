@@ -422,6 +422,84 @@
       "notes": "Monster / Boss Sprite or Sheet"
     },
     {
+      "assetId": "MON006",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON006.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON007",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON007.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON008",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON008.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON009",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON009.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON010",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON010.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON011",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON011.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON012",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON012.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON013",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON013.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON014",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON014.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON015",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON015.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON016",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON016.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON017",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON017.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
+      "assetId": "MON018",
+      "category": "CombatantSprite",
+      "resPath": "res://assets/sprites/combatants/MON018.png",
+      "notes": "Monster / Boss Sprite or Sheet"
+    },
+    {
       "assetId": "SB01",
       "category": "CombatantSprite",
       "resPath": "res://assets/sprites/combatants/SB01.png",
@@ -761,6 +839,84 @@
       "assetId": "PORTRAIT_MON005",
       "category": "PortraitSprite",
       "resPath": "res://assets/sprites/portraits/MON005.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON006",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON006.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON007",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON007.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON008",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON008.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON009",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON009.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON010",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON010.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON011",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON011.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON012",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON012.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON013",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON013.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON014",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON014.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON015",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON015.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON016",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON016.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON017",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON017.png",
+      "notes": "Enemy Portrait"
+    },
+    {
+      "assetId": "PORTRAIT_MON018",
+      "category": "PortraitSprite",
+      "resPath": "res://assets/sprites/portraits/MON018.png",
       "notes": "Enemy Portrait"
     },
     {

@@ -9,7 +9,7 @@
     "Acid": 20
   },
   "moveSpeedMeters": 4.5,
-  "aggroRadiusMeters": 14,
+  "aggroRadiusMeters": 11,
   "leashRadiusMeters": 30,
   "experienceReward": 38,
   "spawnCost": 1,
@@ -26,16 +26,23 @@
       "skillId": "MS_HOUND_LUNGE",
       "weight": 1.2,
       "minRangeMeters": 0,
-      "maxRangeMeters": 5,
-      "idealRangeMeters": 3,
+      "maxRangeMeters": 3.2,
+      "idealRangeMeters": 2.2,
       "windupMs": 450,
       "recoveryMs": 300,
       "cooldownSeconds": 2,
       "damageScale": 1.15,
-      "damageType": "Chaos",
+      "damageType": "Acid",
       "executeTargetHpBelow": 1,
       "unlockPhase": 1
     }
   ],
-  "phaseThresholds": []
+  "phaseThresholds": [],
+  "tags": [
+    "Beast",
+    "Melee",
+    "Fast",
+    "Blight"
+  ],
+  "dropTableIds": []
 }

@@ -194,6 +194,24 @@ public sealed class GeneratedMapInstance
         return from;
     }
 
+    /// <summary>Checks unobstructed line of sight between two world coordinates against solid walls and locked boss doors.</summary>
+    public bool HasLineOfSight(Vector2 from, Vector2 to, bool bossDoorLocked = false)
+    {
+        var delta = to - from;
+        float dist = delta.Length();
+        if (dist <= 0.5f) return true;
+
+        var dir = delta / dist;
+        for (float t = 0.5f; t < dist; t += 0.5f)
+        {
+            var sample = from + dir * t;
+            var tile = GetTileAtWorld(sample);
+            if (tile is MapTileType.Wall or MapTileType.SecretWall) return false;
+            if (bossDoorLocked && tile == MapTileType.BossDoor) return false;
+        }
+        return true;
+    }
+
     private bool IsEscapingProps(Vector2 from, Vector2 to)
     {
         foreach (var prop in Props)

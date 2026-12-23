@@ -1,0 +1,50 @@
+{
+  "id": "MON016",
+  "name": "loc.mon.mon016.name",
+  "kind": "NormalMonster",
+  "maxHealth": 74,
+  "baseDamage": 15,
+  "attackSpeed": 1.05,
+  "baseResistances": {
+    "Acid": 45
+  },
+  "moveSpeedMeters": 2.8,
+  "aggroRadiusMeters": 11,
+  "leashRadiusMeters": 30,
+  "experienceReward": 60,
+  "spawnCost": 2,
+  "retreatThreshold": 0.25,
+  "canFlee": true,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Ranged",
+  "skillIds": [
+    "SKL008"
+  ],
+  "skillEntries": [
+    {
+      "skillId": "SKL008",
+      "weight": 1.5,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 6.5,
+      "idealRangeMeters": 5,
+      "windupMs": 520,
+      "recoveryMs": 380,
+      "cooldownSeconds": 2.5,
+      "damageScale": 1.15,
+      "damageType": "Acid",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Flora",
+    "Ranged",
+    "Blight",
+    "Acid"
+  ],
+  "dropTableIds": []
+}

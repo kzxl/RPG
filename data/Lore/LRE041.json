@@ -1,0 +1,11 @@
+{
+  "id": "LRE041",
+  "kind": "Monster",
+  "name": "loc.lore.lre041.name",
+  "bodyKey": "loc.lore.lre041.body",
+  "introKey": "",
+  "unlockEvent": "MonsterKilled",
+  "unlockRefId": "MON010",
+  "hidden": false,
+  "maxWords": 80
+}

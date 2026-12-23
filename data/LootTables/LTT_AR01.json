@@ -9,21 +9,21 @@
   "entries": [
     {
       "refId": "MON001",
-      "weight": 80,
+      "weight": 45,
       "minCount": 2,
       "maxCount": 4,
       "minItemLevel": 1
     },
     {
-      "refId": "MON002",
-      "weight": 15,
-      "minCount": 1,
-      "maxCount": 2,
+      "refId": "MON006",
+      "weight": 35,
+      "minCount": 3,
+      "maxCount": 5,
       "minItemLevel": 1
     },
     {
-      "refId": "MON003",
-      "weight": 5,
+      "refId": "MON002",
+      "weight": 20,
       "minCount": 1,
       "maxCount": 2,
       "minItemLevel": 1

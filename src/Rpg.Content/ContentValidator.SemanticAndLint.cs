@@ -349,7 +349,7 @@ public static partial class ContentValidator
         CheckExactCount("Supports", reg.Supports.Count, 12, errors);
         CheckExactCount("PassiveNodes", reg.PassiveNodes.Count, 40, errors);
         CheckExactCount("BaseItems", reg.BaseItems.Count, 30, errors);
-        CheckExactCount("NonBossMonsters", reg.Monsters.Values.Count(m => m.Kind != CombatantKind.Boss), 5, errors);
+        CheckExactCount("NonBossMonsters", reg.Monsters.Values.Count(m => sliceMonsters.Contains(m.Id) && m.Kind != CombatantKind.Boss), 5, errors);
         CheckExactCount("BossMonsters", reg.Monsters.Values.Count(m => m.Id == "B01"), 1, errors);
         CheckExactCount("Areas", reg.Maps.Keys.Count(k => sliceAreas.Contains(k)), 3, errors);
         CheckExactCount("Acts", reg.Acts.Count, 3, errors);

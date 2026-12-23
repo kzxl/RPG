@@ -9,7 +9,7 @@
     "Lightning": 35
   },
   "moveSpeedMeters": 3.8,
-  "aggroRadiusMeters": 20,
+  "aggroRadiusMeters": 12,
   "leashRadiusMeters": 30,
   "experienceReward": 130,
   "spawnCost": 4,
@@ -27,9 +27,9 @@
     {
       "skillId": "SKL003",
       "weight": 1.5,
-      "minRangeMeters": 3,
-      "maxRangeMeters": 14,
-      "idealRangeMeters": 9,
+      "minRangeMeters": 2.5,
+      "maxRangeMeters": 8.5,
+      "idealRangeMeters": 6.5,
       "windupMs": 500,
       "recoveryMs": 350,
       "cooldownSeconds": 2.5,
@@ -39,5 +39,12 @@
       "unlockPhase": 1
     }
   ],
-  "phaseThresholds": []
+  "phaseThresholds": [],
+  "tags": [
+    "Elemental",
+    "Ranged",
+    "Caster",
+    "Lightning"
+  ],
+  "dropTableIds": []
 }

@@ -1,0 +1,50 @@
+{
+  "id": "MON017",
+  "name": "loc.mon.mon017.name",
+  "kind": "EliteMonster",
+  "maxHealth": 340,
+  "baseDamage": 22,
+  "attackSpeed": 0.82,
+  "baseResistances": {
+    "Acid": 35,
+    "Physical": 20
+  },
+  "moveSpeedMeters": 2.4,
+  "aggroRadiusMeters": 11,
+  "leashRadiusMeters": 30,
+  "experienceReward": 155,
+  "spawnCost": 4,
+  "retreatThreshold": 0,
+  "canFlee": false,
+  "hasBasicAttack": true,
+  "castGapMs": 200,
+  "isImmuneToStun": false,
+  "isImmuneToFreeze": false,
+  "aiBehavior": "Defensive",
+  "skillIds": [],
+  "skillEntries": [
+    {
+      "skillId": "MS_MIRE_CRUSH",
+      "weight": 1.3,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 2.5,
+      "idealRangeMeters": 1.8,
+      "windupMs": 650,
+      "recoveryMs": 450,
+      "cooldownSeconds": 2.8,
+      "damageScale": 1.35,
+      "damageType": "Acid",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 1
+    }
+  ],
+  "phaseThresholds": [],
+  "tags": [
+    "Flora",
+    "Armored",
+    "Melee",
+    "Volatile",
+    "Acid"
+  ],
+  "dropTableIds": []
+}

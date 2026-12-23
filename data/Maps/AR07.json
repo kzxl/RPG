@@ -1,4 +1,5 @@
 {
+  "isTown": false,
   "id": "AR07",
   "name": "loc.map.ar07.name",
   "kind": "Dungeon",
@@ -7,7 +8,7 @@
   "layout": "Rooms",
   "sizePreset": "Medium",
   "spawnBudget": 72,
-  "spawnTableId": "LTT_AR02",
+  "spawnTableId": "LTT_AR07",
   "lootTableId": "LOT_AR02",
   "mapModifiersAllowed": true,
   "maxMapModifiers": 5,

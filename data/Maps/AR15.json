@@ -1,4 +1,5 @@
 {
+  "isTown": true,
   "id": "AR15",
   "name": "loc.map.ar15.name",
   "kind": "Campaign",
@@ -14,16 +15,33 @@
   "mapModifiersApplyToBoss": false,
   "respawnPolicy": "OnEnter",
   "exits": [
-    { "toAreaId": "AR02", "gate": "None" },
-    { "toAreaId": "AR07", "gate": "None" },
-    { "toAreaId": "AR08", "gate": "None" },
-    { "toAreaId": "AR04", "gate": "None" }
+    {
+      "toAreaId": "AR02",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR07",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR08",
+      "gate": "None"
+    },
+    {
+      "toAreaId": "AR04",
+      "gate": "None"
+    }
   ],
   "bossId": null,
   "achievementIds": [],
   "endgameTierBase": 1,
   "spawnPoints": [],
-  "checkpoints": [{ "x": 0, "y": 0 }],
+  "checkpoints": [
+    {
+      "x": 0,
+      "y": 0
+    }
+  ],
   "vignetteKey": "vig.ar15",
   "motifKey": "motif.gates"
 }
