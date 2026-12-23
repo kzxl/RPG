@@ -200,6 +200,14 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
       .catch(() => {});
   }, [instanceId]);
 
+  const closeDrawer = useCallback(() => setDrawer(null), []);
+  const closeEconomyDrawer = useCallback(() => {
+    setDrawer(null);
+    void api.listPendingPayouts().then((items) => setPendingPayoutCount(items.length)).catch(() => {});
+  }, []);
+  const closeNpc = useCallback(() => setActiveNpc(null), []);
+  const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
+
   const refreshBuild = useCallback(async () => {
     try {
       const state = await api.getInstanceState(instanceId);
@@ -223,10 +231,17 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     }
   }, []);
 
+  const [loadProgress, setLoadProgress] = useState(0);
+  const [assetsReady, setAssetsReady] = useState(false);
+  const [loadingVisible, setLoadingVisible] = useState(true);
+  const [showPrologue, setShowPrologue] = useState(() => !hasSeenPrologue(initialSession.worldTick.characterId));
+  const loadingOpaqueRef = useRef(true);
+
   const { terrain, setTerrain, tick, setTick, connected, hubRef, terrainRef, tickRef } = useGameHubSession({
     instanceId,
     initialSession,
     chatOpenRef,
+    suspendUiTicksRef: loadingOpaqueRef,
     onRefreshBuild: refreshBuild,
     onOpenDrawer: openFromHub,
     onToast: pushToast,
@@ -258,23 +273,41 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     },
   });
 
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [assetsReady, setAssetsReady] = useState(false);
-  const [loadingVisible, setLoadingVisible] = useState(true);
-  const [showPrologue, setShowPrologue] = useState(() => !hasSeenPrologue(initialSession.worldTick.characterId));
+  const isLoadingOpaque = loadingVisible && !(assetsReady && connected);
+  loadingOpaqueRef.current = isLoadingOpaque;
   useEffect(() => {
     let cancelled = false;
     const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
     const started = performance.now();
-    void Promise.race([preloadWorld(initialSession, (p) => !cancelled && setLoadProgress(p)), sleep(LOAD_TIMEOUT_MS)])
-      .then(() => sleep(MIN_LOADING_MS - (performance.now() - started)))
+    let lastReported = -1;
+    let lastReportAt = 0;
+    const reportProgress = (p: number) => {
+      if (cancelled) return;
+      const now = performance.now();
+      if (p >= 1 || p - lastReported >= 0.04 || now - lastReportAt >= 80) {
+        lastReported = p;
+        lastReportAt = now;
+        setLoadProgress(p);
+      }
+    };
+    void Promise.race([preloadWorld(initialSession, reportProgress), sleep(LOAD_TIMEOUT_MS)])
+      .then(() => sleep(Math.max(0, MIN_LOADING_MS - (performance.now() - started))))
       .then(() => {
-        if (!cancelled) setAssetsReady(true);
+        if (!cancelled) {
+          setLoadProgress(1);
+          setAssetsReady(true);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [initialSession]);
+
+  useEffect(() => {
+    if (!isLoadingOpaque) {
+      setTick(tickRef.current);
+    }
+  }, [isLoadingOpaque, setTick, tickRef]);
 
   const { pingMs, perf } = useGameLoop({
     canvasRef,
@@ -287,6 +320,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     settingsRef,
     npcsRef,
     npcMarkersRef,
+    pausedRef: loadingOpaqueRef,
   });
 
   useEffect(() => {
@@ -747,7 +781,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           lang={lang}
           catalog={catalog}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
-          onClose={() => setDrawer(null)}
+          onClose={closeDrawer}
         />
       )}
       {drawer === "character" && (
@@ -757,8 +791,9 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           lang={lang}
           initialTab={charTab}
           catalog={catalog}
+          livePlayer={tick.player}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
-          onClose={() => setDrawer(null)}
+          onClose={closeDrawer}
         />
       )}
       {drawer === "map" && (
@@ -773,7 +808,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           initialTab={mapTab}
           currentChannelId={terrain.channelId}
           onChannelSwitched={handleChannelSwitched}
-          onClose={() => setDrawer(null)}
+          onClose={closeDrawer}
         />
       )}
       {drawer === "economy" && (
@@ -784,10 +819,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           catalog={catalog}
           lang={lang}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
-          onClose={() => {
-            setDrawer(null);
-            void api.listPendingPayouts().then((items) => setPendingPayoutCount(items.length)).catch(() => {});
-          }}
+          onClose={closeEconomyDrawer}
         />
       )}
       {drawer === "crucible" && (
@@ -797,11 +829,11 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           lang={lang}
           catalog={catalog}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
-          onClose={() => setDrawer(null)}
+          onClose={closeDrawer}
         />
       )}
       {drawer === "settings" && (
-        <SettingsDrawer lang={lang} onLangChange={setLang} onClose={() => setDrawer(null)} />
+        <SettingsDrawer lang={lang} onLangChange={setLang} onClose={closeDrawer} />
       )}
 
       {!p.isAlive && (
@@ -836,7 +868,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           build={build}
           lang={lang}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
-          onClose={() => setActiveNpc(null)}
+          onClose={closeNpc}
           onQuickAction={(screen) => {
             if (screen === "Map") {
               setMapTab("atlas");
@@ -875,7 +907,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
         </div>
       )}
 
-      <ContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
+      <ContextMenu menu={ctxMenu} onClose={closeCtxMenu} />
 
       {showPrologue && !loadingVisible && (
         <StoryCutscene

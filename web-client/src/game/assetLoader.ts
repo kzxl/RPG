@@ -79,26 +79,55 @@ export function getOrLoadImage(url: string): HTMLImageElement | null {
   return entry.loaded && !entry.failed ? entry.img : null;
 }
 
-/** Loads every URL into the shared cache; resolves once each has loaded or failed. */
-export function preloadImages(urls: string[], onEach?: () => void): Promise<void> {
-  return Promise.all(
-    [...new Set(urls)].map(
-      (url) =>
-        new Promise<void>((resolve) => {
-          getOrLoadImage(url);
-          const entry = cache.get(url)!;
-          const done = () => {
-            onEach?.();
-            resolve();
-          };
-          if (entry.loaded || entry.failed) done();
-          else {
-            entry.img.addEventListener("load", done, { once: true });
-            entry.img.addEventListener("error", done, { once: true });
-          }
-        })
-    )
-  ).then(() => undefined);
+/** Loads every URL into the shared cache with bounded concurrency; resolves once each has loaded or failed. */
+export async function preloadImages(
+  urls: string[],
+  onEach?: () => void,
+  concurrency = 6
+): Promise<void> {
+  const unique = [...new Set(urls)];
+  if (unique.length === 0) return;
+
+  let nextIdx = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), unique.length);
+
+  const loadOne = (url: string): Promise<void> =>
+    new Promise<void>((resolve) => {
+      getOrLoadImage(url);
+      const entry = cache.get(url)!;
+      const finish = () => {
+        onEach?.();
+        resolve();
+      };
+      const settleLoaded = () => {
+        if (typeof entry.img.decode === "function") {
+          void entry.img.decode().catch(() => undefined).finally(finish);
+        } else {
+          finish();
+        }
+      };
+
+      if (entry.loaded) {
+        settleLoaded();
+      } else if (entry.failed) {
+        finish();
+      } else {
+        entry.img.addEventListener("load", settleLoaded, { once: true });
+        entry.img.addEventListener("error", finish, { once: true });
+      }
+    });
+
+  const worker = async (): Promise<void> => {
+    while (nextIdx < unique.length) {
+      const idx = nextIdx++;
+      await loadOne(unique[idx]);
+      if (nextIdx < unique.length) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
 }
 
 export function getHeroSheetUrl(archetype: string): string {

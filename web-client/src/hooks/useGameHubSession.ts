@@ -19,6 +19,7 @@ interface Options {
   instanceId: string;
   initialSession: EnterWorldResponse;
   chatOpenRef: React.MutableRefObject<boolean>;
+  suspendUiTicksRef?: React.MutableRefObject<boolean>;
   onRefreshBuild: () => Promise<void>;
   onOpenDrawer: (drawer: HubNavigateScreen) => void;
   onToast: (message: string, tone?: "info" | "success" | "warn" | "payout" | "error") => void;
@@ -41,6 +42,7 @@ export function useGameHubSession({
   instanceId,
   initialSession,
   chatOpenRef,
+  suspendUiTicksRef,
   onRefreshBuild,
   onOpenDrawer,
   onToast,
@@ -143,6 +145,10 @@ export function useGameHubSession({
           if (freshToast) {
             lastToastRef.current = freshToast;
             callbacksRef.current.onToast(freshToast, "info");
+          }
+
+          if (suspendUiTicksRef?.current) {
+            return;
           }
 
           const prev = lastCommittedTickRef.current;

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -8,6 +8,9 @@ export function useDialogA11y(
   onClose: () => void,
   active = true
 ): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!active) return;
     const prevFocus = document.activeElement as HTMLElement | null;
@@ -21,7 +24,7 @@ export function useDialogA11y(
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab" || !root) return;
@@ -43,7 +46,7 @@ export function useDialogA11y(
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      prevFocus?.focus?.();
+      if (prevFocus?.isConnected) prevFocus.focus();
     };
-  }, [active, containerRef, onClose]);
+  }, [active, containerRef]);
 }

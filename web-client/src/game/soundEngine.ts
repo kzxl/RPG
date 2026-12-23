@@ -246,21 +246,32 @@ function loadBuffer(file: string): Promise<AudioBuffer | null> {
   return pending;
 }
 
-/** Fetches and decodes audio ahead of time; `onProgress` receives (loaded, total). */
+/** Fetches and decodes audio ahead of time with bounded concurrency; `onProgress` receives (loaded, total). */
 export async function preloadAudio(
   files: string[] = defaultPreloadList(),
-  onProgress?: (loaded: number, total: number) => void
+  onProgress?: (loaded: number, total: number) => void,
+  concurrency = 3
 ): Promise<void> {
   let loaded = 0;
   onProgress?.(0, files.length);
-  await Promise.all(
-    files.map((f) =>
-      loadBuffer(f).then(() => {
-        loaded++;
-        onProgress?.(loaded, files.length);
-      })
-    )
-  );
+  if (files.length === 0) return;
+
+  let nextIdx = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), files.length);
+
+  const worker = async (): Promise<void> => {
+    while (nextIdx < files.length) {
+      const idx = nextIdx++;
+      await loadBuffer(files[idx]);
+      loaded++;
+      onProgress?.(loaded, files.length);
+      if (nextIdx < files.length) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
 }
 
 /** One-shot cues only: looping tracks are large and fade in on demand anyway. */

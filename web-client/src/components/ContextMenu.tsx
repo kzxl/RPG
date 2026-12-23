@@ -30,6 +30,8 @@ interface Props {
 
 export function ContextMenu({ menu, onClose }: Props) {
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
 
   useLayoutEffect(() => {
@@ -48,13 +50,13 @@ export function ContextMenu({ menu, onClose }: Props) {
 
     const handlePointerDown = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
+        onCloseRef.current();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (!menuRef.current) return;
@@ -69,7 +71,7 @@ export function ContextMenu({ menu, onClose }: Props) {
         items[(idx - 1 + items.length) % items.length].focus();
       }
     };
-    const handleScroll = () => onClose();
+    const handleScroll = () => onCloseRef.current();
 
     window.addEventListener("pointerdown", handlePointerDown, true);
     window.addEventListener("keydown", handleKeyDown, true);
@@ -79,7 +81,7 @@ export function ContextMenu({ menu, onClose }: Props) {
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("scroll", handleScroll, true);
     };
-  }, [menu, onClose]);
+  }, [menu]);
 
   if (!menu) return null;
 

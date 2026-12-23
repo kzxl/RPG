@@ -24,6 +24,8 @@ export function ConfirmModal({
 }: Props) {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
@@ -37,7 +39,7 @@ export function ConfirmModal({
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
         e.stopPropagation();
-        onCancel();
+        onCancelRef.current();
       } else if (e.key === "Tab") {
         const focusables = [cancelRef.current, confirmRef.current].filter(Boolean) as HTMLButtonElement[];
         if (focusables.length < 2) return;
@@ -55,9 +57,9 @@ export function ConfirmModal({
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      prevFocus?.focus?.();
+      if (prevFocus?.isConnected) prevFocus.focus();
     };
-  }, [danger, onCancel]);
+  }, [danger]);
 
   return (
     <div className="confirm-backdrop" onClick={onCancel}>

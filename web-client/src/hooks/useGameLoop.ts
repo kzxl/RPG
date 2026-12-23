@@ -19,6 +19,7 @@ interface Options {
   settingsRef: React.MutableRefObject<GameSettings>;
   npcsRef: React.MutableRefObject<NpcDto[]>;
   npcMarkersRef: React.MutableRefObject<Record<string, string> | undefined>;
+  pausedRef?: React.MutableRefObject<boolean>;
 }
 
 export function useGameLoop({
@@ -32,6 +33,7 @@ export function useGameLoop({
   settingsRef,
   npcsRef,
   npcMarkersRef,
+  pausedRef,
 }: Options) {
   const [fps, setFps] = useState(60);
   const [pingMs, setPingMs] = useState(0);
@@ -50,6 +52,13 @@ export function useGameLoop({
     const collector = new PerfTelemetryCollector();
 
     const frame = (now: number) => {
+      if (pausedRef?.current) {
+        lastTime = now;
+        lastFrameDrawn = now;
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+
       const cfg = settingsRef.current;
       if (cfg.fpsCap > 0 && now - lastFrameDrawn < 1000 / cfg.fpsCap - 1) {
         rafId = requestAnimationFrame(frame);
@@ -162,7 +171,7 @@ export function useGameLoop({
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [canvasRef, minimapRef, perfCanvasRef, hubRef, terrainRef, tickRef, renderStateRef, settingsRef, npcsRef, npcMarkersRef]);
+  }, [canvasRef, minimapRef, perfCanvasRef, hubRef, terrainRef, tickRef, renderStateRef, settingsRef, npcsRef, npcMarkersRef, pausedRef]);
 
   return { fps, pingMs, perf };
 }

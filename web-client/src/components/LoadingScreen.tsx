@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { getSavedLang, subscribeServerLocale, tServer } from "../i18n/uiText";
 
 interface Props {
@@ -11,9 +11,9 @@ interface Props {
   overlay?: boolean;
 }
 
-const KEY_ART = ["/assets/ui/LOADING_KEYART.png", "/assets/ui/UI_WORLD_ATLAS_MAP.png"];
+const KEY_ART = ["/assets/ui/UI_WORLD_ATLAS_MAP.png"];
 const TIP_SECONDS = 7;
-const FADE_MS = 650;
+const FADE_MS = 450;
 
 const FALLBACK_TIPS = {
   en: [
@@ -39,7 +39,13 @@ function loreTips(): string[] {
   return tips.length > 0 ? tips : FALLBACK_TIPS[lang];
 }
 
-export function LoadingScreen({ progress, label, done = false, onHidden, overlay = false }: Props) {
+export const LoadingScreen = memo(function LoadingScreen({
+  progress,
+  label,
+  done = false,
+  onHidden,
+  overlay = false,
+}: Props) {
   const [tips, setTips] = useState(loreTips);
   const [tipIdx, setTipIdx] = useState(() => Math.floor(Math.random() * 1000));
   const [artIdx, setArtIdx] = useState(0);
@@ -62,16 +68,17 @@ export function LoadingScreen({ progress, label, done = false, onHidden, overlay
 
   const embers = useMemo(
     () =>
-      Array.from({ length: 28 }, (_, i) => ({
-        left: `${(i * 37) % 100}%`,
-        delay: `${-((i * 1.7) % 9)}s`,
-        duration: `${7 + ((i * 3) % 6)}s`,
-        size: `${2 + (i % 3)}px`,
+      Array.from({ length: 14 }, (_, i) => ({
+        left: `${(i * 41 + 7) % 100}%`,
+        delay: `${-((i * 1.9) % 8)}s`,
+        duration: `${8 + ((i * 3) % 5)}s`,
+        size: `${2 + (i % 2)}px`,
       })),
     []
   );
 
-  const pct = progress === null ? null : Math.round(Math.min(1, Math.max(0, progress)) * 100);
+  const ratio = progress === null ? null : Math.min(1, Math.max(0, progress));
+  const pct = ratio === null ? null : Math.round(ratio * 100);
   const tip = tips[tipIdx % tips.length];
 
   return (
@@ -86,6 +93,7 @@ export function LoadingScreen({ progress, label, done = false, onHidden, overlay
           className={`loading-art ${artLoaded ? "is-loaded" : ""}`}
           src={KEY_ART[artIdx]}
           alt=""
+          decoding="async"
           onLoad={() => setArtLoaded(true)}
           onError={() => setArtIdx((i) => i + 1)}
         />
@@ -93,15 +101,24 @@ export function LoadingScreen({ progress, label, done = false, onHidden, overlay
       <div className="loading-vignette" />
       <div className="loading-embers" aria-hidden>
         {embers.map((e, i) => (
-          <span key={i} style={{ left: e.left, animationDelay: e.delay, animationDuration: e.duration, width: e.size, height: e.size }} />
+          <span
+            key={i}
+            style={{
+              left: e.left,
+              animationDelay: e.delay,
+              animationDuration: e.duration,
+              width: e.size,
+              height: e.size,
+            }}
+          />
         ))}
       </div>
       <div className="loading-content">
         <h1 className="loading-title">Ashwalker Online</h1>
         <div className="loading-bar">
           <div
-            className={`loading-bar-fill ${pct === null ? "indeterminate" : ""}`}
-            style={pct === null ? undefined : { width: `${pct}%` }}
+            className={`loading-bar-fill ${ratio === null ? "indeterminate" : ""}`}
+            style={ratio === null ? undefined : { transform: `scaleX(${ratio})` }}
           />
         </div>
         <div className="loading-label">
@@ -116,4 +133,4 @@ export function LoadingScreen({ progress, label, done = false, onHidden, overlay
       </div>
     </div>
   );
-}
+});

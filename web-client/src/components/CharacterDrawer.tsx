@@ -1,35 +1,54 @@
-import { useEffect, useRef, useState } from "react";
-import { Activity, BookOpen, GitBranch, Network, Plus, ScrollText, Swords, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  Award,
+  BookOpen,
+  GitBranch,
+  MapPin,
+  Network,
+  ScrollText,
+  Shield,
+  Swords,
+  X,
+} from "lucide-react";
 import { api, ApiError } from "../api/client";
-import type { CatalogResponse, InventoryAndBuildSnapshot } from "../api/types";
-import { formatReadableId, getArchetypeLabel, getDamageTypeLabel, getQuestStatusLabel } from "../game/displayNames";
+import type { CatalogResponse, InventoryAndBuildSnapshot, PlayerTickDto } from "../api/types";
+import { getHeroPortraitUrl } from "../game/assetLoader";
+import { computeCombatSummary, computeXpProgress } from "../game/characterStatsView";
+import { getArchetypeLabel, getAreaDisplayName, getQuestStatusLabel } from "../game/displayNames";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
 import { BestiaryCodexPanel } from "./BestiaryCodexPanel";
+import { CharacterStatsTab } from "./CharacterStatsTab";
 import { FishboneTreeGraph, PassiveTreeGraph, SkillBarCustomizer } from "./SkillTreeGraph";
+
+type CharTab = "stats" | "passives" | "fishbone" | "skills" | "quests" | "codex";
+type QuestFilter = "all" | "active" | "completed";
 
 interface Props {
   instanceId: string;
   build: InventoryAndBuildSnapshot;
   catalog: CatalogResponse | null;
+  livePlayer?: PlayerTickDto | null;
   onBuildUpdated: (build: InventoryAndBuildSnapshot, toast: string) => void;
   onClose: () => void;
   lang?: UiLang;
-  initialTab?: "stats" | "passives" | "fishbone" | "skills" | "quests" | "codex";
+  initialTab?: CharTab;
 }
-
-const PLAYER_RESISTANCE_CAP = 50;
 
 export function CharacterDrawer({
   instanceId,
   build,
   catalog,
+  livePlayer,
   onBuildUpdated,
   onClose,
   lang = "en",
   initialTab = "stats",
 }: Props) {
-  const [tab, setTab] = useState<"stats" | "passives" | "fishbone" | "skills" | "quests" | "codex">(initialTab);
+  const [tab, setTab] = useState<CharTab>(initialTab);
+  const [questFilter, setQuestFilter] = useState<QuestFilter>("all");
+  const [portraitFailed, setPortraitFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -37,6 +56,10 @@ export function CharacterDrawer({
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    setPortraitFailed(false);
+  }, [build.archetype]);
 
   useDialogA11y(panelRef, onClose);
 
@@ -54,17 +77,61 @@ export function CharacterDrawer({
   }
 
   const d = build.derivedStats;
+  const summary = useMemo(() => computeCombatSummary(build), [build]);
+  const xpProgress = computeXpProgress(livePlayer);
+  const areaLabel = getAreaDisplayName(build.currentAreaId, catalog);
+  const loreCount = (build.unlockedLoreIds ?? []).length;
+  const achCount = (build.unlockedAchievementIds ?? []).length;
+
+  const filteredQuests = useMemo(() => {
+    const all = build.quests ?? [];
+    if (questFilter === "active") {
+      return all.filter((q) => q.status === "Active" || q.status === "InProgress" || q.status === "ReadyToTurnIn");
+    }
+    if (questFilter === "completed") {
+      return all.filter((q) => q.status === "Completed");
+    }
+    return all;
+  }, [build.quests, questFilter]);
+
   const tabs = [
-    { id: "stats" as const, icon: Activity, label: t(lang, "stats") },
-    { id: "passives" as const, icon: GitBranch, label: t(lang, "passives") },
-    { id: "fishbone" as const, icon: Network, label: t(lang, "fishbone") },
-    { id: "skills" as const, icon: Swords, label: t(lang, "skills") },
-    { id: "quests" as const, icon: ScrollText, label: t(lang, "questsTab") },
-    { id: "codex" as const, icon: BookOpen, label: t(lang, "codexTab") },
+    {
+      id: "stats" as const,
+      icon: Activity,
+      label: t(lang, "stats"),
+      badge: build.unspentAttributePoints > 0 ? build.unspentAttributePoints : null,
+      alert: build.unspentAttributePoints > 0,
+    },
+    {
+      id: "passives" as const,
+      icon: GitBranch,
+      label: t(lang, "passives"),
+      badge: build.unspentPassivePoints > 0 ? build.unspentPassivePoints : null,
+      alert: build.unspentPassivePoints > 0,
+    },
+    { id: "fishbone" as const, icon: Network, label: t(lang, "fishbone"), badge: null, alert: false },
+    { id: "skills" as const, icon: Swords, label: t(lang, "skills"), badge: null, alert: false },
+    {
+      id: "quests" as const,
+      icon: ScrollText,
+      label: t(lang, "questsTab"),
+      badge: summary.questCounts.active > 0 ? summary.questCounts.active : null,
+      alert: summary.questCounts.ready > 0,
+    },
+    { id: "codex" as const, icon: BookOpen, label: t(lang, "codexTab"), badge: null, alert: false },
   ];
 
-  const loreList = build.unlockedLoreIds ?? [];
-  const achList = build.unlockedAchievementIds ?? [];
+  const renderCatalogSkeleton = () => (
+    <div className="char-section" aria-label={t(lang, "loadingCatalog")}>
+      <div className="char-section-meta">{t(lang, "loadingCatalog")}...</div>
+      <div className="char-skeleton-grid">
+        <div className="char-skeleton-block" />
+        <div className="char-skeleton-block" />
+        <div className="char-skeleton-block" />
+        <div className="char-skeleton-block" />
+      </div>
+    </div>
+  );
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
@@ -76,220 +143,347 @@ export function CharacterDrawer({
         aria-label={build.characterName}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="drawer-header">
-          <h2>{build.characterName}</h2>
-          <button type="button" className="btn btn-icon" onClick={onClose} aria-label={t(lang, "close")}>
-            <X size={16} />
-          </button>
-        </div>
+        {/* ── Dossier Header ── */}
+        <header className="char-header">
+          <div className="char-header-main">
+            <div className="char-portrait-frame">
+              {portraitFailed ? (
+                <Shield size={22} className="char-portrait-fallback" aria-hidden="true" />
+              ) : (
+                <img
+                  src={getHeroPortraitUrl(build.archetype)}
+                  alt={build.characterName}
+                  className="char-portrait-img"
+                  onError={() => setPortraitFailed(true)}
+                />
+              )}
+              <span className="char-level-pill">Lv.{build.level}</span>
+            </div>
 
-        <div className="drawer-body">
-          <div className="hero-summary-banner">
-            <div>
-              <div className="hero-banner-title">
-                Lv.{build.level} {getArchetypeLabel(build.archetype, lang)}
-              </div>
-              <div className="drawer-section-head hero-banner-badges">
-                <span className="badge">{t(lang, "unspent")} ATTR {build.unspentAttributePoints}</span>
-                <span className="badge">{t(lang, "unspent")} PASSIVE {build.unspentPassivePoints}</span>
+            <div className="char-identity">
+              <h2 className="char-name">{build.characterName}</h2>
+              <div className="char-subtitle">
+                <span>{getArchetypeLabel(build.archetype, lang)}</span>
+                <span className="inline-icon-row">
+                  <MapPin size={12} aria-hidden="true" />
+                  {areaLabel}
+                </span>
               </div>
             </div>
-            <div className="hero-banner-vitals tabular">
-              <span>HP {d.maxHealth.toFixed(0)}</span>
-              <span>AR {d.armour}</span>
-              <span>CRIT {d.critChance.toFixed(1)}%</span>
+
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={onClose}
+              aria-label={t(lang, "close")}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          {xpProgress && (
+            <div className="char-xp-row">
+              <span className="char-xp-label">
+                {t(lang, "xpLabel")} {xpProgress.percent}%
+              </span>
+              <div className="char-xp-track">
+                <div
+                  className="char-xp-fill"
+                  style={{ transform: `scaleX(${xpProgress.ratio})` }}
+                />
+              </div>
+              <span className="char-xp-label">
+                {xpProgress.current.toLocaleString()} / {xpProgress.required.toLocaleString()}
+              </span>
+            </div>
+          )}
+        </header>
+
+        <div className="drawer-body char-drawer-body">
+          {/* ── Progression & Combat Status Strip ── */}
+          <div className="char-status-strip">
+            <div className="char-unspent-group">
+              <button
+                type="button"
+                className={`char-callout-btn ${build.unspentAttributePoints > 0 ? "has-points" : ""}`}
+                onClick={() => setTab("stats")}
+              >
+                <Activity size={13} aria-hidden="true" />
+                {t(lang, "unspentAttrShort")}: {build.unspentAttributePoints}
+              </button>
+              <button
+                type="button"
+                className={`char-callout-btn passive ${build.unspentPassivePoints > 0 ? "has-points" : ""}`}
+                onClick={() => setTab("passives")}
+              >
+                <GitBranch size={13} aria-hidden="true" />
+                {t(lang, "unspentPassiveShort")}: {build.unspentPassivePoints}
+              </button>
+            </div>
+
+            <div className="char-quick-vitals">
+              <span className="char-quick-kv">
+                <span className="char-quick-kv-label">EHP</span>
+                <span className="char-quick-kv-val">{summary.effectiveHp}</span>
+              </span>
+              <span className="char-quick-kv">
+                <span className="char-quick-kv-label">DPS</span>
+                <span className="char-quick-kv-val">
+                  {summary.primarySkill ? Math.round(summary.primarySkill.estimatedDps) : "-"}
+                </span>
+              </span>
+              <span className="char-quick-kv">
+                <span className="char-quick-kv-label">AR</span>
+                <span className="char-quick-kv-val">{d.armour}</span>
+              </span>
+              <span className="char-quick-kv">
+                <span className="char-quick-kv-label">CRIT</span>
+                <span className="char-quick-kv-val">{d.critChance.toFixed(1)}%</span>
+              </span>
             </div>
           </div>
 
-          <div className="drawer-tabs" role="tablist">
-            {tabs.map(({ id, icon: Icon, label }) => (
+          {/* ── Tab Bar ── */}
+          <div className="char-tabs" role="tablist" aria-label={build.characterName}>
+            {tabs.map(({ id, icon: Icon, label, badge, alert }) => (
               <button
                 key={id}
+                id={`char-tab-${id}`}
                 type="button"
                 role="tab"
                 aria-selected={tab === id}
-                className={`drawer-tab ${tab === id ? "active" : ""}`}
+                aria-controls={`char-tabpanel-${id}`}
+                className={`char-tab ${tab === id ? "active" : ""}`}
                 onClick={() => setTab(id)}
               >
-                <Icon size={14} />
-                {label}
+                <Icon size={16} aria-hidden="true" />
+                <span>{label}</span>
+                {badge !== null && (
+                  <span className={`char-tab-badge ${alert ? "alert" : ""}`}>{badge}</span>
+                )}
               </button>
             ))}
           </div>
 
-          {error && <div className="error-banner" role="alert">{error}</div>}
-
-          {tab === "stats" && (
-            <>
-              <div className="field-label">
-                {t(lang, "attributesLabel")} ({t(lang, "unspent")}: {build.unspentAttributePoints})
-              </div>
-              <div className="stat-grid tabular">
-                {(["str", "dex", "int"] as const).map((attr) => {
-                  const label = attr === "str" ? "Strength" : attr === "dex" ? "Dexterity" : "Intelligence";
-                  const val = attr === "str" ? d.strength : attr === "dex" ? d.dexterity : d.intelligence;
-                  return (
-                    <div key={attr} className="stat-cell attr-cell">
-                      <div>
-                        <div className="label">{label}</div>
-                        <div className="value">{val}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-icon"
-                        disabled={busy || build.unspentAttributePoints <= 0}
-                        aria-label={`Allocate ${label}`}
-                        onClick={() => void run(() => api.allocateAttribute(instanceId, attr, 1))}
-                      >
-                        <Plus size={13} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="field-label">{t(lang, "vitalsCombat")}</div>
-              <div className="stat-grid tabular">
-                <div className="stat-cell"><div className="label">Max HP</div><div className="value">{d.maxHealth.toFixed(0)}</div></div>
-                <div className="stat-cell"><div className="label">Max Mana</div><div className="value">{d.maxMana.toFixed(0)}</div></div>
-                <div className="stat-cell"><div className="label">Energy Shield</div><div className="value">{d.maxEnergyShield.toFixed(0)}</div></div>
-                <div className="stat-cell"><div className="label">Accuracy</div><div className="value">{d.accuracy.toFixed(0)}</div></div>
-                <div className="stat-cell"><div className="label">Evasion</div><div className="value">{d.evasion.toFixed(0)}</div></div>
-                <div className="stat-cell"><div className="label">Armour</div><div className="value">{d.armour}</div></div>
-                <div className="stat-cell"><div className="label">Crit Chance</div><div className="value">{d.critChance.toFixed(1)}%</div></div>
-                <div className="stat-cell"><div className="label">Crit Mult</div><div className="value">{(d.critMultiplier * 100).toFixed(0)}%</div></div>
-                <div className="stat-cell"><div className="label">Block</div><div className="value">{d.blockChance.toFixed(1)}%</div></div>
-              </div>
-
-              <div className="field-label">
-                {t(lang, "resistances")} (Cap {PLAYER_RESISTANCE_CAP}%)
-              </div>
-              <div className="stat-grid tabular">
-                {Object.entries(d.resistances).map(([k, v]) => {
-                  const isNeg = v < 0;
-                  const fillRatio = Math.max(0, Math.min(1, Math.abs(v) / PLAYER_RESISTANCE_CAP));
-                  return (
-                    <div className="res-bar-cell" key={k}>
-                      <div className="drawer-section-head">
-                        <span className="label">{getDamageTypeLabel(k, lang)}</span>
-                        <span className={`value ${isNeg ? "res-negative" : v >= PLAYER_RESISTANCE_CAP ? "res-capped" : ""}`}>
-                          {v.toFixed(0)}%
-                        </span>
-                      </div>
-                      <div className="res-bar-track">
-                        <div
-                          className={`res-bar-fill ${isNeg ? "negative" : ""}`}
-                          style={{ transform: `scaleX(${fillRatio})` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
+          {error && (
+            <div className="char-error-banner" role="alert">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="char-error-dismiss"
+                aria-label={t(lang, "dismissError")}
+                onClick={() => setError(null)}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
           )}
 
-          {tab === "passives" && catalog && (
-            <PassiveTreeGraph
-              lang={lang}
-              nodes={catalog.passiveNodes}
-              allocatedIds={build.allocatedPassiveIds}
-              unspentPoints={build.unspentPassivePoints}
-              busy={busy}
-              onAllocate={(id) => void run(() => api.allocatePassive(instanceId, id))}
-            />
-          )}
+          {/* ── Active Tab Panel ── */}
+          <div
+            id={`char-tabpanel-${tab}`}
+            role="tabpanel"
+            aria-labelledby={`char-tab-${tab}`}
+          >
+            {tab === "stats" && (
+              <CharacterStatsTab
+                build={build}
+                livePlayer={livePlayer}
+                busy={busy}
+                lang={lang}
+                onAllocateAttribute={(attr, points) =>
+                  void run(() => api.allocateAttribute(instanceId, attr, points))
+                }
+              />
+            )}
 
-          {tab === "fishbone" && catalog && (
-            <FishboneTreeGraph
-              lang={lang}
-              catalog={catalog}
-              nodes={catalog.fishboneNodes}
-              ranks={build.fishboneNodeRanks}
-              busy={busy}
-              onRankUp={(id) => void run(() => api.allocateFishbone(instanceId, id))}
-              onRefund={(id) => void run(() => api.refundFishbone(instanceId, id))}
-            />
-          )}
-
-          {tab === "skills" && catalog && (
-            <SkillBarCustomizer
-              lang={lang}
-              instanceId={instanceId}
-              build={build}
-              catalog={catalog}
-              busy={busy}
-              onBuildUpdated={onBuildUpdated}
-              onError={setError}
-            />
-          )}
-
-          {tab === "codex" && (
-            <BestiaryCodexPanel lang={lang} build={build} catalog={catalog} />
-          )}
-
-          {tab === "quests" && (
-            <section className="satchel-section">
-              <div className="field-label no-margin">{t(lang, "questJournal")}</div>
-              {(!build.quests || build.quests.length === 0) ? (
-                <div className="muted empty-copy">{t(lang, "noQuestsYet")}</div>
+            {tab === "passives" &&
+              (catalog ? (
+                <PassiveTreeGraph
+                  lang={lang}
+                  nodes={catalog.passiveNodes}
+                  allocatedIds={build.allocatedPassiveIds}
+                  unspentPoints={build.unspentPassivePoints}
+                  busy={busy}
+                  onAllocate={(id) => void run(() => api.allocatePassive(instanceId, id))}
+                />
               ) : (
-                <div className="node-list">
-                  {build.quests.map((q) => (
-                    <div key={q.id} className="node-card quest-card">
-                      <div className="drawer-section-head">
-                        <strong className={`quest-title ${q.status === "Completed" ? "completed" : ""}`}>
-                          {q.title}
-                        </strong>
-                        <span className="badge">{getQuestStatusLabel(q.status, lang)}</span>
-                      </div>
-                      <div className="muted small-label">{q.summary}</div>
-                      {q.objectives.map((obj) => (
-                        <div key={obj.id} className="quest-obj-row tabular">
-                          <span>{obj.optional ? `[${t(lang, "optionalTag")}] ` : ""}{obj.description}</span>
-                          <span className={obj.completed ? "quest-obj-done" : "muted"}>
-                            {obj.currentCount}/{obj.requiredCount}
-                          </span>
+                renderCatalogSkeleton()
+              ))}
+
+            {tab === "fishbone" &&
+              (catalog ? (
+                <FishboneTreeGraph
+                  lang={lang}
+                  catalog={catalog}
+                  nodes={catalog.fishboneNodes}
+                  ranks={build.fishboneNodeRanks}
+                  busy={busy}
+                  onRankUp={(id) => void run(() => api.allocateFishbone(instanceId, id))}
+                  onRefund={(id) => void run(() => api.refundFishbone(instanceId, id))}
+                />
+              ) : (
+                renderCatalogSkeleton()
+              ))}
+
+            {tab === "skills" &&
+              (catalog ? (
+                <SkillBarCustomizer
+                  lang={lang}
+                  instanceId={instanceId}
+                  build={build}
+                  catalog={catalog}
+                  busy={busy}
+                  onBuildUpdated={onBuildUpdated}
+                  onError={setError}
+                />
+              ) : (
+                renderCatalogSkeleton()
+              ))}
+
+            {tab === "codex" && (
+              <BestiaryCodexPanel lang={lang} build={build} catalog={catalog} />
+            )}
+
+            {tab === "quests" && (
+              <section className="char-section">
+                <div className="char-quest-toolbar">
+                  <h3 className="char-section-title">{t(lang, "questJournal")}</h3>
+                  <div className="filter-pills">
+                    <button
+                      type="button"
+                      className={`filter-pill ${questFilter === "all" ? "active" : ""}`}
+                      onClick={() => setQuestFilter("all")}
+                    >
+                      {t(lang, "questFilterAll")} ({summary.questCounts.total})
+                    </button>
+                    <button
+                      type="button"
+                      className={`filter-pill ${questFilter === "active" ? "active" : ""}`}
+                      onClick={() => setQuestFilter("active")}
+                    >
+                      {t(lang, "questFilterActive")} ({summary.questCounts.active})
+                    </button>
+                    <button
+                      type="button"
+                      className={`filter-pill ${questFilter === "completed" ? "active" : ""}`}
+                      onClick={() => setQuestFilter("completed")}
+                    >
+                      {t(lang, "questFilterDone")} ({summary.questCounts.completed})
+                    </button>
+                  </div>
+                </div>
+
+                {(!build.quests || build.quests.length === 0) ? (
+                  <div className="char-empty-state">
+                    <ScrollText size={24} className="char-empty-icon" aria-hidden="true" />
+                    <span>{t(lang, "noQuestsYet")}</span>
+                  </div>
+                ) : filteredQuests.length === 0 ? (
+                  <div className="char-empty-state">
+                    <ScrollText size={24} className="char-empty-icon" aria-hidden="true" />
+                    <span>{t(lang, "noMatchingQuests")}</span>
+                  </div>
+                ) : (
+                  <div className="node-list">
+                    {filteredQuests.map((q) => {
+                      const statusClass =
+                        q.status === "ReadyToTurnIn"
+                          ? "status-ready"
+                          : q.status === "Completed"
+                            ? "status-completed"
+                            : q.status === "Active" || q.status === "InProgress"
+                              ? "status-active"
+                              : "";
+                      return (
+                        <div key={q.id} className={`char-quest-card ${statusClass}`}>
+                          <div className="drawer-section-head">
+                            <strong className={`quest-title ${q.status === "Completed" ? "completed" : ""}`}>
+                              {q.title}
+                            </strong>
+                            <span className="badge">{getQuestStatusLabel(q.status, lang)}</span>
+                          </div>
+                          <div className="muted small-label">{q.summary}</div>
+
+                          {q.objectives.map((obj) => {
+                            const ratio =
+                              obj.requiredCount > 0
+                                ? Math.max(0, Math.min(1, obj.currentCount / obj.requiredCount))
+                                : 0;
+                            return (
+                              <div key={obj.id} className="char-quest-obj">
+                                <div className="char-quest-obj-head">
+                                  <span>
+                                    {obj.optional ? `[${t(lang, "optionalTag")}] ` : ""}
+                                    {obj.description}
+                                  </span>
+                                  <span className={obj.completed ? "quest-obj-done" : "muted"}>
+                                    {obj.currentCount}/{obj.requiredCount}
+                                  </span>
+                                </div>
+                                <div className="char-quest-progress-track">
+                                  <div
+                                    className={`char-quest-progress-fill ${obj.completed ? "done" : ""}`}
+                                    style={{ transform: `scaleX(${ratio})` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          <div className="char-quest-footer">
+                            <div className="char-quest-rewards">
+                              <span className="badge tabular">+{q.rewardXp} XP</span>
+                              {q.rewardFlameDust > 0 && (
+                                <span className="badge tabular">+{q.rewardFlameDust} Dust</span>
+                              )}
+                              {q.targetAreaId && (
+                                <span className="char-status-pill">
+                                  <MapPin size={10} aria-hidden="true" />
+                                  {getAreaDisplayName(q.targetAreaId, catalog)}
+                                </span>
+                              )}
+                            </div>
+                            {q.status === "Available" && !q.giverNpcId && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                disabled={busy}
+                                title={busy ? t(lang, "loadingCatalog") : t(lang, "accept")}
+                                onClick={() => void run(() => api.acceptQuest(instanceId, q.id))}
+                              >
+                                {t(lang, "accept")}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      ))}
-                      <div className="drawer-section-head tiny-label">
-                        <span className="muted tabular">
-                          {t(lang, "rewardLabel")}: +{q.rewardXp} XP{q.rewardFlameDust > 0 ? ` - ${q.rewardFlameDust} Dust` : ""}
-                        </span>
-                        {q.status === "Available" && !q.giverNpcId && (
-                          <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void run(() => api.acceptQuest(instanceId, q.id))}>
-                            {t(lang, "accept")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {loreList.length > 0 && (
-                <div className="satchel-section">
-                  <div className="field-label no-margin">{t(lang, "loreLabel")} ({loreList.length})</div>
-                  <div className="filter-pills">
-                    {loreList.map((id) => (
-                      <span key={id} className="badge">{formatReadableId(id)}</span>
-                    ))}
+                      );
+                    })}
                   </div>
-                </div>
-              )}
+                )}
 
-              {achList.length > 0 && (
-                <div className="satchel-section">
-                  <div className="field-label no-margin">{t(lang, "achievementsLabel")} ({achList.length})</div>
-                  <div className="filter-pills">
-                    {achList.map((id) => (
-                      <span key={id} className="badge">{formatReadableId(id)}</span>
-                    ))}
+                <div className="char-lore-summary-strip">
+                  <div className="inline-icon-row">
+                    <span className="badge inline-icon-row tabular">
+                      <BookOpen size={12} aria-hidden="true" />
+                      {t(lang, "loreLabel")}: {loreCount}
+                    </span>
+                    <span className="badge inline-icon-row tabular">
+                      <Award size={12} aria-hidden="true" />
+                      {t(lang, "achievementsLabel")}: {achCount}
+                    </span>
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setTab("codex")}
+                  >
+                    {t(lang, "openCodex")}
+                  </button>
                 </div>
-              )}
-            </section>
-          )}
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </div>
