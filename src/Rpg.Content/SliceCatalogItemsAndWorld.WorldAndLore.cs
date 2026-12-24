@@ -481,6 +481,26 @@ internal static partial class SliceCatalogItemsAndWorld
         AddLore(reg, "LRE049", LoreKind.Monster, "Rift Shade", "MonsterKilled", "MON018", 80,
             "Frayed echoes torn from the folded road of the Sundered Mile. Flickering along stone fissures, they strike with void-stained blades and finish any wanderer who staggers.");
 
+        // Town Codex Expansion Lore Entries (LRE050-LRE058)
+        AddLore(reg, "LRE050", LoreKind.LoreFragment, "Hearthfall Lamp Ledger", "Manual", "AR04", 95,
+            "Each door in Hearthfall owns one line in the lamp ledger: a household name, a wick count, and the bell at which its light was last seen. When a lamp gutters unrecorded, the Chronicler walks the street at dawn. Nobody asks what she finds. They simply trim their wicks a little shorter.");
+        AddLore(reg, "LRE051", LoreKind.LoreFragment, "Ironwatch Waterline Tally", "Manual", "AR15", 95,
+            "Chalk marks climb the crypt stairs beneath Ironwatch Camp, one for every night the black water rose. Scouts add a second column for whatever crawled out of the drains. The camp does not fear the flood itself. It fears the night both columns run out of stone.");
+        AddLore(reg, "LRE052", LoreKind.LoreFragment, "Frosthollow Courier Charter", "Manual", "AR16", 95,
+            "Any courier may shelter beneath the brass lanterns of Frosthollow Haven, provided three oaths are kept: never unseal another rider's ledger, never sell a route twice, and never speak a vanished courier's name before the thaw. Breakers of the charter are given a lantern and pointed north.");
+        AddLore(reg, "LRE053", LoreKind.Faction, "Lantern-Weighing Guild", "Manual", "AR04", 95,
+            "The Guild weighs light the way older kingdoms weighed gold. Every Flame Crystal passing through Hearthfall is rung, cooled, and stamped twice in chalk and iron. Its assayers swear no oath to Warden or Choir, only to the scale, and they remember every merchant who ever tried to tip it.");
+        AddLore(reg, "LRE054", LoreKind.LoreFragment, "Ash Crucible Temper Notes", "Manual", "ACT01", 95,
+            "Scrawled inside the crucible lid: steel broken in anger returns brittle; steel broken in defense returns whole. Feed it slowly. Warm the basin with one crystal, never two. If the metal hums, stop and listen, because some blades still remember the hands that dropped them.");
+        AddLore(reg, "LRE055", LoreKind.LoreFragment, "Ilvara's Unsent Letter", "Manual", "ACT02", 95,
+            "Found folded behind the lectern: Sister, the ridge leans further each week, and the figures no longer flatter me. I have bound the shard as we agreed, yet I cannot tell whether I sealed a wound or simply taught it patience. Do not cross the water. Burn this unread if you love me.");
+        AddLore(reg, "LRE056", LoreKind.LoreFragment, "Stillmere Fracture Survey", "Manual", "AR10", 95,
+            "Surveyor's note: chains laid across the frozen ripples measure longer on the return walk. Breath fogs, then hangs in place. A dropped lantern fell for an entire bell before striking the ice. Recommend crossing in daylight, in pairs, and without looking down at the shapes beneath the surface.");
+        AddLore(reg, "LRE057", LoreKind.LoreFragment, "Weeping Fen Assay", "Manual", "AR12", 95,
+            "Sample one dissolved its glass vial within an hour. Sample two softened iron tongs to the consistency of wax. Sample three, taken at dusk, contained a single legible word scratched from a courier's ledger. The broker paid triple for the vial and asked that the word stay unrecorded.");
+        AddLore(reg, "LRE058", LoreKind.LoreFragment, "Ledger of the Endless Spire", "Manual", "ACT03", 95,
+            "Captain Rook keeps a separate ledger for the Spire, ruled in columns that never end. Each climber is logged by floor, not by name, and every fifth line is left blank for the keeper waiting there. Some pages hold entries written in a hand nobody in Hearthfall recognizes.");
+
         // Rare Affix Pack localization keys (G1)
         Loc.Register("rare.vampiric_volley", "Vampiric Volley");
         Loc.Register("rare.frostbound_bulwark", "Frostbound Bulwark");

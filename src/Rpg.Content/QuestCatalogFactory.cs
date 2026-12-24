@@ -9,6 +9,61 @@ namespace Rpg.Content;
 /// </summary>
 public static class QuestCatalogFactory
 {
+    /// <summary>
+    /// Conditional story dialogue appended to town NPCs as the campaign advances.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<NpcDialogueLine>> StoryLines =
+        new Dictionary<string, IReadOnlyList<NpcDialogueLine>>(StringComparer.Ordinal)
+        {
+            ["NPC_BREN"] =
+            [
+                new("BRN_3", "V2", "Word came down the ramp that the Bastion fell quiet. Stock up on wicks; the waterline will not wait for your thanks.", UnlockCondition: "flag:ACT1_COMPLETE"),
+                new("BRN_4", "V2", "The crypt crews came back with full packs and fewer names. Whatever you did below, the ledger finally balances.", UnlockCondition: "flag:ACT2_COMPLETE")
+            ],
+            ["NPC_VEYRA"] =
+            [
+                new("VEY_3", "V0", "Steel from the drowned halls arrives pitted and cold. Leave it with me overnight and it will remember its edge.", UnlockCondition: "flag:ACT1_COMPLETE"),
+                new("VEY_4", "V0", "The Ossuary King's guard wore iron older than this camp. I kept one buckle to study the temper.", UnlockCondition: "flag:ACT2_COMPLETE")
+            ],
+            ["NPC_SOREN"] =
+            [
+                new("SOR_3", "V3", "The high road is open now. Every lamp along the pass burns for those who climbed it before you.", UnlockCondition: "flag:ACT2_COMPLETE"),
+                new("SOR_4", "V3", "The Keep is silent, and the snow falls softer for it. Rest; the north will still be broken tomorrow.", UnlockCondition: "flag:ACT3_COMPLETE")
+            ],
+            ["NPC_MARA"] =
+            [
+                new("MAR_3", "V2", "Your name now sits beside the Warlord's seal in my records. I filed it under survivors, not heroes.", UnlockCondition: "flag:ACT3_COMPLETE"),
+                new("MAR_4", "V2", "Four breach reports arrived in one night, each in a different hand. I am matching them seal by seal.", UnlockCondition: "flag:ENDGAME_INITIATED")
+            ],
+            ["NPC_ELIRA"] =
+            [
+                new("ELI_3", "V3", "You crossed the Ashen Fields with your name intact. I wrote it on a fresh page, in ink that does not fade.", UnlockCondition: "flag:PROLOGUE_DONE"),
+                new("ELI_4", "V2", "The Answering Flame has fallen. I am recording the hymn's last verse before anyone learns to sing it again.", UnlockCondition: "flag:ACT1_COMPLETE"),
+                new("ELI_5", "V2", "The breaches are sealed. For the first time since the Fall, the codex has an ending worth copying twice.", UnlockCondition: "flag:ENDGAME_BREACHES_SEALED")
+            ],
+            ["NPC_KESTREL"] =
+            [
+                new("KES_3", "V2", "Recon update: the waterline is holding below the third step. Your work in the crypt bought us a dry season.", UnlockCondition: "flag:ACT2_COMPLETE"),
+                new("KES_4", "V2", "Northern patrols report four fractures awake. I am rotating my best scouts to Frosthollow.", UnlockCondition: "flag:ENDGAME_INITIATED")
+            ],
+            ["NPC_ORIN"] =
+            [
+                new("ORN_3", "V3", "The fog lifted from the ramp the night the Ossuary King fell. My lamps burn steadier for it.", UnlockCondition: "flag:ACT2_COMPLETE"),
+                new("ORN_4", "V3", "Even sealed wounds leak cold. Take an extra tonic before you walk the folded mile again.", UnlockCondition: "flag:ENDGAME_BREACHES_SEALED")
+            ],
+            ["NPC_TORVIK"] =
+            [
+                new("TOR_3", "V2", "With the Keep broken, my chains finally agree with the road for three full leagues. Then they stop.", UnlockCondition: "flag:ACT3_COMPLETE"),
+                new("TOR_4", "V2", "Stillmere, Roarcliff, Weeping Fen, Deepmouth — all four are charted and awake. Choose your first wound carefully.", UnlockCondition: "flag:ENDGAME_INITIATED"),
+                new("TOR_5", "V2", "The breaches have closed their edges. I will redraw the north, and this time the map will hold.", UnlockCondition: "flag:ENDGAME_BREACHES_SEALED")
+            ],
+            ["NPC_SELA"] =
+            [
+                new("SEL_3", "V0", "Relics from the Warlord's Keep are flooding the market. Sell now, before every courier carries one.", UnlockCondition: "flag:ACT3_COMPLETE"),
+                new("SEL_4", "V3", "Breach-touched relics hum when you hold them close. I pay double for any that still hum by morning.", UnlockCondition: "flag:ENDGAME_INITIATED")
+            ]
+        };
+
     public static void PopulateNpcsAndQuests(ContentRegistry reg)
     {
         if (reg.Npcs.Count == 0)
@@ -80,6 +135,12 @@ public static class QuestCatalogFactory
                         UnlockCondition: "flag:B01_DEFEATED"));
                     reg.Npcs[npc.Id] = npc with { Lines = lines };
                 }
+                else if (StoryLines.TryGetValue(npc.Id, out var storyLines))
+                {
+                    var lines = npc.Lines.ToList();
+                    lines.AddRange(storyLines);
+                    reg.Npcs[npc.Id] = npc with { Lines = lines };
+                }
                 else
                 {
                     reg.Npcs[npc.Id] = npc;
@@ -131,7 +192,7 @@ public static class QuestCatalogFactory
                     RegObj("OBJ_A1_B02", QuestObjectiveKind.KillBoss, "B02", 1, false, "Slay B02 The Answering Flame (AR06)", ["B02_DEFEATED"])
                 ])
             ],
-            rewards: new QuestRewardDef(Xp: 500, FlameDust: 150, PassivePoints: 1, UnlockActId: "ACT01", UnlockWaypointIds: ["AR02"], SetFlags: ["ACT1_COMPLETE"]));
+            rewards: new QuestRewardDef(Xp: 500, FlameDust: 150, PassivePoints: 1, UnlockActId: "ACT01", UnlockWaypointIds: ["AR15", "AR02"], SetFlags: ["ACT1_COMPLETE"]));
 
         AddQuest(reg, "QST_ACT2_01", "ACT02", QuestCategory.Main,
             "Beneath the Waterline",
@@ -150,7 +211,7 @@ public static class QuestCatalogFactory
                     RegObj("OBJ_A2_B03", QuestObjectiveKind.KillBoss, "B03", 1, false, "Slay B03 The Ossuary King (AR07) and return for Rook's Account", ["B03_DEFEATED"])
                 ])
             ],
-            rewards: new QuestRewardDef(Xp: 900, FlameDust: 250, PassivePoints: 1, UnlockActId: "ACT02", UnlockWaypointIds: ["AR08"], SetFlags: ["ACT2_COMPLETE"]));
+            rewards: new QuestRewardDef(Xp: 900, FlameDust: 250, PassivePoints: 1, UnlockActId: "ACT02", UnlockWaypointIds: ["AR16", "AR08"], SetFlags: ["ACT2_COMPLETE"]));
 
         AddQuest(reg, "QST_ACT3_01", "ACT03", QuestCategory.Main,
             "The Bound Gate",
@@ -229,6 +290,111 @@ public static class QuestCatalogFactory
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 150, FlameDust: 50, DropTableId: DropTableCatalogFactory.IdComponentPool));
+
+        AddQuest(reg, "QST_SIDE_HEARTH_LAMPS", "ACT01", QuestCategory.Side,
+            "Lamps of Hearthfall",
+            "Chronicler Elira's lamp ledger lists dark doors along the Glass March. Clear the skitterers and stalkers snuffing the roadside wicks, then report to Reeve Odvar.",
+            minLevel: 1, prereqs: ["QST_PROLOGUE_01"], reqFlags: [],
+            giverNpc: "NPC_ELIRA", turnInNpc: "NPC_ODVAR", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_HL_1", "loc.qst.side_hl.step1", "AR05",
+                [
+                    RegObj("OBJ_SIDE_HL_MON006", QuestObjectiveKind.KillMonster, "MON006", 6, false, "Slay 6 Ash Skitterers (AR05)"),
+                    RegObj("OBJ_SIDE_HL_MON007", QuestObjectiveKind.KillMonster, "MON007", 4, false, "Slay 4 Glass-Shard Stalkers (AR05)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 240, FlameDust: 80, SetFlags: ["SIDE_HEARTH_LAMPS_DONE"]));
+
+        AddQuest(reg, "QST_SIDE_IRONWATCH_TALLY", "ACT02", QuestCategory.Side,
+            "The Ironwatch Tally",
+            "Scout-Captain Kestrel needs an honest count of what crawls from the crypt drains. Thin the leeches and weavers below the waterline.",
+            minLevel: 6, prereqs: ["QST_ACT1_02"], reqFlags: [],
+            giverNpc: "NPC_KESTREL", turnInNpc: "NPC_KESTREL", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_IW_1", "loc.qst.side_iw.step1", "AR02",
+                [
+                    RegObj("OBJ_SIDE_IW_MON011", QuestObjectiveKind.KillMonster, "MON011", 6, false, "Slay 6 Grave Leeches (AR02)"),
+                    RegObj("OBJ_SIDE_IW_MON010", QuestObjectiveKind.KillMonster, "MON010", 2, false, "Slay 2 Ossuary Weavers (AR02)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 420, FlameDust: 140, DropTableId: DropTableCatalogFactory.IdCurrencyPool, SetFlags: ["SIDE_IRONWATCH_TALLY_DONE"]));
+
+        AddQuest(reg, "QST_SIDE_WATERLINE_ALEMBIC", "ACT02", QuestCategory.Side,
+            "The Waterline Alembic",
+            "Lamp-Binder Orin's alembic was lost in the Drowned Ossuary. Descend, drive off the guardians, and deliver the recovered fittings to Forge-Warden Veyra.",
+            minLevel: 8, prereqs: ["QST_ACT1_02"], reqFlags: [],
+            giverNpc: "NPC_ORIN", turnInNpc: "NPC_VEYRA", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_WA_1", "loc.qst.side_wa.step1", "AR07",
+                [
+                    RegObj("OBJ_SIDE_WA_AR07", QuestObjectiveKind.EnterArea, "AR07", 1, false, "Descend into the Drowned Ossuary (AR07)"),
+                    RegObj("OBJ_SIDE_WA_MON004", QuestObjectiveKind.KillMonster, "MON004", 4, false, "Slay 4 alembic guardians (AR07)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 520, FlameDust: 180, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_WATERLINE_ALEMBIC_DONE"]));
+
+        AddQuest(reg, "QST_SIDE_PASS_BANNERS", "ACT03", QuestCategory.Side,
+            "Banners of the Pass",
+            "Sanctum Keeper Soren asks you to clear the Pass of Spears so the fallen garrison banners can be recovered for Archivist Mara's records.",
+            minLevel: 14, prereqs: ["QST_ACT2_01"], reqFlags: [],
+            giverNpc: "NPC_SOREN", turnInNpc: "NPC_MARA", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_PB_1", "loc.qst.side_pb.step1", "AR08",
+                [
+                    RegObj("OBJ_SIDE_PB_MON012", QuestObjectiveKind.KillMonster, "MON012", 4, false, "Slay 4 Ward Phalanxes (AR08)"),
+                    RegObj("OBJ_SIDE_PB_MON007", QuestObjectiveKind.KillMonster, "MON007", 6, false, "Slay 6 Glass-Shard Stalkers (AR08)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 820, FlameDust: 260, PassivePoints: 1, SetFlags: ["SIDE_PASS_BANNERS_DONE"]));
+
+        AddQuest(reg, "QST_SIDE_STILLMERE_FROST", "ACT03", QuestCategory.Side,
+            "Frost of Stillmere",
+            "Rift-Surveyor Torvik cannot chart Stillmere's edge while its frozen dead drift across the ice. Clear the wraiths and brutes guarding the fracture.",
+            minLevel: 20, prereqs: ["QST_ENDGAME_01"], reqFlags: [],
+            giverNpc: "NPC_TORVIK", turnInNpc: "NPC_TORVIK", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_SF_1", "loc.qst.side_sf.step1", "AR10",
+                [
+                    RegObj("OBJ_SIDE_SF_MON014", QuestObjectiveKind.KillMonster, "MON014", 6, false, "Slay 6 Rime Wraiths (AR10)"),
+                    RegObj("OBJ_SIDE_SF_MON015", QuestObjectiveKind.KillMonster, "MON015", 2, false, "Slay 2 Glacier Brutes (AR10)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 1200, FlameDust: 350, DropTableId: DropTableCatalogFactory.IdCurrencyPool, SetFlags: ["SIDE_STILLMERE_FROST_DONE"]));
+
+        AddQuest(reg, "QST_SIDE_FEN_SEEPAGE", "ACT03", QuestCategory.Side,
+            "Seepage of the Fen",
+            "Relic-Broker Sela's couriers vanish on the Weeping Fen causeways. Burn out the spitters and hulks so the relic crates can move again.",
+            minLevel: 20, prereqs: ["QST_ENDGAME_01"], reqFlags: [],
+            giverNpc: "NPC_SELA", turnInNpc: "NPC_SELA", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_FS_1", "loc.qst.side_fs.step1", "AR12",
+                [
+                    RegObj("OBJ_SIDE_FS_MON016", QuestObjectiveKind.KillMonster, "MON016", 6, false, "Slay 6 Blight Spitters (AR12)"),
+                    RegObj("OBJ_SIDE_FS_MON017", QuestObjectiveKind.KillMonster, "MON017", 2, false, "Slay 2 Mire Hulks (AR12)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 1200, FlameDust: 350, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_FEN_SEEPAGE_DONE"]));
+
+        AddQuest(reg, "QST_SIDE_RIFT_ECHOES", "ACT03", QuestCategory.Side,
+            "Echoes of the Rift",
+            "Archivist Mara found records of travelers who never finished crossing the Sundered Mile. Walk the folded road, silence the shades, and bring the echoes to Captain Ilyen Rook.",
+            minLevel: 22, prereqs: ["QST_ENDGAME_01"], reqFlags: [],
+            giverNpc: "NPC_MARA", turnInNpc: "NPC_ROOK", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_SIDE_RE_1", "loc.qst.side_re.step1", "AR14",
+                [
+                    RegObj("OBJ_SIDE_RE_AR14", QuestObjectiveKind.EnterArea, "AR14", 1, false, "Cross into the Sundered Mile (AR14)"),
+                    RegObj("OBJ_SIDE_RE_MON018", QuestObjectiveKind.KillMonster, "MON018", 4, false, "Slay 4 Rift Shades (AR14)")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 1500, FlameDust: 450, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_RIFT_ECHOES_DONE"]));
     }
 
     private static QuestObjectiveDef RegObj(
