@@ -103,6 +103,7 @@ public sealed class LiveEventsCacheRefresher : IHostedService
     private readonly ILogger<LiveEventsCacheRefresher> _logger;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loopTask;
+    private int _stopped;
 
     public LiveEventsCacheRefresher(LiveEventService service, ILogger<LiveEventsCacheRefresher> logger)
     { _service = service; _logger = logger; }
@@ -116,6 +117,7 @@ public sealed class LiveEventsCacheRefresher : IHostedService
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        if (Interlocked.Exchange(ref _stopped, 1) != 0) return;
         _cts.Cancel();
         if (_loopTask != null)
         {

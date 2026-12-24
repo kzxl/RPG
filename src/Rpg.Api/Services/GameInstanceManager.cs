@@ -260,6 +260,8 @@ public sealed class GameInstanceManager : IHostedService
         return build with { ActiveFieldZoneId = session.ActiveFieldZoneId, ActiveFieldInstances = GetActiveFieldInstances(characterId) };
     }
 
+    private int _stopped;
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _sweepTask = Task.Run(RunSweepLoopAsync);
@@ -268,6 +270,7 @@ public sealed class GameInstanceManager : IHostedService
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        if (Interlocked.Exchange(ref _stopped, 1) != 0) return;
         _cts.Cancel();
         if (_sweepTask != null)
         {
