@@ -1,0 +1,164 @@
+@property --rarity-spin {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.satchel-tile.rarity-border-Rare,
+.paperdoll-slot.rarity-border-Rare,
+.item-tooltip-card.rarity-border-Rare {
+  --glow: var(--rarity-rare);
+}
+
+.satchel-tile.rarity-border-Unique,
+.paperdoll-slot.rarity-border-Unique,
+.item-tooltip-card.rarity-border-Unique {
+  --glow: var(--rarity-unique);
+}
+
+.satchel-tile:is(.rarity-border-Rare, .rarity-border-Unique),
+.paperdoll-slot:is(.rarity-border-Rare, .rarity-border-Unique) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 50% 30%, color-mix(in srgb, var(--glow) 20%, transparent), transparent 72%),
+    var(--grad-slot);
+  box-shadow:
+    inset 0 0 14px color-mix(in srgb, var(--glow) 26%, transparent),
+    0 0 8px color-mix(in srgb, var(--glow) 20%, transparent);
+}
+
+.satchel-tile:is(.rarity-border-Rare, .rarity-border-Unique):hover,
+.paperdoll-slot:is(.rarity-border-Rare, .rarity-border-Unique):hover {
+  background:
+    radial-gradient(120% 90% at 50% 30%, color-mix(in srgb, var(--glow) 30%, transparent), transparent 72%),
+    var(--grad-slot);
+  box-shadow:
+    inset 0 0 18px color-mix(in srgb, var(--glow) 36%, transparent),
+    0 0 14px color-mix(in srgb, var(--glow) 34%, transparent);
+}
+
+/* Periodic light sweep across the tile. */
+.satchel-tile:is(.rarity-border-Rare, .rarity-border-Unique)::after,
+.paperdoll-slot:is(.rarity-border-Rare, .rarity-border-Unique)::after {
+  content: "";
+  position: absolute;
+  inset: -50% -80%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 44%,
+    color-mix(in srgb, white 45%, var(--glow)) 50%,
+    transparent 56%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: rarity-sweep 4.6s ease-in-out infinite;
+}
+
+.satchel-tile.rarity-border-Unique::after,
+.paperdoll-slot.rarity-border-Unique::after {
+  animation-duration: 3.2s;
+}
+
+/* Unique: rotating ember border. */
+.satchel-tile.rarity-border-Unique::before,
+.paperdoll-slot.rarity-border-Unique::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--rarity-spin),
+    transparent 0 55%,
+    var(--glow) 72%,
+    var(--rarity-unique-spark) 80%,
+    var(--glow) 88%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: rarity-spin 3s linear infinite;
+}
+
+.satchel-tile.rarity-border-Unique,
+.paperdoll-slot.rarity-border-Unique {
+  animation: rarity-pulse 2.4s ease-in-out infinite;
+}
+
+:is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique) img {
+  position: relative;
+  z-index: 3;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 80%, transparent));
+}
+
+.satchel-tile.rarity-border-Unique img,
+.paperdoll-slot.rarity-border-Unique img {
+  animation: rarity-float 2.4s ease-in-out infinite;
+}
+
+:is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique) :is(.satchel-tile-name, .slot-item-name) {
+  position: relative;
+  z-index: 3;
+  text-shadow: 0 0 6px color-mix(in srgb, var(--glow) 70%, transparent);
+}
+
+:is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique) :is(.satchel-tile-ilvl, .satchel-tile-req) {
+  z-index: 3;
+}
+
+.item-tooltip-card:is(.rarity-border-Rare, .rarity-border-Unique) {
+  border-color: color-mix(in srgb, var(--glow) 55%, var(--border-subtle));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--glow) 14%, transparent), transparent 90px),
+    var(--grad-panel-ornate);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--glow) 22%, transparent);
+}
+
+.item-tooltip-card:is(.rarity-border-Rare, .rarity-border-Unique) .tooltip-card-title {
+  text-shadow: 0 0 8px color-mix(in srgb, var(--glow) 65%, transparent);
+}
+
+@keyframes rarity-sweep {
+  0%, 60% { transform: translateX(-55%); opacity: 0; }
+  64% { opacity: 0.6; }
+  88% { transform: translateX(55%); opacity: 0.45; }
+  100% { transform: translateX(55%); opacity: 0; }
+}
+
+@keyframes rarity-spin {
+  to { --rarity-spin: 360deg; }
+}
+
+@keyframes rarity-pulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 14px color-mix(in srgb, var(--glow) 26%, transparent),
+      0 0 8px color-mix(in srgb, var(--glow) 22%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 20px color-mix(in srgb, var(--glow) 42%, transparent),
+      0 0 16px color-mix(in srgb, var(--glow) 42%, transparent);
+  }
+}
+
+@keyframes rarity-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique),
+  :is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique)::before,
+  :is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique)::after,
+  :is(.satchel-tile, .paperdoll-slot):is(.rarity-border-Rare, .rarity-border-Unique) img {
+    animation: none !important;
+  }
+}

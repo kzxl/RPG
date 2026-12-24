@@ -182,6 +182,7 @@ export interface PlayerTickDto {
   flasks?: Record<string, FlaskStateDto>;
   buildVersion?: number;
   townReturnAreaId?: string | null;
+  basicAttackRangeMeters?: number;
 }
 
 export interface MonsterTickDto {

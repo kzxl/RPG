@@ -9,7 +9,7 @@
     "Fire": 15
   },
   "moveSpeedMeters": 5,
-  "aggroRadiusMeters": 10,
+  "aggroRadiusMeters": 7,
   "leashRadiusMeters": 18,
   "experienceReward": 18,
   "spawnCost": 1,

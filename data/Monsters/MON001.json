@@ -7,7 +7,7 @@
   "attackSpeed": 1,
   "baseResistances": {},
   "moveSpeedMeters": 3,
-  "aggroRadiusMeters": 10,
+  "aggroRadiusMeters": 7,
   "leashRadiusMeters": 18,
   "experienceReward": 25,
   "spawnCost": 1,

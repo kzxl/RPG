@@ -197,7 +197,7 @@ public sealed class MonsterRosterExpansionTests
         // 1. Every non-boss monster stays strictly inside viewport & below player's 11.5m ranged reach.
         foreach (var mon in catalog.Monsters.Values.Where(m => m.Kind != CombatantKind.Boss))
         {
-            Assert.True(mon.AggroRadiusMeters <= 12.5f, $"{mon.Id} aggro {mon.AggroRadiusMeters}m exceeds 12.5m cap.");
+            Assert.True(mon.AggroRadiusMeters <= 9f, $"{mon.Id} aggro {mon.AggroRadiusMeters}m exceeds 9m cap.");
             foreach (var se in mon.SkillEntries)
             {
                 if (se.DamageScale <= 0f) continue;

@@ -613,7 +613,7 @@
 .boss-state-vulnerable { border-color: var(--beneficial-teal); color: var(--beneficial-teal); }
 .boss-state-enraged { border-color: var(--telegraph-danger); color: var(--telegraph-danger); }
 .boss-hud, .target-frame { position: relative; isolation: isolate; }
-.boss-hud .badge, .target-frame .badge, .boss-hud .tabular, .target-frame .tabular { font-variant-numeric: tabular-nums; font-weight: 600; }
+.boss-hud .badge, .target-frame .badge, .boss-hud .tabular, .target-frame .tabular { font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
 .hud-top-center-stack { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 .target-counterplay-hint { margin-top: 3px; color: var(--text-gold); }
 

@@ -102,6 +102,8 @@ public static class GameSnapshotMapper
             float rem = session.SkillExecutor.GetCooldownRemaining(player.Id, kv.Value.SkillId, now);
             if (rem > 0.01f) skillCooldowns[kv.Key] = MathF.Round(rem, 2);
         }
+        float basicRem = session.SkillExecutor.GetCooldownRemaining(player.Id, session.BasicAttackSkill.Id, now);
+        if (basicRem > 0.01f) skillCooldowns[Rpg.Core.Skills.BasicAttack.SlotIndex] = MathF.Round(basicRem, 2);
 
         var flaskCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in session.FlaskCooldownUntil)
@@ -172,7 +174,8 @@ public static class GameSnapshotMapper
             ActiveStatuses: MapActiveStatuses(session, player.Id),
             Flasks: flaskStates,
             BuildVersion: session.BuildVersion,
-            TownReturnAreaId: session.TownReturnAreaId);
+            TownReturnAreaId: session.TownReturnAreaId,
+            BasicAttackRangeMeters: Rpg.Core.Skills.SkillExecutor.ResolveCastRangeMeters(session.BasicAttackSkill));
 
         int bossPhase = session.WorldMap.CurrentBossController?.CurrentPhase ?? 1;
         int bossMaxPhases = session.WorldMap.CurrentBossController?.MaxPhases ?? 0;

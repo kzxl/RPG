@@ -42,6 +42,26 @@ public sealed class DropTableAndContentNormalizationTests
     }
 
     [Fact]
+    public void MonsterRarityWeights_MatchLootSpec_InSeedAndDataDirectory()
+    {
+        string dataDir = ContentCatalogLoader.ResolveDataDirectory() ?? throw new DirectoryNotFoundException("data/ directory not found");
+        foreach (var catalog in new[] { SliceCatalogFactory.CreateSliceCatalog(), ContentJsonSerializer.LoadFromDirectory(dataDir) })
+        {
+            // `14` §6.2: normal weights 600/300/95/5.
+            var normal = catalog.DropTables[DropTableCatalogFactory.IdMonsterNormal];
+            Assert.Equal((600, 300, 95, 5), (normal.CommonWeight, normal.MagicWeight, normal.RareWeight, normal.UniqueWeight));
+
+            // `14` §6.3/§6.4: elite = x3 Rare, x2 Magic, same Common; unique ~0.25% per elite item.
+            var elite = catalog.DropTables[DropTableCatalogFactory.IdMonsterElite];
+            Assert.Equal(normal.CommonWeight, elite.CommonWeight);
+            Assert.Equal(normal.MagicWeight * 2, elite.MagicWeight);
+            Assert.Equal(normal.RareWeight * 3, elite.RareWeight);
+            float eliteUnique = elite.UniqueWeight / (float)(elite.CommonWeight + elite.MagicWeight + elite.RareWeight + elite.UniqueWeight);
+            Assert.InRange(eliteUnique, 0.0015f, 0.0035f);
+        }
+    }
+
+    [Fact]
     public void DropTableResolver_TierScalingIncreasesHighTierCurrencyRate()
     {
         var catalog = SliceCatalogFactory.CreateSliceCatalog();

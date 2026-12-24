@@ -24,14 +24,35 @@ export interface InteractiveHitbox extends ScreenRect {
   displayName: string;
 }
 
+/** Longer than a snapshot gap so motion never stalls between ticks, short enough to hide a missed MoveTo. */
+const MAX_PLAYER_LEAD_SECONDS = 0.15;
+
+/**
+ * Extrapolates the server position toward the authoritative move target at the server's move speed,
+ * so changing direction never pulls the rendered hero backward or sideways.
+ */
+export function predictPlayerPosition(
+  serverPos: Vec2Dto,
+  moveTarget: Vec2Dto | null | undefined,
+  moveSpeedMeters: number,
+  secondsSinceTick: number
+): Vec2Dto {
+  if (!moveTarget) return serverPos;
+  const dx = moveTarget.x - serverPos.x;
+  const dy = moveTarget.y - serverPos.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-4) return serverPos;
+  const lead = Math.min(dist, moveSpeedMeters * Math.min(MAX_PLAYER_LEAD_SECONDS, Math.max(0, secondsSinceTick)));
+  return { x: serverPos.x + (dx / dist) * lead, y: serverPos.y + (dy / dist) * lead };
+}
+
 export interface RenderState {
   decodedTiles: Uint8Array | null;
   lastSeed: number;
   smoothPlayer: Vec2Dto | null;
   smoothCamera: Vec2Dto | null;
-  lastTickServerPos: Vec2Dto | null;
+  lastTickRef: object | null;
   lastTickTimeMs: number;
-  playerVel: Vec2Dto;
   smoothMonsters: Map<string, Vec2Dto>;
   smoothOthers: Map<string, Vec2Dto>;
   aliveMonsterIds: Set<string>;
@@ -68,9 +89,8 @@ export function createRenderState(): RenderState {
     lastSeed: -1,
     smoothPlayer: null,
     smoothCamera: null,
-    lastTickServerPos: null,
+    lastTickRef: null,
     lastTickTimeMs: 0,
-    playerVel: { x: 0, y: 0 },
     smoothMonsters: new Map(),
     smoothOthers: new Map(),
     aliveMonsterIds: new Set(),

@@ -3605,6 +3605,8 @@ export interface components {
             /** Format: int64 */
             buildVersion?: number;
             townReturnAreaId?: string | null;
+            /** Format: float */
+            basicAttackRangeMeters?: number;
         };
         ProblemDetails: {
             type?: string | null;

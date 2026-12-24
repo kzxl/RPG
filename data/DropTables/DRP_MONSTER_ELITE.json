@@ -1,10 +1,10 @@
 {
   "id": "DRP_MONSTER_ELITE",
   "description": "Drop table for elite monsters with boosted rare/unique and component rates.",
-  "commonWeight": 150,
-  "magicWeight": 450,
-  "rareWeight": 370,
-  "uniqueWeight": 30,
+  "commonWeight": 600,
+  "magicWeight": 600,
+  "rareWeight": 285,
+  "uniqueWeight": 4,
   "pools": [
     {
       "id": "POOL_ELITE_RELIC",

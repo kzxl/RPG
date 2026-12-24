@@ -9,7 +9,7 @@
     "Lightning": 35
   },
   "moveSpeedMeters": 3.8,
-  "aggroRadiusMeters": 12,
+  "aggroRadiusMeters": 8.5,
   "leashRadiusMeters": 22,
   "experienceReward": 130,
   "spawnCost": 4,

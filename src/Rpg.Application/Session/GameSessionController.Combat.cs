@@ -41,10 +41,10 @@ public sealed partial class GameSessionController
         bool standStill = false,
         bool targetIsMonster = false)
     {
-        if (!SkillBar.TryGetValue(slotIndex, out var entry) || !Catalog.Skills.TryGetValue(entry.SkillId, out var skill))
+        if (!TryResolveSlotSkill(slotIndex, out var skill, out var sups))
             return new MirroredSkillCastPrep(false, "Empty skill slot.", null, null, null, default, 0f);
 
-        var sups = entry.SupportIds.Where(Catalog.Supports.ContainsKey).Select(id => Catalog.Supports[id]).ToList();
+        bool isBasic = slotIndex == BasicAttack.SlotIndex;
         var equippedGems = GetEquippedGemComponents();
         float weaponAvg = Equipment.GetEquippedWeaponAverageDamage();
         var composed = SkillComposer.Compose(skill, sups, Player, weaponAvg, FishboneTree, equippedGems);
@@ -55,6 +55,8 @@ public sealed partial class GameSessionController
         if (targetWorldMeters.HasValue)
         {
             float dist = System.Numerics.Vector2.Distance(Player.Position, targetWorldMeters.Value);
+            if (isBasic && dist > maxRange + BasicAttackRangeSlackMeters)
+                return new MirroredSkillCastPrep(false, "OutOfRange", null, null, null, aimPos, weaponAvg);
             if (isMelee && !standStill && targetIsMonster && dist > maxRange)
             {
                 MoveTargetWorld = targetWorldMeters.Value;
@@ -82,14 +84,14 @@ public sealed partial class GameSessionController
 
         if (!res.Success)
         {
-            LastStatusToast = $"{Loc.Key(skill.Name)}: {res.FailureReason}";
+            if (!isBasic) LastStatusToast = $"{Loc.Key(skill.Name)}: {res.FailureReason}";
             return new MirroredSkillCastPrep(false, res.FailureReason, null, null, null, aimPos, weaponAvg);
         }
 
         if (string.Equals(skill.Id, "SKL001", StringComparison.OrdinalIgnoreCase))
             UnlockManualLore("LRE013");
 
-        LastStatusToast = $"Cast {Loc.Key(skill.Name)}";
+        if (!isBasic) LastStatusToast = $"Cast {Loc.Key(skill.Name)}";
         return new MirroredSkillCastPrep(true, null, Player.CreateCombatSnapshot(), skill, composed, aimPos, weaponAvg);
     }
 
@@ -147,12 +149,34 @@ public sealed partial class GameSessionController
         return CastSlotSkillAtTarget(slotIndex, aim, standStill);
     }
 
+    private const float BasicAttackRangeSlackMeters = 0.75f;
+
+    public SkillData BasicAttackSkill => BasicAttack.For(Equipment.GetEquipped(ItemSlot.MainHand));
+
+    /// <summary>Slot <see cref="BasicAttack.SlotIndex"/> is the weapon basic attack; other slots read the skill bar.</summary>
+    public bool TryResolveSlotSkill(int slotIndex, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SkillData? skill, out List<SupportData> supports)
+    {
+        supports = [];
+        if (slotIndex == BasicAttack.SlotIndex)
+        {
+            skill = BasicAttackSkill;
+            return true;
+        }
+        if (!SkillBar.TryGetValue(slotIndex, out var entry) || !Catalog.Skills.TryGetValue(entry.SkillId, out skill))
+        {
+            skill = null;
+            return false;
+        }
+        supports = entry.SupportIds.Where(Catalog.Supports.ContainsKey).Select(id => Catalog.Supports[id]).ToList();
+        return true;
+    }
+
     public SkillExecutionResult CastSlotSkillAtTarget(int slotIndex, System.Numerics.Vector2? targetWorldMeters = null, bool standStill = false)
     {
-        if (!SkillBar.TryGetValue(slotIndex, out var entry) || !Catalog.Skills.TryGetValue(entry.SkillId, out var skill))
+        if (!TryResolveSlotSkill(slotIndex, out var skill, out var sups))
             return new SkillExecutionResult { Success = false, FailureReason = "Empty skill slot." };
 
-        var sups = entry.SupportIds.Where(Catalog.Supports.ContainsKey).Select(id => Catalog.Supports[id]).ToList();
+        bool isBasic = slotIndex == BasicAttack.SlotIndex;
         var equippedGems = GetEquippedGemComponents();
         var aliveMonsters = ActiveMonsters.Where(m => m.Combatant.IsAlive).ToList();
         var nearest = aliveMonsters
@@ -166,6 +190,8 @@ public sealed partial class GameSessionController
         if (targetWorldMeters.HasValue)
         {
             float dist = System.Numerics.Vector2.Distance(Player.Position, targetWorldMeters.Value);
+            if (isBasic && dist > maxRange + BasicAttackRangeSlackMeters)
+                return new SkillExecutionResult { Success = false, FailureReason = "OutOfRange" };
             if (isMelee && !standStill && dist > maxRange)
             {
                 bool clickedNearMonster = aliveMonsters.Any(m =>
@@ -213,7 +239,7 @@ public sealed partial class GameSessionController
 
         if (!res.Success)
         {
-            LastStatusToast = $"{Loc.Key(skill.Name)}: {res.FailureReason}";
+            if (!isBasic) LastStatusToast = $"{Loc.Key(skill.Name)}: {res.FailureReason}";
             return res;
         }
 
@@ -309,7 +335,7 @@ public sealed partial class GameSessionController
         }
 
         HandleDefeatedMonsters();
-        LastStatusToast = $"Cast {Loc.Key(skill.Name)}";
+        if (!BasicAttack.IsBasicAttack(skill.Id)) LastStatusToast = $"Cast {Loc.Key(skill.Name)}";
     }
 
     internal bool ShatterBreakable(MapBreakableObject breakable)
@@ -1264,7 +1290,7 @@ public sealed partial class GameSessionController
         var componentsOut = new Dictionary<string, int>(StringComparer.Ordinal);
         var gemIdsOut = new List<string>();
         float lootMult = MathF.Max(1f, WorldMap.RareAndUniqueWeightMultiplier);
-        int wCommon = 450, wMagic = 420, wRare = 125, wUnique = 5;
+        int wCommon = 600, wMagic = 300, wRare = 95, wUnique = 5;
         if (rarityTableId != null && Catalog.DropTables.TryGetValue(rarityTableId, out var rTable) &&
             (rTable.CommonWeight + rTable.MagicWeight + rTable.RareWeight + rTable.UniqueWeight) > 0)
         {

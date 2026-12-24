@@ -464,6 +464,6 @@ export function invalidateCanvasThemeCache(): void {
 }
 
 export const CANVAS_FONTS = {
-  display: (size: number, weight = 600) => `${weight} ${size}px 'Ashwalker Serif', Georgia, serif`,
-  ui: (size: number, weight = 600) => `${weight} ${size}px 'Segoe UI', system-ui, sans-serif`,
+  display: (size: number, weight = 600) => `${weight} ${size}px 'Alegreya SC', 'Ashwalker Serif', Georgia, serif`,
+  ui: (size: number, weight = 600) => `${weight} ${size}px 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif`,
 } as const;

@@ -10,7 +10,7 @@
     "Physical": 20
   },
   "moveSpeedMeters": 1.6,
-  "aggroRadiusMeters": 12.5,
+  "aggroRadiusMeters": 9,
   "leashRadiusMeters": 22,
   "experienceReward": 145,
   "spawnCost": 4,

@@ -179,6 +179,19 @@ export class LootFx {
     ctx.globalAlpha = (tier === 3 ? 0.42 : 0.28) * pulse;
     const r = (tier === 3 ? 26 : 20) * zoom;
     ctx.drawImage(glow(color), pt.x - r, pt.y - r * 0.5, r * 2, r);
+
+    const beamH = (tier === 3 ? 120 : 78) * zoom * (0.9 + 0.1 * pulse);
+    const beamW = (tier === 3 ? 7 : 5) * zoom;
+    const beam = ctx.createLinearGradient(pt.x, pt.y, pt.x, pt.y - beamH);
+    beam.addColorStop(0, color);
+    beam.addColorStop(0.25, color);
+    beam.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = beam;
+    ctx.globalAlpha = (tier === 3 ? 0.34 : 0.24) * pulse;
+    ctx.fillRect(pt.x - beamW / 2, pt.y - beamH, beamW, beamH);
+    ctx.globalAlpha = (tier === 3 ? 0.5 : 0.36) * pulse;
+    ctx.fillRect(pt.x - beamW / 6, pt.y - beamH * 0.85, beamW / 3, beamH * 0.85);
+
     if (tier === 3) {
       ctx.globalAlpha = 0.18 * pulse;
       ctx.strokeStyle = color;

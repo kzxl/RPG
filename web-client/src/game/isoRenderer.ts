@@ -13,6 +13,7 @@ import {
   findNpcAtWorld,
   getCameraCenter,
   hitTestRect,
+  predictPlayerPosition,
   screenToWorld,
   worldToScreen,
   type InteractiveHitbox,
@@ -95,9 +96,8 @@ export function renderArena(
     state.lastSeed = terrain.areaSeed;
     state.smoothPlayer = { ...tick.player.position };
     state.smoothCamera = { ...tick.player.position };
-    state.lastTickServerPos = { ...tick.player.position };
+    state.lastTickRef = tick;
     state.lastTickTimeMs = performance.now();
-    state.playerVel = { x: 0, y: 0 };
     state.smoothMonsters.clear();
     state.smoothOthers.clear();
     state.hoveredTargetId = null;
@@ -119,29 +119,9 @@ export function renderArena(
   state.vfx.update(dt);
 
   const serverPos = tick.player.position;
-  const prevSrv = state.lastTickServerPos;
-  const arrivedDx = prevSrv ? serverPos.x - prevSrv.x : 0;
-  const arrivedDy = prevSrv ? serverPos.y - prevSrv.y : 0;
-  if (!prevSrv || Math.hypot(arrivedDx, arrivedDy) > 0.0001) {
-    const nowMs = performance.now();
-    if (state.lastTickServerPos && state.lastTickTimeMs > 0) {
-      const dtSec = Math.max(0.016, Math.min(0.25, (nowMs - state.lastTickTimeMs) / 1000));
-      const dist = Math.hypot(arrivedDx, arrivedDy);
-      if (dist > 6) {
-        state.playerVel = { x: 0, y: 0 };
-      } else {
-        let vx = arrivedDx / dtSec;
-        let vy = arrivedDy / dtSec;
-        const speed = Math.hypot(vx, vy);
-        if (speed > 12) {
-          const scale = 12 / speed;
-          vx *= scale;
-          vy *= scale;
-        }
-        state.playerVel = { x: vx, y: vy };
-      }
-    }
-    state.lastTickServerPos = { ...serverPos };
+  const nowMs = performance.now();
+  if (state.lastTickRef !== tick) {
+    state.lastTickRef = tick;
     state.lastTickTimeMs = nowMs;
   }
 
@@ -150,40 +130,23 @@ export function renderArena(
   const camAlpha = 1 - Math.exp(-camRate * dt);
   const entityAlpha = 1 - Math.exp(-14 * dt);
 
-  let targetX = serverPos.x;
-  let targetY = serverPos.y;
-  const moveTarget = tick.player.moveTarget;
-  if (moveTarget) {
-    const toX = moveTarget.x - serverPos.x;
-    const toY = moveTarget.y - serverPos.y;
-    const toDist = Math.hypot(toX, toY);
-    if (toDist > 0.08) {
-      const vx = state.playerVel.x;
-      const vy = state.playerVel.y;
-      const speed = Math.hypot(vx, vy);
-      const leadSec = speed > 1e-6 ? Math.min(0.055, toDist / speed) : 0;
-      let ex = serverPos.x + vx * leadSec;
-      let ey = serverPos.y + vy * leadSec;
-      const along = ((ex - serverPos.x) * toX + (ey - serverPos.y) * toY) / (toDist * toDist);
-      if (along >= 1) {
-        ex = moveTarget.x;
-        ey = moveTarget.y;
-      } else if (along < 0) {
-        ex = serverPos.x;
-        ey = serverPos.y;
-      }
-      targetX = ex;
-      targetY = ey;
-    }
-  }
+  const moveTarget = tick.player.isAlive ? tick.player.moveTarget : null;
+  const moveSpeed = tick.player.moveSpeedMeters ?? 4;
+  const predicted = predictPlayerPosition(serverPos, moveTarget, moveSpeed, (nowMs - state.lastTickTimeMs) / 1000);
 
   if (!state.smoothPlayer || Math.hypot(state.smoothPlayer.x - serverPos.x, state.smoothPlayer.y - serverPos.y) > 6) {
     state.smoothPlayer = { ...serverPos };
     state.smoothCamera = { ...serverPos };
-    state.playerVel = { x: 0, y: 0 };
+  } else if (moveTarget) {
+    // Step at exactly the server speed every frame, then bleed off drift so snapshot jitter never shows up as speed jitter.
+    const p = state.smoothPlayer;
+    const stepped = predictPlayerPosition(p, moveTarget, moveSpeed, dt);
+    const correction = 1 - Math.exp(-5 * dt);
+    p.x = stepped.x + (predicted.x - stepped.x) * correction;
+    p.y = stepped.y + (predicted.y - stepped.y) * correction;
   } else {
-    state.smoothPlayer.x += (targetX - state.smoothPlayer.x) * playerAlpha;
-    state.smoothPlayer.y += (targetY - state.smoothPlayer.y) * playerAlpha;
+    state.smoothPlayer.x += (predicted.x - state.smoothPlayer.x) * playerAlpha;
+    state.smoothPlayer.y += (predicted.y - state.smoothPlayer.y) * playerAlpha;
   }
 
   let camTargetX = state.smoothPlayer.x;

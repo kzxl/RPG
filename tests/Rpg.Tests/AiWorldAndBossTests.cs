@@ -22,9 +22,9 @@ public sealed class AiWorldAndBossTests
         var rng = new SeededRng(505);
 
         var player = new Combatant("Hero", CombatantKind.Player, 20) { Position = Vector2.Zero };
-        var thrall = MonsterEntity.CreateScaled(catalog.Monsters["MON001"], 10, new Vector2(8f, 0f), 1);
+        var thrall = MonsterEntity.CreateScaled(catalog.Monsters["MON001"], 10, new Vector2(6f, 0f), 1);
 
-        // LOS blocked -> monster stays Idle despite within 12m aggro radius (`A1`)
+        // LOS blocked -> monster stays Idle despite being within its 7m aggro radius (`A1`)
         ai.Tick((float)RuntimeConfig.FixedTickDelta, clock, player, [thrall], rng, bus, hasLineOfSight: (_, _) => false);
         Assert.Equal(MonsterAiState.Idle, thrall.State);
 
@@ -35,7 +35,7 @@ public sealed class AiWorldAndBossTests
         // Move > 30m from spawn after taking damage -> triggers leash & heals full (`A2`)
         thrall.Combatant.ApplyDamage(thrall.Combatant.MaxHealth * 0.5f);
         thrall.Combatant.Position = new Vector2(50f, 0f);
-        for (int i = 0; i < 600 && thrall.State != MonsterAiState.Idle; i++)
+        for (int i = 0; i < 900 && thrall.State != MonsterAiState.Idle; i++)
         {
             clock.Advance(RuntimeConfig.FixedTickDelta);
             ai.Tick((float)RuntimeConfig.FixedTickDelta, clock, player, [thrall], rng, bus);

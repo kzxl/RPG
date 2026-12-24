@@ -6,8 +6,8 @@
 
 :root {
   color-scheme: dark;
-  --font-display: "Ashwalker Serif", Georgia, "Times New Roman", serif;
-  --font-story: var(--font-display);
+  --font-display: "Alegreya SC", "Ashwalker Serif", Georgia, serif;
+  --font-story: "Ashwalker Serif", Georgia, "Times New Roman", serif;
 
   /* Forged-iron & aged-brass ARPG surfaces (mirrored from UiDesignTokens.cs) */
   --bg-void: #0a0908;
@@ -37,7 +37,7 @@
   --border-crimson: #9e2e28;
 
   /* Typography */
-  --font-sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
   --text-primary: #ede7db;
   --text-secondary: #d4cab8;
@@ -62,6 +62,7 @@
   --rarity-magic: #5994ff;
   --rarity-rare: #f5cc4c;
   --rarity-unique: #eb7d29;
+  --rarity-unique-spark: #ffe3ad;
 
   /* Radii & Spacing */
   --radius-sm: 3px;

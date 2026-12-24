@@ -1,7 +1,7 @@
 import type { MapTerrainSnapshot, NpcDto, WorldTickSnapshot } from "../api/types";
 import { classifyGroundLoot } from "./lootFilter";
 import { decodeBase64Bytes } from "./render/isoMath";
-import { getCanvasTheme } from "./render/themeTokens";
+import { CANVAS_FONTS, getCanvasTheme } from "./render/themeTokens";
 
 let cachedSeed = -1;
 let cachedTiles: Uint8Array | null = null;
@@ -195,7 +195,7 @@ export function renderMinimap(
     ctx.arc(np.x, np.y, 2.3, 0, Math.PI * 2);
     ctx.fill();
     if (q === "TurnIn" || q === "Available") {
-      ctx.font = "800 8px Segoe UI, sans-serif";
+      ctx.font = CANVAS_FONTS.ui(9, 800);
       ctx.textAlign = "center";
       ctx.fillText(q === "TurnIn" ? "?" : "!", np.x, np.y - 4);
     }

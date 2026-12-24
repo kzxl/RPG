@@ -13,6 +13,7 @@ import type {
   PartyInviteDto,
   SwitchChannelResponse,
 } from "../api/types";
+import { BASIC_ATTACK_SLOT, DEFAULT_BASIC_ATTACK_RANGE, planBasicAttack } from "../game/basicAttack";
 import { hydrateCurrencyCatalog } from "../game/currencyDisplay";
 import { cyclePerfOverlayMode, getGameSettings, persistGameSettings, subscribeGameSettings, updateGameSettings, type GameSettings } from "../game/gameSettings";
 import { playSfx } from "../game/soundEngine";
@@ -108,6 +109,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   const minimapExpandedRef = useRef(minimapExpanded);
   const isDraggingMoveRef = useRef(false);
   const lastDragMoveMsRef = useRef(0);
+  const basicAttackRef = useRef<{ targetId: string; held: boolean; standStill: boolean; lastSendMs: number; lastChaseMs: number } | null>(null);
   const settingsRef = useRef<GameSettings>(settings);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
@@ -593,6 +595,56 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     setChatOpen(false);
   }, []);
 
+  // The camera follows the hero, so a still cursor keeps pointing at new ground while LMB is held.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const sp = renderStateRef.current.pointerScreen;
+      const canvas = canvasRef.current;
+      if (!isDraggingMoveRef.current || !settingsRef.current.holdLmbMove || !sp || !canvas) return;
+      if (performance.now() - lastDragMoveMsRef.current < 85) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = pointerToWorld(rect.left + sp.x, rect.top + sp.y);
+      if (!w) return;
+      lastDragMoveMsRef.current = performance.now();
+      hubRef.current?.moveTo(w.x, w.y);
+    }, 45);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Basic attack: walk into weapon range of the locked target, then swing on the server's cadence while LMB is held.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const atk = basicAttackRef.current;
+      if (!atk) return;
+      const tick = tickRef.current;
+      const target = tick.monsters.find((m) => m.id === atk.targetId && m.health > 0);
+      if (!target || !tick.player.isAlive) {
+        basicAttackRef.current = null;
+        return;
+      }
+      const now = performance.now();
+      const range = tick.player.basicAttackRangeMeters ?? DEFAULT_BASIC_ATTACK_RANGE;
+      const cooldown = tick.player.skillCooldowns[String(BASIC_ATTACK_SLOT)] ?? 0;
+      const plan = planBasicAttack(tick.player.position, target.position, range, cooldown, atk.standStill);
+      if (plan === "chase") {
+        if (now - atk.lastChaseMs < 150) return;
+        atk.lastChaseMs = now;
+        hubRef.current?.moveTo(target.position.x, target.position.y);
+        return;
+      }
+      if (plan === "wait") {
+        if (atk.standStill && !atk.held) basicAttackRef.current = null;
+        return;
+      }
+      if (now - atk.lastSendMs < 150) return;
+      if (tick.player.moveTarget) hubRef.current?.stopAction();
+      atk.lastSendMs = now;
+      hubRef.current?.castSkillOnTarget(BASIC_ATTACK_SLOT, target.id, target.position.x, target.position.y, true);
+      if (!atk.held) basicAttackRef.current = null;
+    }, 45);
+    return () => window.clearInterval(id);
+  }, []);
+
   function pointerToWorld(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -743,15 +795,10 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
               state.selectedTargetId = clickedMonster.id;
               setTargetId(clickedMonster.id);
               isDraggingMoveRef.current = false;
-              hubRef.current?.castSkillOnTarget(
-                settingsRef.current.rmbSkillSlot,
-                clickedMonster.id,
-                clickedMonster.position.x,
-                clickedMonster.position.y,
-                e.shiftKey
-              );
+              basicAttackRef.current = { targetId: clickedMonster.id, held: true, standStill: e.shiftKey, lastSendMs: 0, lastChaseMs: 0 };
               return;
             }
+            basicAttackRef.current = null;
             if (e.shiftKey) {
               isDraggingMoveRef.current = false;
               hubRef.current?.castSkillWithOptions(1, w.x, w.y, true);
@@ -801,9 +848,13 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
             hubRef.current?.moveTo(w.x, w.y);
           }
         }}
-        onPointerUp={() => { isDraggingMoveRef.current = false; }}
+        onPointerUp={() => {
+          isDraggingMoveRef.current = false;
+          if (basicAttackRef.current) basicAttackRef.current.held = false;
+        }}
         onPointerLeave={() => {
           isDraggingMoveRef.current = false;
+          if (basicAttackRef.current) basicAttackRef.current.held = false;
           renderStateRef.current.pointerScreen = null;
           renderStateRef.current.hoveredTargetId = null;
         }}
@@ -819,6 +870,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
         }}
         onContextMenu={(e) => {
           e.preventDefault();
+          basicAttackRef.current = null;
           const w = pointerToWorld(e.clientX, e.clientY);
           const m = w ? findMonsterAtWorld(w, tickRef.current.monsters, renderStateRef.current.smoothMonsters) : null;
           if (m) {

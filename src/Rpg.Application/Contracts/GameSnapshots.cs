@@ -125,7 +125,8 @@ public sealed record PlayerTickDto(
     IReadOnlyList<ActiveStatusDto>? ActiveStatuses = null,
     IReadOnlyDictionary<string, FlaskStateDto>? Flasks = null,
     long BuildVersion = 0,
-    string? TownReturnAreaId = null);
+    string? TownReturnAreaId = null,
+    float BasicAttackRangeMeters = 2.2f);
 
 public sealed record MonsterTickDto(
     Guid Id,

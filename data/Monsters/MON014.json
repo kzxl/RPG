@@ -9,7 +9,7 @@
     "Cold": 45
   },
   "moveSpeedMeters": 3.5,
-  "aggroRadiusMeters": 11.5,
+  "aggroRadiusMeters": 8,
   "leashRadiusMeters": 18,
   "experienceReward": 62,
   "spawnCost": 2,

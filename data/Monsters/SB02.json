@@ -10,7 +10,7 @@
     "Chaos": 20
   },
   "moveSpeedMeters": 3.5,
-  "aggroRadiusMeters": 14,
+  "aggroRadiusMeters": 10,
   "leashRadiusMeters": 30,
   "experienceReward": 900,
   "spawnCost": 20,

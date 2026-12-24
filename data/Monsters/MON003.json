@@ -9,7 +9,7 @@
     "Acid": 20
   },
   "moveSpeedMeters": 4.5,
-  "aggroRadiusMeters": 11,
+  "aggroRadiusMeters": 7.5,
   "leashRadiusMeters": 18,
   "experienceReward": 38,
   "spawnCost": 1,

@@ -1,9 +1,9 @@
 {
   "id": "DRP_MONSTER_NORMAL",
   "description": "Standard drop table for normal monsters.",
-  "commonWeight": 450,
-  "magicWeight": 420,
-  "rareWeight": 125,
+  "commonWeight": 600,
+  "magicWeight": 300,
+  "rareWeight": 95,
   "uniqueWeight": 5,
   "pools": [
     {

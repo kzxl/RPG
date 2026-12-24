@@ -468,13 +468,8 @@ public sealed partial class GameSessionController
 
     public ComposedSkill? GetComposedSlotSkill(int slotIndex)
     {
-        if (!SkillBar.TryGetValue(slotIndex, out var entry) || !Catalog.Skills.TryGetValue(entry.SkillId, out var skill))
+        if (!TryResolveSlotSkill(slotIndex, out var skill, out var sups))
             return null;
-
-        var sups = entry.SupportIds
-            .Where(Catalog.Supports.ContainsKey)
-            .Select(id => Catalog.Supports[id])
-            .ToList();
 
         return SkillComposer.Compose(skill, sups, Player, Equipment.GetEquippedWeaponAverageDamage(), FishboneTree, GetEquippedGemComponents());
     }

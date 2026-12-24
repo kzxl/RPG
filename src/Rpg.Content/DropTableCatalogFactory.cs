@@ -78,7 +78,7 @@ public static class DropTableCatalogFactory
         Register(reg, new DropTableV2(
             Id: IdMonsterNormal,
             Description: "Standard drop table for normal monsters.",
-            CommonWeight: 450, MagicWeight: 420, RareWeight: 125, UniqueWeight: 5,
+            CommonWeight: 600, MagicWeight: 300, RareWeight: 95, UniqueWeight: 5,
             Pools:
             [
                 new DropPoolDef("POOL_NORM_RELIC", DropPoolMode.GuaranteedAll, Chance: 1.0f, MinRolls: 1, MaxRolls: 1,
@@ -94,7 +94,7 @@ public static class DropTableCatalogFactory
         Register(reg, new DropTableV2(
             Id: IdMonsterElite,
             Description: "Drop table for elite monsters with boosted rare/unique and component rates.",
-            CommonWeight: 150, MagicWeight: 450, RareWeight: 370, UniqueWeight: 30,
+            CommonWeight: 600, MagicWeight: 600, RareWeight: 285, UniqueWeight: 4,
             Pools:
             [
                 new DropPoolDef("POOL_ELITE_RELIC", DropPoolMode.GuaranteedAll, Chance: 0.14f, MinRolls: 1, MaxRolls: 1,

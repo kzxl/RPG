@@ -778,6 +778,74 @@ class EnergyVortex extends Effect {
   }
 }
 
+/** Melee basic attack: a quick crescent swept across the target, facing away from the hero. */
+class BasicSlash extends Effect {
+  readonly lifetime = 0.32;
+  private hit = false;
+  private readonly side = Math.random() < 0.5 ? -1 : 1;
+  update() {
+    if (this.hit || this.age < 0.05) return;
+    this.hit = true;
+    burst(this.sys, this.cast, this.cast.center, 0.55 * this.cast.power, 14);
+    this.sys.impact(this.cast, 1);
+  }
+  draw(ctx: CanvasRenderingContext2D) {
+    const c = { x: this.cast.center.x, y: this.cast.center.y - 18 };
+    const facing = Math.atan2(c.y - this.cast.origin.y, c.x - this.cast.origin.x);
+    const sweep = easeOut(this.phase(0, 0.09));
+    const fade = 1 - this.phase(0.08, 0.22);
+    const arc = Math.PI * 0.85;
+    const start = facing - (arc / 2) * this.side;
+    const pts: P[] = [];
+    for (let i = 0; i <= 12 * sweep; i++) {
+      const a = start + ((arc * i) / 12) * this.side;
+      pts.push({ x: c.x + Math.cos(a) * 30, y: c.y + Math.sin(a) * 15 });
+    }
+    drawGlowLine(ctx, pts, this.pal, 3.2 * this.cast.power, fade);
+  }
+}
+
+/** Ranged basic attack: a streaking arrow (bow) or a small arcane bolt (wand) that pops on arrival. */
+class BasicShot extends Effect {
+  private landed = false;
+  constructor(sys: SkillVfxSystem, cast: CastInfo, private readonly bolt: boolean) {
+    super(sys, cast);
+  }
+  get lifetime() {
+    return this.flight + 0.4;
+  }
+  protected get pal() {
+    return this.bolt ? ARCANE : this.cast.pal;
+  }
+  private get flight() {
+    return Math.max(0.05, this.cast.delay);
+  }
+  private pos(t: number): P {
+    const at = lerpP(this.cast.origin, this.cast.center, clamp01(t));
+    return { x: at.x, y: at.y - 18 };
+  }
+  update(dt: number) {
+    if (this.landed) return;
+    const pal = this.pal;
+    if (this.bolt) this.sys.emit(this.sys.rate(90, dt), { at: this.pos(this.age / this.flight), colors: [pal.core, pal.mid], speed: [5, 25], life: [0.15, 0.3], size: [2, 3.5], sizeEnd: 0 });
+    if (this.age < this.flight) return;
+    this.landed = true;
+    burst(this.sys, { ...this.cast, pal }, this.pos(1), 0.5 * this.cast.power, 12);
+    this.sys.impact(this.cast, 1);
+  }
+  draw(ctx: CanvasRenderingContext2D) {
+    if (this.landed) return;
+    const t = this.age / this.flight;
+    const head = this.pos(t);
+    if (this.bolt) {
+      drawGlow(ctx, this.pal.mid, head, 16 * this.cast.power, 0.9);
+      drawGlow(ctx, this.pal.core, head, 6 * this.cast.power, 1);
+      return;
+    }
+    drawGlowLine(ctx, [this.pos(t - 0.18), head], this.pal, 1.6, 1);
+  }
+}
+
 class GenericBurst extends Effect {
   readonly lifetime = 0.8;
   private fired = false;
@@ -807,6 +875,17 @@ const SKILL_EFFECTS: Record<string, EffectCtor> = {
   SKL008: AcidSpray,
   SKL009: ChaosWave,
   SKL010: EnergyVortex,
+  BASIC_MELEE: BasicSlash,
+  BASIC_ARROW: class extends BasicShot {
+    constructor(sys: SkillVfxSystem, cast: CastInfo) {
+      super(sys, cast, false);
+    }
+  },
+  BASIC_BOLT: class extends BasicShot {
+    constructor(sys: SkillVfxSystem, cast: CastInfo) {
+      super(sys, cast, true);
+    }
+  },
 };
 
 /**

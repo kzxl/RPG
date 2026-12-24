@@ -189,7 +189,7 @@ public sealed class PartyCombatCoordinator
         {
             if (session.IsPrivateMapInstance) return (CanShare: false, AreaId: "", Name: "", BaseDmg: 0f, DmgType: "Physical", AimX: 0f, AimY: 0f, Radius: 2.5f);
             string areaId = session.WorldMap.CurrentArea?.Id ?? "AR01";
-            if (!session.SkillBar.TryGetValue(slotIndex, out var entry) || !session.Catalog.Skills.TryGetValue(entry.SkillId, out var skill))
+            if (!session.TryResolveSlotSkill(slotIndex, out var skill, out _))
                 return (CanShare: false, AreaId: areaId, Name: session.Player.Name, BaseDmg: 0f, DmgType: "Physical", AimX: 0f, AimY: 0f, Radius: 2.5f);
 
             var composed = session.GetComposedSlotSkill(slotIndex);
