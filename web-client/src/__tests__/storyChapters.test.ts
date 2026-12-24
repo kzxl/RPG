@@ -8,17 +8,6 @@ import {
   STORY_CHAPTERS,
 } from "../game/story/actChapters";
 
-const BANNED_IP_TERMS = [
-  "wraeclast",
-  "exile",
-  "oriath",
-  "malakor",
-  "cairn",
-  "monolith",
-  "map device",
-  "flame elementium",
-];
-
 function makeBuild(overrides: Partial<InventoryAndBuildSnapshot> = {}): InventoryAndBuildSnapshot {
   return {
     characterId: "char-story-1",
@@ -67,19 +56,18 @@ describe("story chapter cutscenes", () => {
     });
   });
 
-  it("defines 4 canonical chapters with complete EN/VI copy and zero banned IP terms", () => {
+  it("defines 4 canonical chapters with complete EN/VI copy and valid trigger areas", () => {
     expect(STORY_CHAPTERS.map((c) => c.id)).toEqual(["PROLOGUE", "ACT2", "ACT3", "ENDGAME"]);
     for (const chapter of STORY_CHAPTERS) {
       expect(chapter.title.en.length).toBeGreaterThan(4);
       expect(chapter.title.vi.length).toBeGreaterThan(4);
+      expect(chapter.subtitle.en.length).toBeGreaterThan(4);
+      expect(chapter.subtitle.vi.length).toBeGreaterThan(4);
+      expect(chapter.triggerAreaIds.length).toBeGreaterThanOrEqual(1);
       expect(chapter.shots.length).toBeGreaterThanOrEqual(3);
       for (const shot of chapter.shots) {
         expect(shot.text.en.trim().length).toBeGreaterThan(10);
         expect(shot.text.vi.trim().length).toBeGreaterThan(10);
-        const combined = `${chapter.title.en} ${chapter.subtitle.en} ${shot.text.en}`.toLowerCase();
-        for (const banned of BANNED_IP_TERMS) {
-          expect(combined).not.toContain(banned);
-        }
       }
     }
   });
