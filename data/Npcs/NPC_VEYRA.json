@@ -1,0 +1,38 @@
+{
+  "id": "NPC_VEYRA",
+  "name": "Forge-Warden Veyra",
+  "title": "Keeper of the Camp Forge",
+  "faction": "Wardens",
+  "areaId": "AR15",
+  "worldX": 2,
+  "worldY": -2.4,
+  "role": "CrucibleSmith",
+  "quickActionScreen": "Inventory",
+  "spriteId": "NPC_SMITH",
+  "lines": [
+    {
+      "id": "VEY_1",
+      "voiceCode": "V0",
+      "text": "Set the cracked pieces aside; I will sort them by the morning bell.",
+      "unlockCondition": null
+    },
+    {
+      "id": "VEY_2",
+      "voiceCode": "V0",
+      "text": "A steady heat saves more steel than a hurried hand.",
+      "unlockCondition": null
+    },
+    {
+      "id": "VEY_3",
+      "voiceCode": "V0",
+      "text": "Steel from the drowned halls arrives pitted and cold. Leave it with me overnight and it will remember its edge.",
+      "unlockCondition": "flag:ACT1_COMPLETE"
+    },
+    {
+      "id": "VEY_4",
+      "voiceCode": "V0",
+      "text": "The Ossuary King\u0027s guard wore iron older than this camp. I kept one buckle to study the temper.",
+      "unlockCondition": "flag:ACT2_COMPLETE"
+    }
+  ]
+}

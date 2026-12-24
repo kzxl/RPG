@@ -1,3 +1,4 @@
+using Rpg.Content;
 using Rpg.Core.World;
 using Xunit;
 
@@ -12,7 +13,7 @@ public sealed class NpcCanonTests
     public void DefaultNpcs_HaveUniqueIdsValidVoicesAndNoTrademarks()
     {
         var npcs = NpcCatalog.DefaultNpcs;
-        Assert.Equal(10, npcs.Count);
+        Assert.Equal(15, npcs.Count);
         Assert.Equal(npcs.Count, npcs.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count());
 
         foreach (var npc in npcs)
@@ -31,21 +32,39 @@ public sealed class NpcCanonTests
     }
 
     [Fact]
-    public void NewTowns_HaveTwoCivicNpcsEach()
+    public void RegionalTowns_HaveFourCivicNpcsEach_AndLoadFromDataDirectory()
     {
-        Assert.Equal(2, NpcCatalog.GetByArea("AR15").Count);
-        Assert.Equal(2, NpcCatalog.GetByArea("AR16").Count);
+        var ironwatch = NpcCatalog.GetByArea("AR15");
+        Assert.Equal(4, ironwatch.Count);
+        Assert.Contains(ironwatch, n => n.Id == "NPC_BREN");
+        Assert.Contains(ironwatch, n => n.Id == "NPC_VEYRA");
+        Assert.Contains(ironwatch, n => n.Id == "NPC_KESTREL");
+        Assert.Contains(ironwatch, n => n.Id == "NPC_ORIN");
+
+        var frosthollow = NpcCatalog.GetByArea("AR16");
+        Assert.Equal(4, frosthollow.Count);
+        Assert.Contains(frosthollow, n => n.Id == "NPC_SOREN");
+        Assert.Contains(frosthollow, n => n.Id == "NPC_MARA");
+        Assert.Contains(frosthollow, n => n.Id == "NPC_TORVIK");
+        Assert.Contains(frosthollow, n => n.Id == "NPC_SELA");
+
+        string dataDir = ContentCatalogLoader.ResolveDataDirectory() ?? throw new DirectoryNotFoundException("data/ directory not found");
+        var runtimeCatalog = ContentJsonSerializer.LoadFromDirectory(dataDir);
+        Assert.Equal(15, runtimeCatalog.Npcs.Count);
+        Assert.Equal(4, runtimeCatalog.Npcs.Values.Count(n => n.AreaId == "AR15"));
+        Assert.Equal(4, runtimeCatalog.Npcs.Values.Count(n => n.AreaId == "AR16"));
     }
 
     [Fact]
-    public void HearthfallHub_HasAllFourCivicNpcs_AndIlvaraEndsMidSentence()
+    public void HearthfallHub_HasAllFiveCivicNpcs_AndIlvaraEndsMidSentence()
     {
         var hub = NpcCatalog.GetByArea("AR04");
-        Assert.Equal(4, hub.Count);
+        Assert.Equal(5, hub.Count);
         Assert.Contains(hub, n => n.Id == "NPC_ODVAR");
         Assert.Contains(hub, n => n.Id == "NPC_ROOK");
         Assert.Contains(hub, n => n.Id == "NPC_ASSAYER");
         Assert.Contains(hub, n => n.Id == "NPC_SMITH");
+        Assert.Contains(hub, n => n.Id == "NPC_ELIRA");
 
         var ilvara = NpcCatalog.GetByArea("AR02").Single(n => n.Id == "NPC_ILVARA_LECTERN");
         Assert.EndsWith("—", ilvara.Lines[^1].Text);

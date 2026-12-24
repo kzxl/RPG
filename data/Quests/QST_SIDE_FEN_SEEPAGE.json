@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_FEN_SEEPAGE",
+  "actId": "ACT03",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_fen_seepage.title",
+  "summaryKey": "loc.qst.qst_side_fen_seepage.summary",
+  "minLevel": 20,
+  "prerequisiteQuestIds": [
+    "QST_ENDGAME_01"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_SELA",
+  "turnInNpcId": "NPC_SELA",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_FS_1",
+      "objectiveKey": "loc.qst.side_fs.step1",
+      "targetAreaId": "AR12",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_FS_MON016",
+          "kind": "KillMonster",
+          "refId": "MON016",
+          "requiredCount": 6,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_fs_mon016",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_FS_MON017",
+          "kind": "KillMonster",
+          "refId": "MON017",
+          "requiredCount": 2,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_fs_mon017",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 1200,
+    "flameDust": 350,
+    "dropTableId": "DRP_COMPONENT_POOL",
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_FEN_SEEPAGE_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

@@ -83,7 +83,7 @@ public sealed partial class GameSessionController
         Progression.UnlockedSupportIds.Clear();
         SkillBar.Clear();
 
-        var affixes = Catalog.Affixes.Values.ToList();
+        var affixes = Catalog.AffixPool;
         if (normalizedArchetype is "ASHWALKER_MALE" or "ASHWALKER_FEMALE")
         {
             // Classless Ashwalker (D-I03): everyone starts equal with Fallglass starter Skill Gems & 1 Support Lens.
@@ -146,7 +146,7 @@ public sealed partial class GameSessionController
                 Events.Publish(new Rpg.Core.Events.CombatEvent(Rpg.Core.Events.CombatEventKind.PropInteracted, Player.Id, Guid.Empty, RefId: "SUPPLY_CACHE"));
                 foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.InteractProp, "SUPPLY_CACHE", 1, playerLevel: Progression.Level))
                     ApplyQuestRewards(grant);
-                var affixes = Catalog.Affixes.Values.ToList();
+                var affixes = Catalog.AffixPool;
                 var armor = AffixAndLootGenerator.GenerateItem(Catalog.BaseItems["BASE010"], ItemRarity.Rare, 2, affixes, Rng);
                 var charm = AffixAndLootGenerator.GenerateItem(Catalog.BaseItems["BASE019"], ItemRarity.Magic, 2, affixes, Rng);
                 GroundLoot.Add(new GroundLootEntry(armor, cachePos + new Vector2(0.8f, 0.3f)));
@@ -188,12 +188,16 @@ public sealed partial class GameSessionController
 
             if (Vector2.DistanceSquared(worldPos, new Vector2(5.2f, 3.2f)) <= rSq)
             {
+                if (!string.IsNullOrWhiteSpace(areaId)) UnlockedWaypointIds.Add(areaId);
                 UnlockedWaypointIds.UnionWith(["AR04", "AR05"]);
-                if (WorldMap.CompletedActIds.Contains("ACT01")) UnlockedWaypointIds.Add("AR02");
-                if (WorldMap.CompletedActIds.Contains("ACT02")) UnlockedWaypointIds.Add("AR08");
+                if (WorldMap.CompletedActIds.Contains("ACT01")) UnlockedWaypointIds.UnionWith(["AR15", "AR02"]);
+                if (WorldMap.CompletedActIds.Contains("ACT02")) UnlockedWaypointIds.UnionWith(["AR16", "AR08"]);
                 if (WorldMap.CompletedActIds.Contains("ACT03")) UnlockedWaypointIds.Add("AR09");
                 navigateScreen = "Map";
-                LastStatusToast = "Activated Hearthfall Waygate Obelisk.";
+                string townName = !string.IsNullOrWhiteSpace(areaId) && Catalog.Maps.TryGetValue(areaId, out var tm)
+                    ? Loc.Key(tm.Name)
+                    : "Hearthfall";
+                LastStatusToast = $"Activated {townName} Waygate Obelisk.";
                 return true;
             }
         }
@@ -240,7 +244,8 @@ public sealed partial class GameSessionController
         FlaskCooldownUntil.Clear();
         RefillAllFlaskCharges();
         RecordAudioVfx("SFX_LEVEL_UP");
-        LastStatusToast = "Sanctuary Wellspring: Vitals restored & Flasks recharged.";
+        string townLabel = WorldMap.CurrentArea != null ? Loc.Key(WorldMap.CurrentArea.Name) : "Sanctuary";
+        LastStatusToast = $"{townLabel} Wellspring: Vitals restored & Flasks recharged.";
     }
 
     public bool TryInteractById(string interactiveId, out string? navigateScreen, float playerRangeMeters = RuntimeConfig.WorldInteractRangeMeters + 0.6f)
@@ -332,7 +337,7 @@ public sealed partial class GameSessionController
             {
                 obj.GuardingWaveSpawned = true;
                 var spawnedIds = new HashSet<Guid>();
-                var monsters = Catalog.GetCombinedMonsters().Values.ToList();
+                var monsters = Catalog.FrozenMonsters.Values;
                 var normalTemplates = monsters.Where(m => m.Kind == Rpg.Core.Stats.CombatantKind.NormalMonster).ToList();
                 var leaderTemplate = normalTemplates.Count > 0 ? normalTemplates[Rng.NextInt(0, normalTemplates.Count)] : monsters.First(m => m.Kind != Rpg.Core.Stats.CombatantKind.Boss);
                 int level = Math.Max(1, WorldMap.EffectiveMonsterLevel);
@@ -370,10 +375,10 @@ public sealed partial class GameSessionController
             _ambushGuardianIds.Remove(obj.Id);
             FlameDustBalance += Rng.NextInt(45, 76);
             GrantRandomOrbAndComponent(orbCount: 1, componentCount: 1);
-            var ambushBases = Catalog.BaseItems.Values.ToList();
+            var ambushBases = Catalog.BaseItemPool;
             if (ambushBases.Count > 0)
             {
-                GroundLoot.Add(new GroundLootEntry(AffixAndLootGenerator.GenerateItem(ambushBases[Rng.NextInt(0, ambushBases.Count)], ItemRarity.Rare, Math.Max(1, WorldMap.MinimumLootItemLevel), Catalog.Affixes.Values.ToList(), Rng), obj.Position + new Vector2(0.8f, 0.4f)));
+                GroundLoot.Add(new GroundLootEntry(AffixAndLootGenerator.GenerateItem(ambushBases[Rng.NextInt(0, ambushBases.Count)], ItemRarity.Rare, Math.Max(1, WorldMap.MinimumLootItemLevel), Catalog.AffixPool, Rng), obj.Position + new Vector2(0.8f, 0.4f)));
             }
             Progression.GrantExperience(100, Player, Events);
             BumpBuildVersion(); RecordAudioVfx("SFX_LEVEL_UP");
@@ -395,8 +400,8 @@ public sealed partial class GameSessionController
             RecordAudioVfx("SFX_LEVEL_UP"); LastStatusToast = "Healing Well restored your resources and flasks.";
             return true;
         }
-        var affixes = Catalog.Affixes.Values.ToList();
-        var bases = Catalog.BaseItems.Values.ToList();
+        var affixes = Catalog.AffixPool;
+        var bases = Catalog.BaseItemPool;
 
         if (obj.Kind == MapInteractiveKind.DevotionShrine)
         {

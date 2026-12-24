@@ -1,0 +1,44 @@
+{
+  "id": "NPC_ELIRA",
+  "name": "Chronicler Elira",
+  "title": "Hearthfall Lorekeeper",
+  "faction": "Hearthfall",
+  "areaId": "AR04",
+  "worldX": 2.2,
+  "worldY": 2.8,
+  "role": "WardenArchivist",
+  "quickActionScreen": "Lore",
+  "spriteId": "NPC_ROOK",
+  "lines": [
+    {
+      "id": "ELI_1",
+      "voiceCode": "V2",
+      "text": "Every lamp in Hearthfall has a ledger line. When one gutters out unrecorded, I walk the street until I learn whose door went dark.",
+      "unlockCondition": null
+    },
+    {
+      "id": "ELI_2",
+      "voiceCode": "V3",
+      "text": "Bring me torn pages, warm ash rubbings, or a name the bells forgot. The codex grows one careful line at a time.",
+      "unlockCondition": null
+    },
+    {
+      "id": "ELI_3",
+      "voiceCode": "V3",
+      "text": "You crossed the Ashen Fields with your name intact. I wrote it on a fresh page, in ink that does not fade.",
+      "unlockCondition": "flag:PROLOGUE_DONE"
+    },
+    {
+      "id": "ELI_4",
+      "voiceCode": "V2",
+      "text": "The Answering Flame has fallen. I am recording the hymn\u0027s last verse before anyone learns to sing it again.",
+      "unlockCondition": "flag:ACT1_COMPLETE"
+    },
+    {
+      "id": "ELI_5",
+      "voiceCode": "V2",
+      "text": "The breaches are sealed. For the first time since the Fall, the codex has an ending worth copying twice.",
+      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED"
+    }
+  ]
+}

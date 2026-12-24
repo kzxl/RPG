@@ -13,13 +13,15 @@ namespace Rpg.Tests;
 public sealed class FieldZoneAndMultiTownTests
 {
     [Fact]
-    public void MultiTownCatalog_DefinesThreeTowns_TenNpcs_AndLoreEntries()
+    public void MultiTownCatalog_DefinesThreeTowns_FifteenNpcs_AndLoreEntries()
     {
         var catalog = SliceCatalogFactory.CreateSliceCatalog();
         Assert.Equal(16, catalog.Maps.Count);
-        Assert.Equal(10, NpcCatalog.DefaultNpcs.Count);
+        Assert.Equal(15, NpcCatalog.DefaultNpcs.Count);
         Assert.Contains("LRE035", catalog.LoreEntries.Keys);
         Assert.Contains("LRE036", catalog.LoreEntries.Keys);
+        Assert.Contains("LRE050", catalog.LoreEntries.Keys);
+        Assert.Contains("LRE058", catalog.LoreEntries.Keys);
 
         foreach (var townId in new[] { "AR04", "AR15", "AR16" })
         {
@@ -37,6 +39,49 @@ public sealed class FieldZoneAndMultiTownTests
         Assert.Contains(NpcCatalog.DefaultNpcs, n => n.AreaId == "AR04");
         Assert.Contains(NpcCatalog.DefaultNpcs, n => n.AreaId == "AR15");
         Assert.Contains(NpcCatalog.DefaultNpcs, n => n.AreaId == "AR16");
+    }
+
+    [Fact]
+    public void AllThreeTowns_HaveDistinctLayouts_RegionalWaygates_AndLoreNpcTriggers()
+    {
+        var catalog = SliceCatalogFactory.CreateSliceCatalog();
+        var ar04 = ProceduralMapGenerator.Generate(catalog.Maps["AR04"], 101UL);
+        var ar15 = ProceduralMapGenerator.Generate(catalog.Maps["AR15"], 101UL);
+        var ar16 = ProceduralMapGenerator.Generate(catalog.Maps["AR16"], 101UL);
+
+        Assert.Contains("Hearthfall", ar04.Interactives.Single(i => i.Id == "SHRINE_HUB_BLESSING").DisplayName);
+        Assert.Contains("Ironwatch", ar15.Interactives.Single(i => i.Id == "SHRINE_HUB_BLESSING").DisplayName);
+        Assert.Contains("Frosthollow", ar16.Interactives.Single(i => i.Id == "SHRINE_HUB_BLESSING").DisplayName);
+
+        Assert.Equal(MapTileType.Road, ar15.GetTileAtWorld(new Vector2(-2.5f, -0.5f)));
+        Assert.Equal(MapTileType.Road, ar16.GetTileAtWorld(new Vector2(3.5f, -5.5f)));
+        Assert.Equal(MapTileType.SanctumFloor, ar16.GetTileAtWorld(new Vector2(2.5f, 3.5f)));
+
+        Assert.Contains("AR15", catalog.Quests["QST_ACT1_02"].Rewards.UnlockWaypointIds!);
+        Assert.Contains("AR16", catalog.Quests["QST_ACT2_01"].Rewards.UnlockWaypointIds!);
+
+        var session = new GameSessionController(seed: 7777UL);
+        session.WorldMap.CompletedActIds.Add("ACT01");
+        session.WorldMap.CompletedActIds.Add("ACT02");
+        session.EnterArea("AR15", 1);
+        Assert.True(session.TryInteractWorldObjectAt(new Vector2(5.2f, 3.2f), out string? screen));
+        Assert.Equal("Map", screen);
+        Assert.Contains("AR15", session.UnlockedWaypointIds);
+        Assert.Contains("AR16", session.UnlockedWaypointIds);
+        Assert.Contains("Ironwatch", session.LastStatusToast, StringComparison.OrdinalIgnoreCase);
+
+        Assert.True(session.TalkToNpc("NPC_ELIRA").Success);
+        Assert.True(session.TalkToNpc("NPC_KESTREL").Success);
+        Assert.True(session.TalkToNpc("NPC_SOREN").Success);
+        Assert.True(session.TalkToNpc("NPC_TORVIK").Success);
+        Assert.True(session.TalkToNpc("NPC_SELA").Success);
+        Assert.True(session.TalkToNpc("NPC_ILVARA_LECTERN").Success);
+        Assert.Contains("LRE050", session.UnlockedLoreIds);
+        Assert.Contains("LRE051", session.UnlockedLoreIds);
+        Assert.Contains("LRE052", session.UnlockedLoreIds);
+        Assert.Contains("LRE055", session.UnlockedLoreIds);
+        Assert.Contains("LRE056", session.UnlockedLoreIds);
+        Assert.Contains("LRE057", session.UnlockedLoreIds);
     }
 
     [Fact]

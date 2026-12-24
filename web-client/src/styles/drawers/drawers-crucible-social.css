@@ -149,6 +149,12 @@
 }
 
 .npc-quest-title { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-gold); }
+.npc-quest-body { display: flex; flex-direction: column; gap: 4px; }
+.npc-quest-summary { margin: 0; line-height: 1.4; }
+.npc-quest-objectives { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.npc-quest-obj { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); }
+.npc-quest-obj.is-done { color: var(--text-success); }
+.npc-quest-obj-label { flex: 1; min-width: 0; }
 .npc-plate-footer { padding-top: 2px; }
 
 @media (max-width: 560px) {
@@ -479,6 +485,12 @@
 .codex-intel-badge { border-color: var(--beneficial-teal); color: var(--beneficial-teal); }
 .codex-lore-card { flex-direction: column; align-items: stretch; gap: 5px; }
 .codex-lore-card.locked { opacity: 0.68; }
+.codex-chapters-strip { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.codex-chapters-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+.codex-chapter-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.codex-chapter-card.unlocked { border-color: var(--border-gold); }
+.codex-chapter-card.locked { opacity: 0.62; }
+.codex-chapter-title { font-weight: 600; color: var(--text-gold); }
 .codex-lore-body { margin: 0; line-height: 1.45; color: var(--text-primary); }
 
 @media (max-width: 640px) {

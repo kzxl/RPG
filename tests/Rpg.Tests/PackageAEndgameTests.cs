@@ -17,8 +17,8 @@ public sealed class PackageAEndgameTests
         var catalog = SliceCatalogFactory.CreateSliceCatalog();
         try
         {
-            Assert.Equal(49, catalog.LoreEntries.Count);
-            Assert.Equal(9, catalog.Quests.Count);
+            Assert.Equal(58, catalog.LoreEntries.Count);
+            Assert.Equal(16, catalog.Quests.Count);
             Assert.Equal(8, CrucibleRecipeCatalog.AllRecipes.Count);
 
             Loc.SetLocale("en");

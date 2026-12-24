@@ -1,0 +1,44 @@
+{
+  "id": "NPC_TORVIK",
+  "name": "Rift-Surveyor Torvik",
+  "title": "Northern Breaches Guide",
+  "faction": "Wardens",
+  "areaId": "AR16",
+  "worldX": -0.4,
+  "worldY": -2.5,
+  "role": "WardenArchivist",
+  "quickActionScreen": "Map",
+  "spriteId": "NPC_ASSAYER",
+  "lines": [
+    {
+      "id": "TOR_1",
+      "voiceCode": "V2",
+      "text": "Survey note: the northern roads disagree with my chains by a full league. Trust the lanterns, not the milestones.",
+      "unlockCondition": null
+    },
+    {
+      "id": "TOR_2",
+      "voiceCode": "V2",
+      "text": "Four wounds lie north of this haven. I chart their edges so the next courier knows where the ground stops listening.",
+      "unlockCondition": null
+    },
+    {
+      "id": "TOR_3",
+      "voiceCode": "V2",
+      "text": "With the Keep broken, my chains finally agree with the road for three full leagues. Then they stop.",
+      "unlockCondition": "flag:ACT3_COMPLETE"
+    },
+    {
+      "id": "TOR_4",
+      "voiceCode": "V2",
+      "text": "Stillmere, Roarcliff, Weeping Fen, Deepmouth \u2014 all four are charted and awake. Choose your first wound carefully.",
+      "unlockCondition": "flag:ENDGAME_INITIATED"
+    },
+    {
+      "id": "TOR_5",
+      "voiceCode": "V2",
+      "text": "The breaches have closed their edges. I will redraw the north, and this time the map will hold.",
+      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED"
+    }
+  ]
+}

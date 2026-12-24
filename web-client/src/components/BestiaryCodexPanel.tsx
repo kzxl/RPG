@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Award, BookOpen, CheckCircle2, Lock, Skull } from "lucide-react";
+import { Award, BookOpen, CheckCircle2, Film, Lock, Play, Skull } from "lucide-react";
 import type { CatalogResponse, InventoryAndBuildSnapshot } from "../api/types";
 import { getImageUrlForAsset, getPortraitUrl } from "../game/assetLoader";
+import { isChapterUnlocked, STORY_CHAPTERS, type StoryChapterDef } from "../game/story/actChapters";
 import { t, tServer, type UiLang } from "../i18n/uiText";
 
 type CodexTab = "bestiary" | "lore" | "achievements";
@@ -11,12 +12,13 @@ interface Props {
   lang: UiLang;
   build: InventoryAndBuildSnapshot;
   catalog: CatalogResponse | null;
+  onReplayChapter?: (chapter: StoryChapterDef) => void;
 }
 
 const LORE_FILTERS: LoreFilter[] = ["All", "Area", "Boss", "Monster", "Faction", "LoreFragment"];
 const KILL_MILESTONES = [5, 20, 50] as const;
 
-export function BestiaryCodexPanel({ lang, build, catalog }: Props) {
+export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Props) {
   const [subTab, setSubTab] = useState<CodexTab>("bestiary");
   const [loreFilter, setLoreFilter] = useState<LoreFilter>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -228,6 +230,46 @@ export function BestiaryCodexPanel({ lang, build, catalog }: Props) {
 
       {subTab === "lore" && (
         <>
+          <div className="codex-chapters-strip">
+            <div className="drawer-section-head">
+              <span className="tiny-label muted inline-icon-row">
+                <Film size={12} aria-hidden="true" />
+                {t(lang, "storyChapters")}
+              </span>
+            </div>
+            <div className="codex-chapters-grid">
+              {STORY_CHAPTERS.map((chapter) => {
+                const unlocked = isChapterUnlocked(chapter, build);
+                return (
+                  <div
+                    key={chapter.id}
+                    className={`codex-chapter-card ${unlocked ? "unlocked" : "locked"}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="small-label codex-chapter-title">{chapter.title[lang]}</div>
+                      <div className="tiny-label muted">{chapter.subtitle[lang]}</div>
+                    </div>
+                    {unlocked && onReplayChapter ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onReplayChapter(chapter)}
+                      >
+                        <Play size={11} aria-hidden="true" />
+                        {t(lang, "replayCutscene")}
+                      </button>
+                    ) : (
+                      <span className="badge inline-icon-row">
+                        <Lock size={11} aria-hidden="true" />
+                        {t(lang, "locked")}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="filter-pills">
             {LORE_FILTERS.map((f) => (
               <button

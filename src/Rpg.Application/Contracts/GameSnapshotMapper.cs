@@ -559,11 +559,17 @@ public static class GameSnapshotMapper
         }
         else if (session.WorldMap.CurrentArea?.Layout == MapLayoutKey.Hub || areaId == "AR04")
         {
-            list.Add(new MapInteractiveDto($"{areaId}_WELL", "Wellspring", new Vec2Dto(-2.2f, 3.8f), "Sanctuary Wellspring", false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_STASH", "Stash", new Vec2Dto(-0.8f, -5.2f), "Caravan Stash", false, false, false));
+            var (wellLabel, stashLabel, crucibleLabel, obeliskLabel) = areaId.ToUpperInvariant() switch
+            {
+                "AR15" => ("Ironwatch Basin", "Camp Quartermaster Stash", "Camp Field Crucible", "Ironwatch Waygate Obelisk"),
+                "AR16" => ("Frosthollow Spring", "Courier Stash", "Sanctum Ash Crucible", "Frosthollow Waygate Obelisk"),
+                _ => ("Hearthfall Wellspring", "Caravan Stash", "Ash Crucible", "Hearthfall Waygate Obelisk")
+            };
+            list.Add(new MapInteractiveDto($"{areaId}_WELL", "Wellspring", new Vec2Dto(-2.2f, 3.8f), wellLabel, false, false, false));
+            list.Add(new MapInteractiveDto($"{areaId}_STASH", "Stash", new Vec2Dto(-0.8f, -5.2f), stashLabel, false, false, false));
             list.Add(new MapInteractiveDto($"{areaId}_VAULT", "AccountVault", new Vec2Dto(2.4f, -5.4f), "Account Shared Vault", false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_CRUCIBLE", "Crucible", new Vec2Dto(5.4f, -2.4f), "Ash Crucible", false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_OBELISK", "Obelisk", new Vec2Dto(5.2f, 3.2f), "Waygate Obelisk", false, false, false));
+            list.Add(new MapInteractiveDto($"{areaId}_CRUCIBLE", "Crucible", new Vec2Dto(5.4f, -2.4f), crucibleLabel, false, false, false));
+            list.Add(new MapInteractiveDto($"{areaId}_OBELISK", "Obelisk", new Vec2Dto(5.2f, 3.2f), obeliskLabel, false, false, false));
         }
 
         if (session.WorldMap.CurrentMapInstance is { } inst)

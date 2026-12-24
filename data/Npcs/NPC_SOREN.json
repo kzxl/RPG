@@ -1,0 +1,38 @@
+{
+  "id": "NPC_SOREN",
+  "name": "Sanctum Keeper Soren",
+  "title": "Keeper of the Hearth Lamps",
+  "faction": "Hearthfall",
+  "areaId": "AR16",
+  "worldX": -2.5,
+  "worldY": 0.8,
+  "role": "HubGuide",
+  "quickActionScreen": "Map",
+  "spriteId": "NPC_ODVAR",
+  "lines": [
+    {
+      "id": "SOR_1",
+      "voiceCode": "V3",
+      "text": "The lamps mark a clear path through the snow.",
+      "unlockCondition": null
+    },
+    {
+      "id": "SOR_2",
+      "voiceCode": "V3",
+      "text": "Rest here before taking the high road east.",
+      "unlockCondition": null
+    },
+    {
+      "id": "SOR_3",
+      "voiceCode": "V3",
+      "text": "The high road is open now. Every lamp along the pass burns for those who climbed it before you.",
+      "unlockCondition": "flag:ACT2_COMPLETE"
+    },
+    {
+      "id": "SOR_4",
+      "voiceCode": "V3",
+      "text": "The Keep is silent, and the snow falls softer for it. Rest; the north will still be broken tomorrow.",
+      "unlockCondition": "flag:ACT3_COMPLETE"
+    }
+  ]
+}

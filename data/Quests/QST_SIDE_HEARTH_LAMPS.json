@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_HEARTH_LAMPS",
+  "actId": "ACT01",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_hearth_lamps.title",
+  "summaryKey": "loc.qst.qst_side_hearth_lamps.summary",
+  "minLevel": 1,
+  "prerequisiteQuestIds": [
+    "QST_PROLOGUE_01"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_ELIRA",
+  "turnInNpcId": "NPC_ODVAR",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_HL_1",
+      "objectiveKey": "loc.qst.side_hl.step1",
+      "targetAreaId": "AR05",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_HL_MON006",
+          "kind": "KillMonster",
+          "refId": "MON006",
+          "requiredCount": 6,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_hl_mon006",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_HL_MON007",
+          "kind": "KillMonster",
+          "refId": "MON007",
+          "requiredCount": 4,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_hl_mon007",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 240,
+    "flameDust": 80,
+    "dropTableId": null,
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_HEARTH_LAMPS_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CheckCircle2, Clock, MessageSquare, Sparkles, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, Clock, Flame, MessageSquare, Sparkles, X } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import type { InventoryAndBuildSnapshot, NpcDto } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
@@ -18,7 +18,10 @@ interface Props {
   onBuildUpdated?: (build: InventoryAndBuildSnapshot, toast: string) => void;
   onClose: () => void;
   onQuickAction?: (screen: string) => void;
+  onWellspringRest?: () => void;
 }
+
+const WELLSPRING_STEWARD_IDS = new Set(["NPC_ODVAR", "NPC_ORIN", "NPC_SOREN"]);
 
 export function NpcDialogueModal({
   npc,
@@ -28,6 +31,7 @@ export function NpcDialogueModal({
   onBuildUpdated,
   onClose,
   onQuickAction,
+  onWellspringRest,
 }: Props) {
   const activeLang = lang ?? getSavedLang();
   const [lineIndex, setLineIndex] = useState(0);
@@ -159,11 +163,31 @@ export function NpcDialogueModal({
                   const isActive = q.status === "Active" || q.status === "InProgress";
                   return (
                     <div key={q.id} className="npc-quest-row">
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 npc-quest-body">
                         <div className="npc-quest-title">
                           {isReady ? <CheckCircle2 size={12} /> : isActive ? <Clock size={12} /> : <Sparkles size={12} />}
                           <span>{q.title}</span>
                         </div>
+                        {q.summary && !isActive && (
+                          <p className="npc-quest-summary tiny-label muted">{q.summary}</p>
+                        )}
+                        {q.objectives && q.objectives.length > 0 && (isActive || isReady) && (
+                          <ul className="npc-quest-objectives">
+                            {q.objectives.map((obj) => (
+                              <li key={obj.id} className={`npc-quest-obj ${obj.completed ? "is-done" : ""}`}>
+                                {obj.completed ? (
+                                  <CheckCircle2 size={11} aria-hidden="true" />
+                                ) : (
+                                  <Circle size={11} aria-hidden="true" />
+                                )}
+                                <span className="npc-quest-obj-label">{obj.description}</span>
+                                <span className="tabular muted">
+                                  {obj.currentCount}/{obj.requiredCount}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         <div className="muted tabular tiny-label">
                           {getQuestStatusLabel(q.status, activeLang)} - +{q.rewardXp} XP
                           {q.rewardFlameDust > 0 ? ` - ${q.rewardFlameDust} Dust` : ""}
@@ -205,6 +229,19 @@ export function NpcDialogueModal({
                 <span />
               )}
               <div className="inline-icon-row">
+                {onWellspringRest && WELLSPRING_STEWARD_IDS.has(npc.id) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      onWellspringRest();
+                      onClose();
+                    }}
+                  >
+                    <Flame size={13} aria-hidden="true" />
+                    {t(activeLang, "wellspringRest")}
+                  </button>
+                )}
                 {npc.quickActionScreen && onQuickAction && (
                   <button
                     type="button"

@@ -483,6 +483,14 @@ const EN_TEXT = {
   deltaLife: "Life",
   deltaLevelReq: "Level requirement",
   loadingRetry: "Retry",
+  wellspringRest: "Rest at Wellspring",
+  wellspringShort: "Wellspring",
+  waygateAtlas: "Open Waygate Atlas",
+  storyChapters: "Story Chapters",
+  replayCutscene: "Replay",
+  townSubtitleAr04: "Last Lit Window · Act I Sanctuary",
+  townSubtitleAr15: "Waterline Staging Yard · Act II Outpost",
+  townSubtitleAr16: "High-Pass Courier Sanctum · Act III Haven",
 } as const;
 
 export type UiTextKey = keyof typeof EN_TEXT;
@@ -968,6 +976,14 @@ const VI_TEXT: Record<UiTextKey, string> = {
   deltaLife: "Sinh lực",
   deltaLevelReq: "Cấp yêu cầu",
   loadingRetry: "Thử lại",
+  wellspringRest: "Nghỉ tại Suối Nguồn",
+  wellspringShort: "Suối Nguồn",
+  waygateAtlas: "Mở Cổng Dịch Chuyển",
+  storyChapters: "Biên Niên Chương Truyện",
+  replayCutscene: "Xem lại",
+  townSubtitleAr04: "Ánh Đèn Cuối Cùng · Thánh Đường Hồi I",
+  townSubtitleAr15: "Tiền Đồn Mực Nước · Trại Hồi II",
+  townSubtitleAr16: "Trạm Giao Liên Đèo Cao · Bến Trú Hồi III",
 };
 
 export const UI_TEXT: Record<UiLang, Record<UiTextKey, string>> = {

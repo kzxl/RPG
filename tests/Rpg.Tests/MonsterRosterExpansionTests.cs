@@ -19,7 +19,7 @@ public sealed class MonsterRosterExpansionTests
         Assert.Equal(30, sliceCatalog.MonsterMods.Count);
         Assert.Equal(12, sliceCatalog.MapModifiers.Count);
         Assert.Equal(12, sliceCatalog.MonsterInfrequents.Count);
-        Assert.Equal(49, sliceCatalog.LoreEntries.Count);
+        Assert.Equal(58, sliceCatalog.LoreEntries.Count);
 
         var sliceReport = ContentValidator.Validate(sliceCatalog, strictSliceCounts: true);
         Assert.True(sliceReport.Passed, string.Join(" | ", sliceReport.Errors));
@@ -31,6 +31,9 @@ public sealed class MonsterRosterExpansionTests
         Assert.Equal(30, runtimeCatalog.MonsterMods.Count);
         Assert.Equal(12, runtimeCatalog.MapModifiers.Count);
         Assert.Equal(12, runtimeCatalog.MonsterInfrequents.Count);
+        Assert.Equal(58, runtimeCatalog.LoreEntries.Count);
+        Assert.Equal(16, runtimeCatalog.Quests.Count);
+        Assert.Equal(15, runtimeCatalog.Npcs.Count);
 
         for (int i = 1; i <= 18; i++)
         {

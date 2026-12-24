@@ -15,7 +15,7 @@
   "steps": [
     {
       "id": "STP_END_02A",
-      "summaryKey": "loc.qst.end02.step1",
+      "objectiveKey": "loc.qst.end02.step1",
       "targetAreaId": "AR10",
       "objectives": [
         {
@@ -24,14 +24,14 @@
           "refId": "B05",
           "requiredCount": 1,
           "optional": false,
-          "labelKey": "loc.qst.obj.obj_end_b05",
-          "setFlagsOnComplete": null
+          "descriptionKey": "loc.qst.obj.obj_end_b05",
+          "onCompleteFlags": null
         }
       ]
     },
     {
       "id": "STP_END_02B",
-      "summaryKey": "loc.qst.end02.step2",
+      "objectiveKey": "loc.qst.end02.step2",
       "targetAreaId": "AR14",
       "objectives": [
         {
@@ -40,8 +40,8 @@
           "refId": "B06",
           "requiredCount": 1,
           "optional": false,
-          "labelKey": "loc.qst.obj.obj_end_b06",
-          "setFlagsOnComplete": null
+          "descriptionKey": "loc.qst.obj.obj_end_b06",
+          "onCompleteFlags": null
         }
       ]
     }

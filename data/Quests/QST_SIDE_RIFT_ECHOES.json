@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_RIFT_ECHOES",
+  "actId": "ACT03",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_rift_echoes.title",
+  "summaryKey": "loc.qst.qst_side_rift_echoes.summary",
+  "minLevel": 22,
+  "prerequisiteQuestIds": [
+    "QST_ENDGAME_01"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_MARA",
+  "turnInNpcId": "NPC_ROOK",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_RE_1",
+      "objectiveKey": "loc.qst.side_re.step1",
+      "targetAreaId": "AR14",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_RE_AR14",
+          "kind": "EnterArea",
+          "refId": "AR14",
+          "requiredCount": 1,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_re_ar14",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_RE_MON018",
+          "kind": "KillMonster",
+          "refId": "MON018",
+          "requiredCount": 4,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_re_mon018",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 1500,
+    "flameDust": 450,
+    "dropTableId": "DRP_COMPONENT_POOL",
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_RIFT_ECHOES_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

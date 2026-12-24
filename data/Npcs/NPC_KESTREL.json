@@ -1,0 +1,38 @@
+{
+  "id": "NPC_KESTREL",
+  "name": "Scout-Captain Kestrel",
+  "title": "Waterline Recon Officer",
+  "faction": "Wardens",
+  "areaId": "AR15",
+  "worldX": 2.8,
+  "worldY": 1.2,
+  "role": "WardenArchivist",
+  "quickActionScreen": "Map",
+  "spriteId": "NPC_ROOK",
+  "lines": [
+    {
+      "id": "KES_1",
+      "voiceCode": "V2",
+      "text": "Scouting report: the crypt stairs flood two steps higher each night. Mark your route before the black water marks it for you.",
+      "unlockCondition": null
+    },
+    {
+      "id": "KES_2",
+      "voiceCode": "V2",
+      "text": "Count what crawls out of the drains and report the tally. Numbers keep this camp alive longer than courage.",
+      "unlockCondition": null
+    },
+    {
+      "id": "KES_3",
+      "voiceCode": "V2",
+      "text": "Recon update: the waterline is holding below the third step. Your work in the crypt bought us a dry season.",
+      "unlockCondition": "flag:ACT2_COMPLETE"
+    },
+    {
+      "id": "KES_4",
+      "voiceCode": "V2",
+      "text": "Northern patrols report four fractures awake. I am rotating my best scouts to Frosthollow.",
+      "unlockCondition": "flag:ENDGAME_INITIATED"
+    }
+  ]
+}

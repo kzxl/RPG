@@ -84,8 +84,8 @@ public sealed class QuestEngineTests
         try
         {
             ContentJsonSerializer.ExportCatalogToDirectory(original, tempDir);
-            Assert.True(Directory.GetFiles(Path.Combine(tempDir, "Quests"), "QST_*.json").Length == 9);
-            Assert.True(Directory.GetFiles(Path.Combine(tempDir, "Npcs"), "NPC_*.json").Length == 10);
+            Assert.True(Directory.GetFiles(Path.Combine(tempDir, "Quests"), "QST_*.json").Length == 16);
+            Assert.True(Directory.GetFiles(Path.Combine(tempDir, "Npcs"), "NPC_*.json").Length == 15);
             Assert.True(Directory.GetFiles(Path.Combine(tempDir, "FishboneNodes"), "*.json").Length >= 1);
 
             var reloaded = ContentJsonSerializer.LoadFromDirectory(tempDir);

@@ -20,6 +20,7 @@ import { getArchetypeLabel, getAreaDisplayName, getQuestStatusLabel } from "../g
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
 import { BestiaryCodexPanel } from "./BestiaryCodexPanel";
+import type { StoryChapterDef } from "../game/story/actChapters";
 import { CharacterStatsTab } from "./CharacterStatsTab";
 import { FishboneTreeGraph, PassiveTreeGraph, SkillBarCustomizer } from "./SkillTreeGraph";
 
@@ -38,6 +39,7 @@ interface Props {
   onClose: () => void;
   lang?: UiLang;
   initialTab?: CharTab;
+  onReplayChapter?: (chapter: StoryChapterDef) => void;
 }
 
 export function CharacterDrawer({
@@ -52,6 +54,7 @@ export function CharacterDrawer({
   onClose,
   lang = "en",
   initialTab = "stats",
+  onReplayChapter,
 }: Props) {
   const [tab, setTab] = useState<CharTab>(initialTab);
   const [questFilter, setQuestFilter] = useState<QuestFilter>("all");
@@ -389,7 +392,12 @@ export function CharacterDrawer({
               ))}
 
             {tab === "codex" && (
-              <BestiaryCodexPanel lang={lang} build={build} catalog={catalog} />
+              <BestiaryCodexPanel
+                lang={lang}
+                build={build}
+                catalog={catalog}
+                onReplayChapter={onReplayChapter}
+              />
             )}
 
             {tab === "quests" && (

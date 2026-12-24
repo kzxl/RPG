@@ -16,7 +16,13 @@ import type {
 import { hydrateCurrencyCatalog } from "../game/currencyDisplay";
 import { cyclePerfOverlayMode, getGameSettings, persistGameSettings, subscribeGameSettings, updateGameSettings, type GameSettings } from "../game/gameSettings";
 import { playSfx } from "../game/soundEngine";
-import { hasSeenPrologue, markPrologueSeen, PROLOGUE } from "../game/story/prologue";
+import {
+  findPendingChapterForArea,
+  hasSeenChapter,
+  markChapterSeen,
+  PROLOGUE_CHAPTER,
+  type StoryChapterDef,
+} from "../game/story/actChapters";
 import { preloadWorld } from "../game/worldPreload";
 import { LoadingScreen } from "./LoadingScreen";
 import { StoryCutscene } from "./StoryCutscene";
@@ -51,6 +57,7 @@ import { LiveEventBanner, type SystemAnnouncementBanner } from "./hud/LiveEventB
 import { SpireBanner } from "./hud/SpireBanner";
 import { TargetFrame } from "./hud/TargetFrame";
 import { ToastStack, type ToastItem, type ToastTone } from "./hud/ToastStack";
+import { TownNpcBar } from "./hud/TownNpcBar";
 
 interface Props {
   initialSession: EnterWorldResponse;
@@ -273,7 +280,9 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   const [loadProgress, setLoadProgress] = useState(0);
   const [assetsReady, setAssetsReady] = useState(false);
   const [loadingVisible, setLoadingVisible] = useState(true);
-  const [showPrologue, setShowPrologue] = useState(() => !hasSeenPrologue(initialSession.worldTick.characterId));
+  const [activeChapter, setActiveChapter] = useState<StoryChapterDef | null>(() =>
+    hasSeenChapter(initialSession.worldTick.characterId, "PROLOGUE") ? null : PROLOGUE_CHAPTER
+  );
   const loadingOpaqueRef = useRef(true);
 
   const { terrain, setTerrain, tick, setTick, connected, hubRef, terrainRef, tickRef } = useGameHubSession({
@@ -403,6 +412,18 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
       cancelled = true;
     };
   }, [terrain.areaId]);
+
+  useEffect(() => {
+    if (loadingVisible || activeChapter) return;
+    const pending = findPendingChapterForArea(
+      initialSession.worldTick.characterId,
+      terrain.areaId,
+      build
+    );
+    if (pending) {
+      setActiveChapter(pending);
+    }
+  }, [activeChapter, build, initialSession.worldTick.characterId, loadingVisible, terrain.areaId]);
 
   const handleTownPortal = useCallback(() => {
     const curTerrain = terrainRef.current;
@@ -953,6 +974,11 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           dock="left"
           dualMode={inventoryOpen}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
+          onReplayChapter={(chapter) => {
+            setDrawer(null);
+            setInventoryOpen(false);
+            setActiveChapter(chapter);
+          }}
           onClose={closeDrawer}
         />
       )}
@@ -1034,6 +1060,11 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           lang={lang}
           onBuildUpdated={(next, msg) => { setBuild(next); pushToast(msg, "info"); }}
           onClose={closeNpc}
+          onWellspringRest={
+            terrain.isTown || ["AR04", "AR15", "AR16"].includes(terrain.areaId)
+              ? () => hubRef.current?.interactObject(`${terrain.areaId}_WELL`)
+              : undefined
+          }
           onQuickAction={(screen) => {
             if (screen === "Map") {
               setMapTab("atlas");
@@ -1056,33 +1087,41 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
         />
       )}
 
-      {areaNpcs.length > 0 && (
-        <div className="panel area-npc-bar" aria-label={t(lang, "showNpcBar")}>
-          {areaNpcs.map((npc) => (
-            <button
-              key={npc.id}
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setActiveNpc(npc)}
-              title={`${npc.name} - ${npc.title}`}
-            >
-              {npc.name.split(" ").slice(-1)[0]}
-            </button>
-          ))}
-        </div>
-      )}
+      <TownNpcBar
+        areaId={terrain.areaId}
+        isTown={Boolean(terrain.isTown || ["AR04", "AR15", "AR16"].includes(terrain.areaId))}
+        npcs={areaNpcs}
+        npcQuestMarkers={build.npcQuestMarkers}
+        catalog={catalog}
+        lang={lang}
+        onSelectNpc={setActiveNpc}
+        onUseWellspring={() => hubRef.current?.interactObject(`${terrain.areaId}_WELL`)}
+        onOpenAtlas={() => {
+          setMapTab("atlas");
+          setDrawer("map");
+        }}
+      />
 
       <ContextMenu menu={ctxMenu} onClose={closeCtxMenu} />
 
-      {showPrologue && !loadingVisible && (
+      {activeChapter && !loadingVisible && (
         <StoryCutscene
-          shots={PROLOGUE}
+          key={activeChapter.id}
+          shots={activeChapter.shots}
           lang={lang}
-          title={tServer(lang, "loc.act.act01.title", "Act I — The Ashfall")}
-          subtitle={tServer(lang, "loc.act.act01.flavor", "")}
+          title={
+            activeChapter.id === "PROLOGUE"
+              ? tServer(lang, "loc.act.act01.title", activeChapter.title[lang])
+              : activeChapter.title[lang]
+          }
+          subtitle={
+            activeChapter.id === "PROLOGUE"
+              ? tServer(lang, "loc.act.act01.flavor", activeChapter.subtitle[lang])
+              : activeChapter.subtitle[lang]
+          }
           onDone={() => {
-            markPrologueSeen(initialSession.worldTick.characterId);
-            setShowPrologue(false);
+            markChapterSeen(initialSession.worldTick.characterId, activeChapter.id);
+            setActiveChapter(null);
           }}
         />
       )}

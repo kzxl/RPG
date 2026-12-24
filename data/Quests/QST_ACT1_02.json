@@ -38,6 +38,7 @@
     "dropTableId": null,
     "passivePoints": 1,
     "unlockWaypointIds": [
+      "AR15",
       "AR02"
     ],
     "unlockActId": "ACT01",

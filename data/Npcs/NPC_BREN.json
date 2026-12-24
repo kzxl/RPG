@@ -1,0 +1,38 @@
+{
+  "id": "NPC_BREN",
+  "name": "Quartermaster Bren",
+  "title": "Camp Quartermaster",
+  "faction": "Wardens",
+  "areaId": "AR15",
+  "worldX": -2.5,
+  "worldY": 0.8,
+  "role": "CrystalAssayer",
+  "quickActionScreen": "Market",
+  "spriteId": "NPC_ASSAYER",
+  "lines": [
+    {
+      "id": "BRN_1",
+      "voiceCode": "V2",
+      "text": "Keep your crystal receipts dry; the camp ledger dislikes smudges.",
+      "unlockCondition": null
+    },
+    {
+      "id": "BRN_2",
+      "voiceCode": "V2",
+      "text": "Trade fairly, and the watch will remember your name.",
+      "unlockCondition": null
+    },
+    {
+      "id": "BRN_3",
+      "voiceCode": "V2",
+      "text": "Word came down the ramp that the Bastion fell quiet. Stock up on wicks; the waterline will not wait for your thanks.",
+      "unlockCondition": "flag:ACT1_COMPLETE"
+    },
+    {
+      "id": "BRN_4",
+      "voiceCode": "V2",
+      "text": "The crypt crews came back with full packs and fewer names. Whatever you did below, the ledger finally balances.",
+      "unlockCondition": "flag:ACT2_COMPLETE"
+    }
+  ]
+}

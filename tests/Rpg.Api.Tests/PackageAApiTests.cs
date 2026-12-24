@@ -40,7 +40,7 @@ public sealed class PackageAApiTests
 
         // 1. Catalog exposes Codex + Crucible payloads
         var catalog = await client.GetFromJsonAsync<JsonElement>("/api/v1/catalog");
-        Assert.Equal(49, catalog.GetProperty("loreEntries").GetArrayLength());
+        Assert.Equal(58, catalog.GetProperty("loreEntries").GetArrayLength());
         Assert.Equal(12, catalog.GetProperty("achievements").GetArrayLength());
         Assert.Equal(26, catalog.GetProperty("monsters").GetArrayLength());
         Assert.Equal(8, catalog.GetProperty("crucibleRecipes").GetArrayLength());

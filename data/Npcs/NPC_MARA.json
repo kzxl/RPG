@@ -1,0 +1,38 @@
+{
+  "id": "NPC_MARA",
+  "name": "Archivist Mara",
+  "title": "Sanctum Record Keeper",
+  "faction": "Wardens",
+  "areaId": "AR16",
+  "worldX": 2.8,
+  "worldY": 0.6,
+  "role": "WardenArchivist",
+  "quickActionScreen": "Lore",
+  "spriteId": "NPC_ROOK",
+  "lines": [
+    {
+      "id": "MAR_1",
+      "voiceCode": "V2",
+      "text": "I keep each travel record beside its matching seal.",
+      "unlockCondition": null
+    },
+    {
+      "id": "MAR_2",
+      "voiceCode": "V2",
+      "text": "Bring me a name, and I will find the page.",
+      "unlockCondition": null
+    },
+    {
+      "id": "MAR_3",
+      "voiceCode": "V2",
+      "text": "Your name now sits beside the Warlord\u0027s seal in my records. I filed it under survivors, not heroes.",
+      "unlockCondition": "flag:ACT3_COMPLETE"
+    },
+    {
+      "id": "MAR_4",
+      "voiceCode": "V2",
+      "text": "Four breach reports arrived in one night, each in a different hand. I am matching them seal by seal.",
+      "unlockCondition": "flag:ENDGAME_INITIATED"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_STILLMERE_FROST",
+  "actId": "ACT03",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_stillmere_frost.title",
+  "summaryKey": "loc.qst.qst_side_stillmere_frost.summary",
+  "minLevel": 20,
+  "prerequisiteQuestIds": [
+    "QST_ENDGAME_01"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_TORVIK",
+  "turnInNpcId": "NPC_TORVIK",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_SF_1",
+      "objectiveKey": "loc.qst.side_sf.step1",
+      "targetAreaId": "AR10",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_SF_MON014",
+          "kind": "KillMonster",
+          "refId": "MON014",
+          "requiredCount": 6,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_sf_mon014",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_SF_MON015",
+          "kind": "KillMonster",
+          "refId": "MON015",
+          "requiredCount": 2,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_sf_mon015",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 1200,
+    "flameDust": 350,
+    "dropTableId": "DRP_CURRENCY_POOL",
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_STILLMERE_FROST_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_WATERLINE_ALEMBIC",
+  "actId": "ACT02",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_waterline_alembic.title",
+  "summaryKey": "loc.qst.qst_side_waterline_alembic.summary",
+  "minLevel": 8,
+  "prerequisiteQuestIds": [
+    "QST_ACT1_02"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_ORIN",
+  "turnInNpcId": "NPC_VEYRA",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_WA_1",
+      "objectiveKey": "loc.qst.side_wa.step1",
+      "targetAreaId": "AR07",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_WA_AR07",
+          "kind": "EnterArea",
+          "refId": "AR07",
+          "requiredCount": 1,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_wa_ar07",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_WA_MON004",
+          "kind": "KillMonster",
+          "refId": "MON004",
+          "requiredCount": 4,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_wa_mon004",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 520,
+    "flameDust": 180,
+    "dropTableId": "DRP_COMPONENT_POOL",
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_WATERLINE_ALEMBIC_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

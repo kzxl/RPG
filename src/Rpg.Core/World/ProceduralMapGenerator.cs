@@ -394,12 +394,12 @@ public static class ProceduralMapGenerator
         }
 
         // Guarantee authored Checkpoints & Exit Portal are safely carved & reachable for deterministic tests
-        foreach (var cp in map.Checkpoints)
-        {
-            CarveCircle(instance, cp, 3.2f, MapTileType.Floor);
-        }
         if (map.Layout != MapLayoutKey.Hub)
         {
+            foreach (var cp in map.Checkpoints)
+            {
+                CarveCircle(instance, cp, 3.2f, MapTileType.Floor);
+            }
             CarveCircle(instance, instance.ExitPortalPosition, 3.0f, MapTileType.Floor);
             foreach (var sp in map.SpawnPoints)
             {
@@ -445,12 +445,59 @@ public static class ProceduralMapGenerator
         (10.3f, -3.0f, MapBiomePropCatalog.PropWarBanner)
     ];
 
+    private static string ResolveHubPropType(string areaId, int index, string defaultPropType)
+    {
+        if (string.Equals(areaId, "AR15", StringComparison.OrdinalIgnoreCase))
+        {
+            return index switch
+            {
+                0 or 2 or 4 or 5 => MapBiomePropCatalog.PropSupplyCrates,
+                6 or 7 => MapBiomePropCatalog.PropWarBanner,
+                _ => MapBiomePropCatalog.PropSanctuaryLantern
+            };
+        }
+
+        if (string.Equals(areaId, "AR16", StringComparison.OrdinalIgnoreCase))
+        {
+            return index switch
+            {
+                4 => MapBiomePropCatalog.PropSanctuaryLantern,
+                5 => MapBiomePropCatalog.PropWarBanner,
+                _ => defaultPropType
+            };
+        }
+
+        return defaultPropType;
+    }
+
     private static void GenerateHub(GeneratedMapInstance inst, SeededRng rng)
     {
         // Fixed Safe Haven strictly within X in [-3..10], Y in [-7..7] so tests clamping [-3.5..64, -8.2..8.2] never fail
         CarveRectWorld(inst, -3, -7, 10, 7, MapTileType.Floor);
-        // Central sanctum plaza (strictly inside the hub footprint)
-        CarveRectWorld(inst, 1, -3, 6, 3, MapTileType.SanctumFloor);
+
+        string shrineName;
+        if (string.Equals(inst.AreaId, "AR15", StringComparison.OrdinalIgnoreCase))
+        {
+            // Ironwatch Camp: timber-and-iron staging yard with wide east-west supply road
+            CarveRectWorld(inst, -3, -1, 9, 1, MapTileType.Road);
+            CarveRectWorld(inst, 1, -2, 5, 2, MapTileType.SanctumFloor);
+            shrineName = "Ironwatch Field Shrine (Inspect)";
+        }
+        else if (string.Equals(inst.AreaId, "AR16", StringComparison.OrdinalIgnoreCase))
+        {
+            // Frosthollow Haven: north-south courier road bisecting a wide brass-lantern sanctum plaza
+            CarveRectWorld(inst, 3, -6, 4, 6, MapTileType.Road);
+            CarveRectWorld(inst, 1, -4, 6, 4, MapTileType.SanctumFloor);
+            shrineName = "Frosthollow Wayfarer Shrine (Inspect)";
+        }
+        else
+        {
+            // Hearthfall Sanctuary (AR04): east-west entry road into the central sanctum square
+            CarveRectWorld(inst, -3, 0, 9, 0, MapTileType.Road);
+            CarveRectWorld(inst, 1, -3, 6, 3, MapTileType.SanctumFloor);
+            shrineName = "Hearthfall Sanctuary Shrine (Inspect)";
+        }
+
         inst.ExitPortalPosition = new Vector2(9.0f, 0.0f);
         inst.Rooms.Add(new MapRoomNode(0, new Vector2(3.5f, 0f), new Vector2(6.5f, 7f), "Hub"));
         inst.Interactives.Add(new MapInteractiveObject
@@ -458,7 +505,7 @@ public static class ProceduralMapGenerator
             Id = "SHRINE_HUB_BLESSING",
             Kind = MapInteractiveKind.DevotionShrine,
             Position = new Vector2(7.5f, -4.5f),
-            DisplayName = "Sanctuary Shrine (Inspect)",
+            DisplayName = shrineName,
             IsCorruptedShrine = false
         });
 
@@ -466,7 +513,9 @@ public static class ProceduralMapGenerator
         for (int i = 0; i < count; i++)
         {
             var slot = HubPropSlots[i];
-            var desc = MapBiomePropCatalog.FindDescriptor("hub", slot.PropType)!;
+            string propType = ResolveHubPropType(inst.AreaId, i, slot.PropType);
+            var desc = MapBiomePropCatalog.FindDescriptor("hub", propType)
+                ?? MapBiomePropCatalog.FindDescriptor("hub", slot.PropType)!;
             float scale = rng.NextRange(desc.MinScale, desc.MaxScale);
             int variant = rng.NextInt(0, 3);
             inst.Props.Add(new MapPropObject(

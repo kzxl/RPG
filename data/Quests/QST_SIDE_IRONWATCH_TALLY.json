@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_IRONWATCH_TALLY",
+  "actId": "ACT02",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_ironwatch_tally.title",
+  "summaryKey": "loc.qst.qst_side_ironwatch_tally.summary",
+  "minLevel": 6,
+  "prerequisiteQuestIds": [
+    "QST_ACT1_02"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_KESTREL",
+  "turnInNpcId": "NPC_KESTREL",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_IW_1",
+      "objectiveKey": "loc.qst.side_iw.step1",
+      "targetAreaId": "AR02",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_IW_MON011",
+          "kind": "KillMonster",
+          "refId": "MON011",
+          "requiredCount": 6,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_iw_mon011",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_IW_MON010",
+          "kind": "KillMonster",
+          "refId": "MON010",
+          "requiredCount": 2,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_iw_mon010",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 420,
+    "flameDust": 140,
+    "dropTableId": "DRP_CURRENCY_POOL",
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_IRONWATCH_TALLY_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

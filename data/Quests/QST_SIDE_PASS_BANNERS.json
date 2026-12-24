@@ -1,0 +1,55 @@
+{
+  "id": "QST_SIDE_PASS_BANNERS",
+  "actId": "ACT03",
+  "category": "Side",
+  "titleKey": "loc.qst.qst_side_pass_banners.title",
+  "summaryKey": "loc.qst.qst_side_pass_banners.summary",
+  "minLevel": 14,
+  "prerequisiteQuestIds": [
+    "QST_ACT2_01"
+  ],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_SOREN",
+  "turnInNpcId": "NPC_MARA",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_SIDE_PB_1",
+      "objectiveKey": "loc.qst.side_pb.step1",
+      "targetAreaId": "AR08",
+      "objectives": [
+        {
+          "id": "OBJ_SIDE_PB_MON012",
+          "kind": "KillMonster",
+          "refId": "MON012",
+          "requiredCount": 4,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_pb_mon012",
+          "onCompleteFlags": null
+        },
+        {
+          "id": "OBJ_SIDE_PB_MON007",
+          "kind": "KillMonster",
+          "refId": "MON007",
+          "requiredCount": 6,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_side_pb_mon007",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 820,
+    "flameDust": 260,
+    "dropTableId": null,
+    "passivePoints": 1,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": [
+      "SIDE_PASS_BANNERS_DONE"
+    ]
+  },
+  "repeatablePolicy": "None",
+  "liveEventCode": null
+}

@@ -1,0 +1,38 @@
+{
+  "id": "NPC_SELA",
+  "name": "Relic-Broker Sela",
+  "title": "Ashmarked Factor",
+  "faction": "Hearthfall",
+  "areaId": "AR16",
+  "worldX": 2.2,
+  "worldY": -2.4,
+  "role": "CrystalAssayer",
+  "quickActionScreen": "Market",
+  "spriteId": "NPC_SMITH",
+  "lines": [
+    {
+      "id": "SEL_1",
+      "voiceCode": "V0",
+      "text": "Ashmarked Relics travel far in sealed crates. Show me the carrier mark and I will name a fair price in Flame Crystal.",
+      "unlockCondition": null
+    },
+    {
+      "id": "SEL_2",
+      "voiceCode": "V3",
+      "text": "Couriers trade rumors with their ledgers here. Mine are cheaper, and most of them are even true.",
+      "unlockCondition": null
+    },
+    {
+      "id": "SEL_3",
+      "voiceCode": "V0",
+      "text": "Relics from the Warlord\u0027s Keep are flooding the market. Sell now, before every courier carries one.",
+      "unlockCondition": "flag:ACT3_COMPLETE"
+    },
+    {
+      "id": "SEL_4",
+      "voiceCode": "V3",
+      "text": "Breach-touched relics hum when you hold them close. I pay double for any that still hum by morning.",
+      "unlockCondition": "flag:ENDGAME_INITIATED"
+    }
+  ]
+}

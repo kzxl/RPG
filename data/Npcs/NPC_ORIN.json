@@ -1,0 +1,38 @@
+{
+  "id": "NPC_ORIN",
+  "name": "Lamp-Binder Orin",
+  "title": "Wellspring Apothecary",
+  "faction": "Hearthfall",
+  "areaId": "AR15",
+  "worldX": -0.2,
+  "worldY": 2.6,
+  "role": "HubGuide",
+  "quickActionScreen": "Inventory",
+  "spriteId": "NPC_ODVAR",
+  "lines": [
+    {
+      "id": "ORN_1",
+      "voiceCode": "V3",
+      "text": "Tallow, salt, and a pinch of Flame Dust \u2014 bind the wick tight and the lamp will outlast the fog on the ramp.",
+      "unlockCondition": null
+    },
+    {
+      "id": "ORN_2",
+      "voiceCode": "V3",
+      "text": "Drink slowly and keep your flask corked. The wellspring tonic remembers warmth better than the water below.",
+      "unlockCondition": null
+    },
+    {
+      "id": "ORN_3",
+      "voiceCode": "V3",
+      "text": "The fog lifted from the ramp the night the Ossuary King fell. My lamps burn steadier for it.",
+      "unlockCondition": "flag:ACT2_COMPLETE"
+    },
+    {
+      "id": "ORN_4",
+      "voiceCode": "V3",
+      "text": "Even sealed wounds leak cold. Take an extra tonic before you walk the folded mile again.",
+      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED"
+    }
+  ]
+}

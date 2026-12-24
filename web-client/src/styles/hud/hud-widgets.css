@@ -365,23 +365,113 @@
   position: fixed;
   right: 12px;
   bottom: 12px;
-  padding: 4px 5px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 312px;
+  z-index: var(--z-hud);
+  background: var(--grad-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--bevel-panel);
+}
+
+.town-npc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.town-npc-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.town-npc-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-gold);
+}
+
+.town-npc-subtitle {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-service-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.town-npc-list {
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
   justify-content: flex-end;
-  max-width: 260px;
-  z-index: var(--z-hud);
-  background: linear-gradient(180deg, rgba(25, 20, 16, 0.86) 0%, rgba(12, 10, 8, 0.9) 100%);
-  border: 1px solid rgba(200, 162, 79, 0.34);
-  box-shadow: var(--bevel-panel);
 }
 
 .area-npc-bar .btn-sm {
   padding: 2px 7px;
   font-size: 10px;
-  border-color: rgba(110, 91, 70, 0.72);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.town-service-btn {
   color: var(--text-gold);
+}
+
+.town-npc-chip.has-quest-ready,
+.town-npc-chip.has-quest-available {
+  border-color: var(--border-gold);
+  background: var(--bg-active-gold);
+  color: var(--text-gold);
+}
+
+.town-quest-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.town-quest-marker.marker-ready {
+  background: var(--border-gold);
+  color: var(--bg-void);
+}
+
+.town-quest-marker.marker-available {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 1px solid var(--border-gold);
+}
+
+.town-quest-marker.marker-active {
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
 }
 
 .perf-overlay {

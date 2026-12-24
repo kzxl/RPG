@@ -48,10 +48,43 @@ public sealed partial class GameSessionController
             UnlockManualLore("LRE011");
             if (StoryFlags.Contains("B02_DEFEATED") || StoryFlags.Contains("ACT1_COMPLETE") || StoryFlags.Contains("ACT2_COMPLETE"))
                 UnlockManualLore("LRE014");
+            if (StoryFlags.Contains("B01_DEFEATED") || StoryFlags.Contains("ACT3_COMPLETE") || StoryFlags.Contains("SPIRE_MILESTONE_5"))
+                UnlockManualLore("LRE058");
         }
         else if (npc.Id.Equals("NPC_ILVARA_LECTERN", StringComparison.OrdinalIgnoreCase))
         {
-            UnlockManualLore("LRE011", "LRE014");
+            UnlockManualLore("LRE011", "LRE014", "LRE055");
+        }
+        else if (npc.Id.Equals("NPC_ELIRA", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE050");
+        }
+        else if (npc.Id.Equals("NPC_ASSAYER", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE053");
+        }
+        else if (npc.Id.Equals("NPC_SMITH", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE054");
+        }
+        else if (npc.Id.Equals("NPC_BREN", StringComparison.OrdinalIgnoreCase)
+            || npc.Id.Equals("NPC_KESTREL", StringComparison.OrdinalIgnoreCase)
+            || npc.Id.Equals("NPC_ORIN", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE051");
+        }
+        else if (npc.Id.Equals("NPC_SOREN", StringComparison.OrdinalIgnoreCase)
+            || npc.Id.Equals("NPC_MARA", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE052");
+        }
+        else if (npc.Id.Equals("NPC_TORVIK", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE056");
+        }
+        else if (npc.Id.Equals("NPC_SELA", StringComparison.OrdinalIgnoreCase))
+        {
+            UnlockManualLore("LRE057");
         }
 
         var unlockedLines = npc.Lines.Where(l => Quests.EvaluateCondition(l.UnlockCondition)).ToList();
@@ -122,6 +155,12 @@ public sealed partial class GameSessionController
                 UnlockManualLore("LRE010", "LRE015");
             if (r.SetFlags.Contains("ACT2_COMPLETE")) UnlockManualLore("LRE011", "LRE014");
             if (r.SetFlags.Contains("ACT3_COMPLETE")) UnlockManualLore("LRE012");
+            if (r.SetFlags.Contains("SIDE_HEARTH_LAMPS_DONE")) UnlockManualLore("LRE050");
+            if (r.SetFlags.Contains("SIDE_IRONWATCH_TALLY_DONE")) UnlockManualLore("LRE051");
+            if (r.SetFlags.Contains("SIDE_PASS_BANNERS_DONE")) UnlockManualLore("LRE052");
+            if (r.SetFlags.Contains("SIDE_STILLMERE_FROST_DONE")) UnlockManualLore("LRE056");
+            if (r.SetFlags.Contains("SIDE_FEN_SEEPAGE_DONE")) UnlockManualLore("LRE057");
+            if (r.SetFlags.Contains("SPIRE_MILESTONE_5")) UnlockManualLore("LRE058");
         }
         if (r.FlameDust > 0)
         {

@@ -203,7 +203,7 @@ public static class NpcCatalog
             Title: "Hearthfall Lorekeeper",
             Faction: "Hearthfall",
             AreaId: "AR04",
-            WorldX: 2.6f,
+            WorldX: 2.2f,
             WorldY: 2.8f,
             Role: NpcRole.WardenArchivist,
             QuickActionScreen: "Lore",
