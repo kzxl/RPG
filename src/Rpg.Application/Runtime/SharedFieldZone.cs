@@ -36,6 +36,34 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
     public string AreaId { get; }
     public int Tier { get; }
     public ulong AreaSeed { get; }
+    public Rpg.Application.Party.PartyLootMode LootMode { get; set; } = Rpg.Application.Party.PartyLootMode.FreeForAll;
+    private readonly Dictionary<Guid, Guid> _lootOwners = new();
+    private int _roundRobinCursor;
+
+    public static bool CanClaimLoot(Guid characterId, Guid? lootOwnerId, Rpg.Application.Party.PartyLootMode mode)
+    {
+        if (mode == Rpg.Application.Party.PartyLootMode.FreeForAll) return true;
+        if (!lootOwnerId.HasValue || lootOwnerId.Value == Guid.Empty) return true;
+        return lootOwnerId.Value == characterId;
+    }
+
+    public void AssignLootOwner(Guid itemInstanceId, Guid? ownerCharacterId = null)
+    {
+        lock (_occupantGate)
+        {
+            if (ownerCharacterId.HasValue && ownerCharacterId.Value != Guid.Empty)
+            {
+                _lootOwners[itemInstanceId] = ownerCharacterId.Value;
+                return;
+            }
+            if (LootMode == Rpg.Application.Party.PartyLootMode.RoundRobin && _occupants.Count > 0)
+            {
+                var ids = _occupants.Keys.OrderBy(x => x).ToArray();
+                _lootOwners[itemInstanceId] = ids[_roundRobinCursor % ids.Length];
+                _roundRobinCursor++;
+            }
+        }
+    }
     public int OccupantCount { get { lock (_occupantGate) return _occupants.Count; } }
     public bool IsDormant => OccupantCount == 0;
     public bool IsSoloPaused
@@ -246,7 +274,11 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             if (targetMonsterId.HasValue)
             {
                 var explicitTarget = session.ActiveMonsters.FirstOrDefault(m => m.Combatant.IsAlive && m.Combatant.Id == targetMonsterId.Value);
-                if (explicitTarget != null) aim = explicitTarget.Combatant.Position;
+                if (explicitTarget != null)
+                {
+                    aim = explicitTarget.Combatant.Position;
+                    Rpg.Core.AI.EnemyAiSystem.RecordThreat(explicitTarget, attackerCharacterId, MathF.Max(1f, baseDamage));
+                }
             }
 
             float shatterRadius = MathF.Max(2.2f, radiusMeters);
@@ -305,12 +337,25 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
         }, ct);
 
     public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, CancellationToken ct = default)
+        => ClaimGroundLootAsync(itemInstanceId, Guid.Empty, ct);
+
+    public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, Guid claimantCharacterId, CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             int idx = session.GroundLoot.FindIndex(g => g.Item.InstanceId == itemInstanceId);
             if (idx < 0) return (Rpg.Core.Items.ItemInstance?)null;
+            if (claimantCharacterId != Guid.Empty)
+            {
+                Guid? owner = null;
+                lock (_occupantGate)
+                {
+                    if (_lootOwners.TryGetValue(itemInstanceId, out var recorded)) owner = recorded;
+                }
+                if (!CanClaimLoot(claimantCharacterId, owner, LootMode)) return (Rpg.Core.Items.ItemInstance?)null;
+            }
             var item = session.GroundLoot[idx].Item;
             session.GroundLoot.RemoveAt(idx);
+            lock (_occupantGate) { _lootOwners.Remove(itemInstanceId); }
             CaptureUnsafe(session);
             return item;
         }, ct);

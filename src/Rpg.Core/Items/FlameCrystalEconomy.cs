@@ -98,6 +98,39 @@ public static class FlameCrystalEconomy
         return true;
     }
 
+    // ---- Endgame Sovereign Core & Relic Implicit Upgrade sinks ----
+
+    public const int MaxRelicImplicitRank = 5;
+    public const long BaseRelicImplicitUpgradeDust = 500L;
+
+    public static long ComputeRelicImplicitUpgradeCostDust(int currentRank)
+        => BaseRelicImplicitUpgradeDust * (1L << Math.Clamp(currentRank, 0, MaxRelicImplicitRank));
+
+    public static long ComputeAtlasNodeUnlockCostCores(int alreadyUnlockedCount)
+        => 1L + (Math.Max(0, alreadyUnlockedCount) / 3);
+
+    public static bool TryUpgradeRelicImplicit(ref long dustBalance, int currentRank, out int newRank, out long costPaid)
+    {
+        newRank = currentRank;
+        costPaid = 0L;
+        if (currentRank < 0 || currentRank >= MaxRelicImplicitRank) return false;
+        long cost = ComputeRelicImplicitUpgradeCostDust(currentRank);
+        if (!TryDebitDust(ref dustBalance, cost)) return false;
+        newRank = currentRank + 1;
+        costPaid = cost;
+        return true;
+    }
+
+    public static bool TryUnlockAtlasNodeWithCores(ref long sovereignCoreBalance, int alreadyUnlockedCount, out long coresPaid)
+    {
+        coresPaid = 0L;
+        long cost = ComputeAtlasNodeUnlockCostCores(alreadyUnlockedCount);
+        if (cost <= 0 || sovereignCoreBalance < cost) return false;
+        sovereignCoreBalance -= cost;
+        coresPaid = cost;
+        return true;
+    }
+
     public static long GetSubunitValue(string? rawKey)
     {
         if (!CurrencyAliasResolver.TryResolveCanonicalId(rawKey, out string id)) return 0L;

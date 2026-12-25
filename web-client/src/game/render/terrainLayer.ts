@@ -27,6 +27,34 @@ const CHUNK_TILES = 16;
 /** Large maps are 180x96 tiles = 12x6 = 72 chunks of 16; 64 keeps nearly the whole map warm without thrash. */
 export const MAX_TERRAIN_CHUNKS = 64;
 
+export type ElevationTier = "low" | "high" | "ramp";
+
+/** Pure helper mapping raw elevation bytes (0=low, 1=high, 2=ramp) to terrace categories. */
+export function classifyElevationTile(value: number): ElevationTier {
+  if (value === 2) return "ramp";
+  if (value === 1) return "high";
+  return "low";
+}
+
+/** Pure Base64 decoder for optional 2-tier terrain elevation grids (row-major gy*width+gx). */
+export function decodeElevationGrid(
+  base64: string | null | undefined,
+  width: number,
+  height: number
+): Uint8Array | null {
+  if (!base64 || width <= 0 || height <= 0) return null;
+  try {
+    const binary = atob(base64);
+    const expected = width * height;
+    if (binary.length < expected) return null;
+    const out = new Uint8Array(expected);
+    for (let i = 0; i < expected; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 /** Same-spot tolerance (meters) when de-duplicating the primary exit from the multi-exit portal map. */
 const PORTAL_DEDUPE_METERS = 0.5;
 
@@ -805,6 +833,46 @@ function getOrBuildTerrainChunk(
     }
   }
 
+  // Subtle stepped terrace shading/bevels for 2-tier elevation grids (0=low, 1=high, 2=ramp).
+  const elevGrid = decodeElevationGrid(terrain.elevationBase64, terrain.width, terrain.height);
+  if (elevGrid) {
+    for (let gy = gy0; gy < gy1; gy++) {
+      for (let gx = gx0; gx < gx1; gx++) {
+        const tier = classifyElevationTile(elevGrid[gy * terrain.width + gx] ?? 0);
+        if (tier === "low") continue;
+        const u = terrain.originX + gx;
+        const v = terrain.originY + gy;
+        const p0 = localPoint(u, v);
+        const p1 = localPoint(u + 1, v);
+        const p2 = localPoint(u + 1, v + 1);
+        const p3 = localPoint(u, v + 1);
+        octx.save();
+        octx.beginPath();
+        octx.moveTo(p0.x, p0.y);
+        octx.lineTo(p1.x, p1.y);
+        octx.lineTo(p2.x, p2.y);
+        octx.lineTo(p3.x, p3.y);
+        octx.closePath();
+        if (tier === "high") {
+          octx.fillStyle = profile.tokens.keyLight;
+          octx.globalAlpha = 0.22;
+          octx.fill();
+          octx.strokeStyle = profile.tokens.coolFill;
+          octx.globalAlpha = 0.35;
+          octx.lineWidth = Math.max(1, 1.2 * zoom);
+          octx.stroke();
+        } else {
+          // Ramp hatch lines indicating walkable terrace step transition
+          octx.strokeStyle = profile.tokens.keyLight;
+          octx.globalAlpha = 0.38;
+          octx.lineWidth = Math.max(1, 1.1 * zoom);
+          octx.stroke();
+        }
+        octx.restore();
+      }
+    }
+  }
+
   // --- PASS 6: Subtle foreground mist wisps hugging outer void cliffs ---
   if (typeof octx.createRadialGradient === "function") {
     const wispR = profile.voidMistRadiusTiles * halfW * 0.52;
@@ -1084,25 +1152,8 @@ export function renderTerrainLayer(
     }
   }
 
-  // Subtle warm sanctuary lamplight pools in Town hubs (AR04, AR15, AR16)
-  if (terrain.isTown || tilesetKey === "hub" || ["AR04", "AR15", "AR16"].includes(terrain.areaId)) {
-    const lightPoints: Vec2Dto[] = [
-      ...tick.interactives.filter((o) => !o.isActivated).map((o) => o.position),
-      ...npcs.map((n) => ({ x: n.worldX, y: n.worldY })),
-    ];
-    for (const lp of lightPoints) {
-      const sp = w2s(lp, cam);
-      const r = 72 * zoom;
-      const pulse = 0.92 + Math.sin(elapsed * 2.2 + lp.x) * 0.08;
-      const grad = ctx.createRadialGradient(sp.x, sp.y, 4 * zoom, sp.x, sp.y, r * pulse);
-      grad.addColorStop(0, profile.tokens.keyLight);
-      grad.addColorStop(1, profile.tokens.keyLightEdge);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, r * pulse, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  // Town hub lighting is handled by lightingLayer (skip duplicate radial glow pass here).
+  void npcs;
 
   // Move target marker (grounded 2.5D isometric ellipse)
   if (tick.player.moveTarget) {

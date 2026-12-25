@@ -9,10 +9,10 @@ public sealed class PartyDirectory
     private readonly Dictionary<Guid, Guid> _characterParties = [];
     private readonly Dictionary<Guid, PartyInviteDto> _invites = [];
     private sealed class Party(Guid id, string channel, PartyMemberDto leader)
-    { public Guid Id = id; public string Channel = channel; public List<PartyMemberDto> Members = [leader]; }
+    { public Guid Id = id; public string Channel = channel; public PartyLootMode LootMode = PartyLootMode.FreeForAll; public List<PartyMemberDto> Members = [leader]; }
 
     private static PartyDto Snapshot(Party p) => new(p.Id, p.Members[0].CharacterId, p.Channel,
-        p.Members.Select((m, i) => m with { IsLeader = i == 0 }).ToArray());
+        p.Members.Select((m, i) => m with { IsLeader = i == 0 }).ToArray(), p.LootMode);
     public PartyStateDto GetStateForCharacter(Guid id) { lock (_gate) return new(GetPartyForCharacterCore(id), Pending(id)); }
     public PartyDto? GetPartyForCharacter(Guid id) { lock (_gate) return GetPartyForCharacterCore(id); }
     private PartyDto? GetPartyForCharacterCore(Guid id) => _characterParties.TryGetValue(id, out var pid) && _parties.TryGetValue(pid, out var p) ? Snapshot(p) : null;
@@ -28,4 +28,17 @@ public sealed class PartyDirectory
     public PartyOperationResult<PartyDto> KickMember(Guid leader, Guid target) { lock (_gate) { if (!_characterParties.TryGetValue(leader, out var pid) || !_parties.TryGetValue(pid, out var p) || p.Members[0].CharacterId != leader) return new(false, null, 403, "Only the leader can kick."); if (leader == target || !_characterParties.TryGetValue(target, out var targetPid) || targetPid != pid) return new(false, null, 404, "Target is not in the party."); _characterParties.Remove(target); p.Members.RemoveAll(m => m.CharacterId == target); return new(true, Snapshot(p), 200); } }
     public void UpdateMemberVitals(Guid id, string area, float health, float max, bool alive, int level) { lock (_gate) if (_characterParties.TryGetValue(id, out var pid) && _parties.TryGetValue(pid, out var p)) { int n = p.Members.FindIndex(m => m.CharacterId == id); if (n >= 0) p.Members[n] = p.Members[n] with { AreaId = area, Health = health, MaxHealth = max, IsAlive = alive, Level = level }; } }
     public void SetPartyChannel(Guid id, string channel) { lock (_gate) if (_parties.TryGetValue(id, out var p)) p.Channel = channel; }
+
+    public PartyOperationResult<PartyDto> SetLootMode(Guid partyId, Guid leaderCharacterId, PartyLootMode mode)
+    {
+        lock (_gate)
+        {
+            if (!_parties.TryGetValue(partyId, out var p))
+                return new(false, null, 404, "Party not found.");
+            if (p.Members[0].CharacterId != leaderCharacterId)
+                return new(false, null, 403, "Only the leader can change loot mode.");
+            p.LootMode = mode;
+            return new(true, Snapshot(p), 200);
+        }
+    }
 }

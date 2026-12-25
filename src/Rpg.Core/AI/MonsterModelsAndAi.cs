@@ -432,6 +432,14 @@ public sealed class MonsterEntity
 
     public void ClearBreadcrumbs() => _breadcrumbCount = 0;
 
+    public void AddThreat(Guid targetId, float amount)
+    {
+        if (targetId == Guid.Empty || amount <= 0f) return;
+        _threatTable[targetId] = _threatTable.GetValueOrDefault(targetId, 0f) + amount;
+    }
+
+    public void RemoveThreat(Guid targetId) => _threatTable.Remove(targetId);
+
     public void DecayThreat(float dt)
     {
         if (_threatTable.Count == 0) return;

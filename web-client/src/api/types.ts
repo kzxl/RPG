@@ -89,6 +89,7 @@ export interface MapTerrainSnapshot {
   biomeProfile?: string;
   /** Wave 2B2: every distinct hub/zone exit portal keyed by destination area id. */
   exitPortalPositions?: Record<string, Vec2Dto> | null;
+  elevationBase64?: string | null;
 }
 
 /** Ground telegraph geometry kind shared by hazards and committed monster casts. */

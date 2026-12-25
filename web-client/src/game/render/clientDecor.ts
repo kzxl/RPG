@@ -26,6 +26,14 @@ function mapKindToFamily(kind: ClientDecorItem["kind"]): DecorFamily | null {
   }
 }
 
+/** Deterministic skip test matching baked terrain Pass 3 decal slots so live decor avoids double-stamping. */
+export function isBakedDecalCollision(gx: number, gy: number, seed: number): boolean {
+  let h = (Math.imul(gx, 374761393) + Math.imul(gy, 668265263) + (seed | 0)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = h ^ (h >>> 16);
+  return ((h >>> 0) % 100) < 28;
+}
+
 export function getClientDecor(terrain: MapTerrainSnapshot, tiles: Uint8Array | null): ClientDecorItem[] {
   const seed = terrain.areaSeed >>> 0; const found = cache.get(seed); if (found) return found;
   if (!tiles || terrain.width * terrain.height < 10) return [];
@@ -36,6 +44,7 @@ export function getClientDecor(terrain: MapTerrainSnapshot, tiles: Uint8Array | 
   for (let i = 0, tries = 0; i < target && tries < target * 20; tries++) {
     const gx = Math.floor(rand() * terrain.width), gy = Math.floor(rand() * terrain.height), tile = tiles[gy * terrain.width + gx];
     if (![1, 3, 9].includes(tile)) continue;
+    if (tile === 1 && isBakedDecalCollision(gx, gy, seed)) continue;
     const x = terrain.originX + gx + .5, y = terrain.originY + gy + .5;
     if (excluded.some((p) => Math.hypot(x - p.x, y - p.y) < 2)) continue;
     if (props.some((p) => Math.hypot(x - p.position.x, y - p.position.y) < .9)) continue;

@@ -45,7 +45,8 @@ public sealed record MapTerrainSnapshot(
     bool IsTown = false,
     Guid? FieldZoneId = null,
     int? InstanceTtlSeconds = null,
-    Dictionary<string, Vec2Dto>? ExitPortalPositions = null);
+    Dictionary<string, Vec2Dto>? ExitPortalPositions = null,
+    string? ElevationBase64 = null);
 
 public sealed record ActiveFieldInstanceDto(Guid ZoneId, string AreaId, int Tier, int OccupantCount, bool IsDormant, int RemainingTtlSeconds, bool IsPartyZone);
 

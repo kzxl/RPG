@@ -14,6 +14,8 @@ namespace Rpg.Core.World;
 /// </summary>
 public sealed partial class WorldMapManager
 {
+    public const int MaxEndgameTier = 20;
+
     public MapData? CurrentArea { get; private set; }
     public GeneratedMapInstance? CurrentMapInstance { get; private set; }
     public ulong CurrentAreaSeed { get; private set; }
@@ -137,10 +139,21 @@ public sealed partial class WorldMapManager
         return true;
     }
 
+    public bool HasReflectDoTModifier => ActiveMapModifiers.Any(m =>
+        m.Modifier.AppliesTo.Equals("ReflectDoT", StringComparison.OrdinalIgnoreCase) ||
+        m.Id.Equals("MPD_REFLECT_DOT", StringComparison.OrdinalIgnoreCase));
+
+    public int ExtraTriggerDepthBonus => ActiveMapModifiers.Count(m =>
+        m.Modifier.AppliesTo.Equals("TriggerDepth", StringComparison.OrdinalIgnoreCase) ||
+        m.Id.Equals("MPD_TRIGGER_DEPTH", StringComparison.OrdinalIgnoreCase));
+
     public void OnBossKilled(string bossId, Combatant player)
     {
         KilledBossIds.Add(bossId);
-        if (CurrentArea?.Id == "AR03" && CurrentEndgameTier >= HighestTierUnlocked && HighestTierUnlocked < 4)
+        if (CurrentArea != null &&
+            (CurrentArea.Id == "AR03" || CurrentArea.Kind == MapKind.EndgameMap) &&
+            CurrentEndgameTier >= HighestTierUnlocked &&
+            HighestTierUnlocked < MaxEndgameTier)
         {
             HighestTierUnlocked++;
         }
@@ -151,12 +164,12 @@ public sealed partial class WorldMapManager
         ClearedAreaIds.Clear();
         CompletedActIds.Clear();
         KilledBossIds.Clear();
-        HighestTierUnlocked = Math.Clamp(initialTierUnlocked, 1, 4);
+        HighestTierUnlocked = Math.Clamp(initialTierUnlocked, 1, MaxEndgameTier);
     }
 
-    public void UnlockEndgameTiers(int maxTier = 4)
+    public void UnlockEndgameTiers(int maxTier = MaxEndgameTier)
     {
-        HighestTierUnlocked = Math.Clamp(Math.Max(HighestTierUnlocked, maxTier), 1, 4);
+        HighestTierUnlocked = Math.Clamp(Math.Max(HighestTierUnlocked, maxTier), 1, MaxEndgameTier);
     }
 
     private void RollOrApplyMapModifiers(
@@ -211,6 +224,10 @@ public sealed partial class WorldMapManager
         foreach (var lootMod in ActiveMapModifiers.Where(m => m.Scope == MapModifierScope.Loot))
         {
             lootBonus *= MathF.Max(1f, lootMod.Modifier.Value);
+        }
+        if (map.Kind == MapKind.EndgameMap && CurrentEndgameTier > 1)
+        {
+            lootBonus *= 1f + 0.10f * (CurrentEndgameTier - 1);
         }
         RareAndUniqueWeightMultiplier = lootBonus;
     }

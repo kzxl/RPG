@@ -62,6 +62,7 @@ public sealed class GeneratedMapInstance
 
     public required MapTileType[,] Tiles { get; init; }
     public required bool[,] Explored { get; init; }
+    public byte[,]? Elevation { get; set; }
     public int ExploredRevision { get; private set; }
     public Vector2 EntryPortalPosition { get; init; }
     public Vector2 ExitPortalPosition { get; set; }
@@ -387,6 +388,22 @@ public sealed class GeneratedMapInstance
     public int EstimateMemoryBytes()
         => (Width * Height * 2) + (Rooms.Count * 48) + (SpawnAnchors.Count * 8) + (Interactives.Count * 96) + (Props.Count * 48) + 256
            + (Scenes.Count * 48) + (Breakables.Count * 32) + (ExitPortalPositions.Count * 24);
+
+    /// <summary>Encodes <see cref="Elevation"/> row-major (gy * Width + gx) to Base64, or null when flat.</summary>
+    public string? GetElevationBase64()
+    {
+        if (Elevation == null) return null;
+        var bytes = new byte[Width * Height];
+        for (int gy = 0; gy < Height; gy++)
+        {
+            int rowOffset = gy * Width;
+            for (int gx = 0; gx < Width; gx++)
+            {
+                bytes[rowOffset + gx] = Elevation[gx, gy];
+            }
+        }
+        return Convert.ToBase64String(bytes);
+    }
 }
 
 /// <summary>
@@ -577,6 +594,8 @@ public static class ProceduralMapGenerator
             // Keep Boss Gate strictly sealed at X=10..11 (clear of preamble X<=9 and SpawnPoints X>=14)
             CarveRectWorld(instance, BossDoorMinX, BossDoorMinY, BossDoorMaxX, BossDoorMaxY, MapTileType.BossDoor);
         }
+
+        PopulateElevationTerraces(instance, map);
 
         if (map.Layout != MapLayoutKey.Hub)
         {
@@ -2265,5 +2284,63 @@ public static class ProceduralMapGenerator
         {
             CarveRectWorld(inst, x1 - halfWidth, y - halfWidth, x1 + halfWidth, y + halfWidth, MapTileType.Floor);
         }
+    }
+
+    /// <summary>
+    /// Populates deterministic 2-tier visual elevation (<c>0</c>=low, <c>1</c>=high terrace, <c>2</c>=ramp)
+    /// for terraced layouts (CanyonSplit, SpiralDescent, CourtyardGrid). Movement remains strictly 2D.
+    /// </summary>
+    private static void PopulateElevationTerraces(GeneratedMapInstance inst, MapData map)
+    {
+        if (map.Layout is not (MapLayoutKey.CanyonSplit or MapLayoutKey.SpiralDescent or MapLayoutKey.CourtyardGrid))
+            return;
+
+        var elev = new byte[inst.Width, inst.Height];
+        int midY = inst.Height / 2;
+        int midX = inst.Width / 2;
+
+        for (int gx = 0; gx < inst.Width; gx++)
+        {
+            for (int gy = 0; gy < inst.Height; gy++)
+            {
+                if (!IsWalkableTile(inst.Tiles[gx, gy])) continue;
+                int wx = inst.OriginX + gx;
+                int wy = inst.OriginY + gy;
+                if (map.Layout == MapLayoutKey.CanyonSplit)
+                {
+                    if (wy < -5) elev[gx, gy] = 1;
+                    else if (wy >= -5 && wy <= -3 && inst.Tiles[gx, gy] is MapTileType.Bridge or MapTileType.Road) elev[gx, gy] = 2;
+                }
+                else if (map.Layout == MapLayoutKey.SpiralDescent)
+                {
+                    float dist = MathF.Sqrt((gx - midX) * (gx - midX) + (gy - midY) * (gy - midY));
+                    if (dist >= 16f) elev[gx, gy] = 1;
+                    else if (dist >= 14f && dist < 16f) elev[gx, gy] = 2;
+                }
+                else if (map.Layout == MapLayoutKey.CourtyardGrid)
+                {
+                    bool highBand = Math.Abs(wx - (midX + inst.OriginX)) >= 14 || Math.Abs(wy) >= 10;
+                    if (highBand)
+                    {
+                        elev[gx, gy] = inst.Tiles[gx, gy] == MapTileType.Road ? (byte)2 : (byte)1;
+                    }
+                }
+            }
+        }
+
+        // Convert high tiles bordering low walkable tiles (without ramp) cleanly when roads intersect
+        for (int gx = 1; gx < inst.Width - 1; gx++)
+        {
+            for (int gy = 1; gy < inst.Height - 1; gy++)
+            {
+                if (elev[gx, gy] == 1 && inst.Tiles[gx, gy] == MapTileType.Road)
+                {
+                    if (elev[gx - 1, gy] == 0 || elev[gx + 1, gy] == 0 || elev[gx, gy - 1] == 0 || elev[gx, gy + 1] == 0)
+                        elev[gx, gy] = 2;
+                }
+            }
+        }
+
+        inst.Elevation = elev;
     }
 }

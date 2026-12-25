@@ -1,7 +1,7 @@
 import type { MapBreakableDto, MapPropDto, MapTerrainSnapshot, Vec2Dto } from "../../api/types";
 import { getPropImage } from "../assetLoader";
 import type { GameSettings } from "../gameSettings";
-import { drawDirectionalShadow, drawGroundSkirt, type BiomeProfileKey } from "./biomeVisuals";
+import { drawDirectionalShadow, drawGroundSkirt, resolveBiomeProfile, type BiomeProfileKey } from "./biomeVisuals";
 import { getCanvasTheme } from "./themeTokens";
 
 const LUMINOUS_PROPS = new Set([
@@ -157,10 +157,11 @@ export function renderPropLayer(
   const props = [...terrain.props].sort((a, b) =>
     a.position.x + a.position.y - (b.position.x + b.position.y));
   const margin = 128 * zoom;
+  const biomeProfile = resolveBiomeProfile(terrain.areaId, terrain.tileset);
 
   for (const prop of props) {
     const sp = w2s(prop.position, cam);
     if (sp.x < -margin || sp.x > width + margin || sp.y < -margin || sp.y > height + margin) continue;
-    drawSingleProp(ctx,prop,sp,elapsed,settings,zoom);
+    drawSingleProp(ctx, prop, sp, elapsed, settings, zoom, 1, biomeProfile);
   }
 }

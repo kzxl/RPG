@@ -38,6 +38,8 @@ public sealed partial class GameSessionController
     public float ActiveSpireSurgeBonus { get; private set; }
     /// <summary>Map-modifier count requested for the current spire floor (floor count + 1 while a surge is active).</summary>
     public int ActiveSpireMapModifierCount { get; private set; }
+    public MapLayoutKey? ActiveSpireLayoutOverride { get; private set; }
+    public string? ActiveSpireBiomeOverride { get; private set; }
     public SpireFloorRewardSummary? LastSpireRewardSummary { get; private set; }
 
     public MonsterEntity? ActiveInvasionBoss { get; private set; }
@@ -360,6 +362,8 @@ public sealed partial class GameSessionController
         ActiveSpireFloor = floor;
         ActiveSpireSurgeBonus = surge;
         ActiveSpireMapModifierCount = modifierCount;
+        ActiveSpireLayoutOverride = floor.LayoutOverride;
+        ActiveSpireBiomeOverride = floor.BiomeOverride;
         IsCurrentSpireFloorCleared = false;
 
         if (!floor.IsBossMilestone)
@@ -483,6 +487,8 @@ public sealed partial class GameSessionController
         IsCurrentSpireFloorCleared = false;
         ActiveSpireSurgeBonus = 0f;
         ActiveSpireMapModifierCount = 0;
+        ActiveSpireLayoutOverride = null;
+        ActiveSpireBiomeOverride = null;
         LastStatusToast = $"Exited Endless Spire (Best: {SpireRun.HighestFloorCleared})";
     }
 

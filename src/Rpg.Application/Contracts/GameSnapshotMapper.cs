@@ -83,7 +83,8 @@ public static class GameSnapshotMapper
             IsTown: isTown,
             ExitPortalPositions: inst is { ExitPortalPositions.Count: > 0 }
                 ? inst.ExitPortalPositions.ToDictionary(kv => kv.Key, kv => ToDto(kv.Value), StringComparer.Ordinal)
-                : null);
+                : null,
+            ElevationBase64: inst?.GetElevationBase64());
     }
 
     public static WorldTickSnapshot BuildWorldTick(
