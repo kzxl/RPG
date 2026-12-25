@@ -1,6 +1,7 @@
 import type { ActiveHazardDto, MapTerrainSnapshot, MonsterTickDto, NpcDto, TelegraphShapeKind, Vec2Dto, WorldTickSnapshot } from "../../api/types";
 import {
   getCombatantImage,
+  getEntitySheetImage,
   getHeroSheetImage,
   getHeroSpriteImage,
   getMipmappedSprite,
@@ -8,6 +9,8 @@ import {
   getPropImage,
   getTilesetImage,
 } from "../assetLoader";
+import { resolveSpriteFrame } from "./spriteAnimationController";
+import { getSheetEntry } from "./spriteSheetRegistry";
 import { playFootstep } from "../gameAudio";
 import type { GameSettings } from "../gameSettings";
 import { computePose, deathPose, drawPosedSprite, pendingImpacts, shadowScale, type Pose, type SpriteSource } from "./entityAnimator";
@@ -20,6 +23,148 @@ import { drawBreakable, drawSingleProp } from "./propLayer";
 const MAX_FLOATING_NUMBERS = 30;
 const PLAYER_ATTACK_SECONDS = 0.34;
 const DUST_RGB = "196,182,158";
+
+/** Renders diegetic world-space status overlays (Frozen, Stunned, Burn, Poison, Bleed, Shock, Boss Transition). */
+function drawEntityStatusOverlays(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  footY: number,
+  size: number,
+  elapsed: number,
+  zoom: number,
+  flags: {
+    isFrozen?: boolean;
+    isStunned?: boolean;
+    activeStatuses?: readonly (string | { name?: string; statusId?: string; damageType?: string })[] | null;
+    bossChoreographyState?: string | null;
+  },
+): void {
+  const names = (flags.activeStatuses ?? []).map((s) =>
+    typeof s === "string" ? s : `${s.name ?? ""} ${s.statusId ?? ""} ${s.damageType ?? ""}`,
+  );
+  const hasMatch = (re: RegExp) => names.some((s) => re.test(s));
+  const frozen = Boolean(flags.isFrozen) || hasMatch(/freeze|frozen|chill|frost/i);
+  const stunned = Boolean(flags.isStunned) || hasMatch(/stun/i);
+  const burning = hasMatch(/burn|ignite/i);
+  const poisoned = hasMatch(/poison|acid|venom/i);
+  const bleeding = hasMatch(/bleed/i);
+  const shocked = hasMatch(/shock|lightning/i);
+  const transitioning = flags.bossChoreographyState === "TransitionChannel";
+
+  if (!frozen && !stunned && !burning && !poisoned && !bleeding && !shocked && !transitioning) return;
+
+  ctx.save();
+  const bodyY = footY - size * 0.45;
+  const rx = size * 0.36;
+
+  if (transitioning) {
+    const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
+    ctx.strokeStyle = "#d9a9ff";
+    ctx.lineWidth = Math.max(1.5, 2.5 * zoom);
+    ctx.globalAlpha = 0.72 + Math.sin(elapsed * 12) * 0.2;
+    ctx.beginPath();
+    ctx.ellipse(x, footY - 2 * zoom, size * 0.62 * pulse, size * 0.3 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (frozen) {
+    ctx.fillStyle = "rgba(120, 224, 255, 0.26)";
+    ctx.strokeStyle = "rgba(186, 242, 255, 0.9)";
+    ctx.lineWidth = Math.max(1, 1.5 * zoom);
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(x - rx * 0.95, footY);
+    ctx.lineTo(x - rx * 1.15, bodyY + size * 0.08);
+    ctx.lineTo(x - rx * 0.35, bodyY - size * 0.42);
+    ctx.lineTo(x + rx * 0.45, bodyY - size * 0.38);
+    ctx.lineTo(x + rx * 1.12, bodyY + size * 0.1);
+    ctx.lineTo(x + rx * 0.9, footY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (burning) {
+    for (let i = 0; i < 4; i++) {
+      const t = (elapsed * 1.9 + i * 0.27) % 1;
+      const fx = x + Math.sin(elapsed * 6 + i * 2.1) * rx * 0.7;
+      const fy = footY - size * (0.12 + t * 0.75);
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.fillStyle = i % 2 === 0 ? "#ff7b29" : "#ffd269";
+      ctx.beginPath();
+      ctx.arc(fx, fy, Math.max(1.5, (4.2 - t * 2.5) * zoom), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (poisoned) {
+    for (let i = 0; i < 3; i++) {
+      const t = (elapsed * 1.1 + i * 0.33) % 1;
+      const px = x + Math.cos(elapsed * 2.4 + i * 2.2) * rx * 0.65;
+      const py = footY - size * (0.15 + t * 0.65);
+      ctx.globalAlpha = (1 - t) * 0.8;
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = Math.max(1, 1.3 * zoom);
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1.6, (3.2 + t * 1.8) * zoom), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  if (bleeding) {
+    ctx.fillStyle = "#dc2626";
+    for (let i = 0; i < 3; i++) {
+      const t = (elapsed * 2.3 + i * 0.34) % 1;
+      const bx = x + (i - 1) * rx * 0.55;
+      const by = bodyY + t * size * 0.48;
+      ctx.globalAlpha = (1 - t) * 0.92;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, Math.max(1.2, 2.2 * zoom), Math.max(1.8, 3.6 * zoom), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (shocked) {
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = Math.max(1, 1.6 * zoom);
+    ctx.globalAlpha = 0.7 + Math.sin(elapsed * 32) * 0.25;
+    for (let i = 0; i < 2; i++) {
+      const ang = elapsed * 9 + i * Math.PI;
+      const sx = x + Math.cos(ang) * rx * 0.85;
+      const sy = bodyY + Math.sin(ang) * size * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(sx - 4 * zoom, sy - 5 * zoom);
+      ctx.lineTo(sx + 2 * zoom, sy);
+      ctx.lineTo(sx - 2 * zoom, sy + 5 * zoom);
+      ctx.stroke();
+    }
+  }
+
+  if (stunned) {
+    const orbitY = footY - size * 0.95;
+    ctx.fillStyle = "#f2c464";
+    ctx.globalAlpha = 0.95;
+    for (let i = 0; i < 3; i++) {
+      const a = elapsed * 5.2 + (i * Math.PI * 2) / 3;
+      const ox = x + Math.cos(a) * rx * 0.68;
+      const oy = orbitY + Math.sin(a) * 4.5 * zoom;
+      const sr = Math.max(1.8, 3.2 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(ox, oy - sr);
+      ctx.lineTo(ox + sr * 0.45, oy - sr * 0.35);
+      ctx.lineTo(ox + sr, oy);
+      ctx.lineTo(ox + sr * 0.45, oy + sr * 0.35);
+      ctx.lineTo(ox, oy + sr);
+      ctx.lineTo(ox - sr * 0.45, oy + sr * 0.35);
+      ctx.lineTo(ox - sr, oy);
+      ctx.lineTo(ox - sr * 0.45, oy - sr * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
 
 type DrawKind = "wall" | "prop" | "breakable" | "interactive" | "monster" | "other" | "npc" | "player";
 
@@ -891,13 +1036,39 @@ export function renderEntityLayer(
           }
           ctx.restore();
 
-          const spr = getCombatantImage(m.templateId);
+          const mSheetEntry = getSheetEntry(m.templateId);
+          const mSheetImg = mSheetEntry ? getEntitySheetImage(m.templateId) : null;
+          const spr = mSheetImg ? null : getCombatantImage(m.templateId);
           const flash = state.vfx.hitFlash(m.id);
           if (isReturning) {
             ctx.save();
             ctx.globalAlpha = 0.62;
           }
-          if (spr) {
+          const mTeleProgress = m.telegraphRemainingSeconds && m.telegraphRemainingSeconds > 0
+            ? computeTelegraphProgress(m.telegraphRemainingSeconds, m.telegraphTotalSeconds)
+            : null;
+          if (mSheetImg && mSheetEntry) {
+            const rf = resolveSpriteFrame(mSheetEntry, {
+              isAlive: true,
+              isFrozen: m.isFrozen,
+              windup: m.aiState === "Windup",
+              telegraphProgress: mTeleProgress,
+              attackT: anim.attackT,
+              speed: anim.speed,
+              walkPhase: anim.walkPhase,
+              elapsed,
+            });
+            const mPose = computePose(anim, elapsed, zoom, (isBoss ? 1.4 : isElite ? 1.15 : 1) * rf.bobAttenuation);
+            pose.dx = mPose.dx;
+            pose.dy = mPose.dy;
+            pose.rot = mPose.rot;
+            pose.sx = mPose.sx;
+            pose.sy = mPose.sy;
+            pose.flashWhite = Math.max(pose.flashWhite, 0.85 * flash);
+            const sprite: SpriteSource = { img: mSheetImg, src: rf.src };
+            anim.corpse = { sprite, w: r * 2, h: r * 2, footDy: r, heavy: isBoss };
+            drawPosedSprite(ctx, sprite, pos.x, pos.y + r, r * 2, r * 2, anim.facing, pose);
+          } else if (spr) {
             const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
             const sprite: SpriteSource = { img: getMipmappedSprite(spr, r * 2 * dpr) };
             pose.flashWhite = Math.max(pose.flashWhite, 0.85 * flash);
@@ -919,6 +1090,12 @@ export function renderEntityLayer(
           if (isReturning) {
             ctx.restore();
           }
+          drawEntityStatusOverlays(ctx, pos.x, pos.y + r, r * 2, elapsed, zoom, {
+            isFrozen: m.isFrozen,
+            isStunned: m.isStunned,
+            activeStatuses: m.activeStatuses,
+            bossChoreographyState: m.bossChoreographyState,
+          });
           enqueueOverlay("monster", slot.index, pos.x, pos.y, r, isTargeted);
           break;
         }
@@ -943,15 +1120,23 @@ export function renderEntityLayer(
           const oAnim = state.anim.observe(o.characterId, op, o.health, dt, { isAlive: o.isAlive });
           const oPose = o.isAlive ? computePose(oAnim, elapsed, zoom, 0.7) : deathPose(oAnim.deadSeconds, oAnim.facing, zoom);
           if (particles && o.isAlive && state.anim.takeFootfall(oAnim)) state.motionFx.footstep(op, oAnim.facing, 0.8, DUST_RGB);
+          const otherSheetEntry = getSheetEntry(o.archetype);
           const otherSheet = getHeroSheetImage(o.archetype);
-          if (otherSheet) {
-            const moving = o.isAlive && oAnim.speed > 0.35;
-            const frame = !o.isAlive ? 0 : moving ? Math.floor(oAnim.walkPhase * 2) % 4 : Math.floor(elapsed * 5) % 4;
-            const fw = otherSheet.width / 4;
-            const fh = otherSheet.height / 4;
+          if (otherSheet && otherSheetEntry) {
+            const otherFrame = resolveSpriteFrame(otherSheetEntry, {
+              isAlive: o.isAlive,
+              attackT: oAnim.attackT,
+              isCasting: o.isAlive && o.inCombat && oAnim.speed <= 0.35 && Math.sin(elapsed * 2.1 + oAnim.seed) > 0.65,
+              speed: oAnim.speed,
+              walkPhase: oAnim.walkPhase,
+              elapsed,
+            });
+            const otherPose = o.isAlive
+              ? computePose(oAnim, elapsed, zoom, 0.7 * otherFrame.bobAttenuation)
+              : deathPose(oAnim.deadSeconds, oAnim.facing, zoom);
             ctx.save();
             ctx.globalAlpha = 0.94;
-            drawPosedSprite(ctx, { img: otherSheet, src: [frame * fw, (moving ? 1 : 0) * fh, fw, fh] }, oScreen.x, oScreen.y + 18 * zoom, 44 * zoom, 44 * zoom, oAnim.facing, oPose);
+            drawPosedSprite(ctx, { img: otherSheet, src: otherFrame.src }, oScreen.x, oScreen.y + 18 * zoom, 44 * zoom, 44 * zoom, oAnim.facing, otherPose);
             ctx.restore();
           } else {
             const otherImg = getHeroSpriteImage(o.archetype);
@@ -1004,7 +1189,19 @@ export function renderEntityLayer(
           if (npcImg) {
             const size = 46 * zoom;
             const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
-            ctx.drawImage(getMipmappedSprite(npcImg, size * dpr), nScreen.x - size / 2, nScreen.y - size * 0.66, size, size);
+            const breath = Math.sin(elapsed * 2.2 + (slot.index * 1.37));
+            const npcPose: Pose = {
+              dx: 0,
+              dy: 0,
+              rot: Math.sin(elapsed * 1.1 + slot.index * 1.7) * 0.015,
+              sx: 1 - breath * 0.01,
+              sy: 1 + breath * 0.018,
+              alpha: 1,
+              tintRed: 0,
+              flashWhite: 0,
+              gray: 0,
+            };
+            drawPosedSprite(ctx, { img: getMipmappedSprite(npcImg, size * dpr) }, nScreen.x, nFootY, size, size, 1, npcPose);
           } else {
             ctx.beginPath();
             ctx.arc(nScreen.x, nScreen.y - 6 * zoom, 11 * zoom, 0, Math.PI * 2);
@@ -1042,32 +1239,31 @@ export function renderEntityLayer(
 
           if (particles) state.motionFx.drawGhosts(ctx, (pt) => w2s(pt, cam));
 
+          const heroSheetEntry = getSheetEntry(tick.player.archetype);
           const heroSheet = getHeroSheetImage(tick.player.archetype);
-          if (heroSheet) {
-            let row = 0;
-            let frame = Math.floor(elapsed * 5) % 4;
-            if (!alive) {
-              frame = 0;
-            } else if (pAnim.attackT > 0) {
-              row = 2;
-              frame = Math.min(3, Math.floor((1 - pAnim.attackT) * 4));
-            } else if (tick.player.activeCast) {
-              row = 3;
-              frame = Math.floor(elapsed * 9) % 4;
-            } else if (pAnim.speed > 0.35) {
-              row = 1;
-              frame = Math.floor(pAnim.walkPhase * 2) % 4;
-            }
-            const fw = heroSheet.width / 4;
-            const fh = heroSheet.height / 4;
-            const sprite: SpriteSource = { img: heroSheet, src: [frame * fw, row * fh, fw, fh] };
+          if (heroSheet && heroSheetEntry) {
+            const castProg = tick.player.activeCast
+              ? Math.max(0, Math.min(1, tick.player.activeCast.elapsedSeconds / Math.max(0.05, tick.player.activeCast.totalSeconds)))
+              : null;
+            const rf = resolveSpriteFrame(heroSheetEntry, {
+              isAlive: alive,
+              isFrozen: tick.player.isFrozen,
+              attackT: pAnim.attackT,
+              isCasting: Boolean(tick.player.activeCast),
+              castProgress: castProg,
+              speed: pAnim.speed,
+              walkPhase: pAnim.walkPhase,
+              elapsed,
+            });
+            const sheetPose: Pose = alive ? computePose(pAnim, elapsed, zoom, 0.7 * rf.bobAttenuation) : pPose;
+            const sprite: SpriteSource = { img: heroSheet, src: rf.src };
             if (particles && alive) {
               state.motionFx.trail(tick.player.id, dt, pAnim.speed, {
-                pos: smoothPlayer, footDy: 18 * zoom, sprite, w: 48 * zoom, h: 48 * zoom, facing: pFacing, pose: pPose,
+                pos: smoothPlayer, footDy: 18 * zoom, sprite, w: 48 * zoom, h: 48 * zoom, facing: pFacing, pose: sheetPose,
               });
             }
-            drawPosedSprite(ctx, sprite, pScreen.x, pScreen.y + 18 * zoom, 48 * zoom, 48 * zoom, pFacing, pPose);
-            recordXraySprite(sprite, pScreen.x, pScreen.y + 18 * zoom, 48 * zoom, 48 * zoom, pFacing, pPose);
+            drawPosedSprite(ctx, sprite, pScreen.x, pScreen.y + 18 * zoom, 48 * zoom, 48 * zoom, pFacing, sheetPose);
+            recordXraySprite(sprite, pScreen.x, pScreen.y + 18 * zoom, 48 * zoom, 48 * zoom, pFacing, sheetPose);
           } else {
             const heroImg = getHeroSpriteImage(tick.player.archetype);
             if (heroImg) {
@@ -1080,6 +1276,13 @@ export function renderEntityLayer(
               ctx.fillStyle = theme.heroFallback;
               ctx.fill();
             }
+          }
+          if (alive) {
+            drawEntityStatusOverlays(ctx, pScreen.x, pScreen.y + 18 * zoom, 48 * zoom, elapsed, zoom, {
+              isFrozen: tick.player.isFrozen,
+              isStunned: tick.player.isStunned,
+              activeStatuses: tick.player.activeStatuses,
+            });
           }
 
           const grace = tick.player.respawnGraceRemainingSeconds ?? 0;
