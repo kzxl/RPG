@@ -310,6 +310,52 @@ public sealed class GameInstanceManager : IHostedService
             if (existingActor.OwnerUserId != userId)
                 return new(false, null, 403, "You do not own this character.");
 
+            var prep = await existingActor.ExecuteAsync(session =>
+            {
+                var p = session.PrepareForWorldLogin();
+                return (
+                    p.TargetAreaId,
+                    p.MovedToTown,
+                    p.WasRevived,
+                    IsTargetTown: session.IsTownArea(p.TargetAreaId),
+                    Tier: session.WorldMap.CurrentEndgameTier,
+                    ZoneId: existingActor.ActiveFieldZoneId ?? session.ActiveFieldZoneId,
+                    Pos: session.Player.Position,
+                    Checkpoint: session.WorldMap.ActiveCheckpoint);
+            }, ct);
+
+            if (prep.MovedToTown || prep.IsTargetTown)
+            {
+                await BindActorToAreaAsync(existingActor, prep.TargetAreaId, prep.Tier, ct: ct);
+                await existingActor.ExecuteAsync(session =>
+                {
+                    session.Player.RestoreFullResources();
+                    session.RefillAllFlaskCharges();
+                    return true;
+                }, ct);
+            }
+            else if (_fieldZones.GetZoneForCharacter(characterId) == null)
+            {
+                await BindActorToAreaAsync(existingActor, prep.TargetAreaId, prep.Tier, preferredZoneId: prep.ZoneId, ct: ct);
+                await existingActor.ExecuteAsync(session =>
+                {
+                    session.Player.RestoreFullResources();
+                    session.RefillAllFlaskCharges();
+                    return true;
+                }, ct);
+            }
+            else if (prep.WasRevived && existingActor.ActiveFieldZoneId is { } activeZoneId && _fieldZones.GetZoneById(activeZoneId) is { } activeZone)
+            {
+                activeZone.UpdateOccupantState(characterId, prep.Pos, isAlive: true, isImmuneToDamage: false);
+                await activeZone.PushMonstersFromCheckpointAsync(prep.Checkpoint, fullReset: activeZone.OccupantCount <= 1, ct: ct);
+            }
+
+            if (prep.MovedToTown || prep.WasRevived)
+            {
+                existingActor.MarkDirty();
+                await SaveInstanceCoreAsync(existingActor, ct);
+            }
+
             if (!string.IsNullOrWhiteSpace(requestedChannelId) &&
                 !existingActor.ChannelId.Equals(requestedChannelId.Trim(), StringComparison.OrdinalIgnoreCase))
             {
@@ -319,20 +365,6 @@ public sealed class GameInstanceManager : IHostedService
 
                 var sw = switched.Value;
                 return new(true, new EnterWorldResponse(existingId, sw.MapTerrain, sw.WorldTick, sw.Build, sw.Channel, sw.RecentChat), 200);
-            }
-
-            var existingMeta = await existingActor.ExecuteAsync(session =>
-            {
-                string curArea = session.WorldMap.CurrentArea?.Id ?? "AR01";
-                return (
-                    AreaId: curArea,
-                    IsTown: session.IsTownArea(curArea),
-                    Tier: session.WorldMap.CurrentEndgameTier,
-                    ZoneId: existingActor.ActiveFieldZoneId ?? session.ActiveFieldZoneId);
-            }, ct);
-            if (!existingMeta.IsTown && _fieldZones.GetZoneForCharacter(characterId) == null)
-            {
-                await BindActorToAreaAsync(existingActor, existingMeta.AreaId, existingMeta.Tier, preferredZoneId: existingMeta.ZoneId, ct: ct);
             }
 
             var existingSnap = await existingActor.ExecuteAsync(session =>
@@ -370,7 +402,16 @@ public sealed class GameInstanceManager : IHostedService
         if (targetDef == null)
             return new(false, null, 404, $"Channel '{targetChannelId}' not found.");
 
-        string initialArea = string.IsNullOrWhiteSpace(rec.SaveModel.CurrentAreaId) ? "AR01" : rec.SaveModel.CurrentAreaId;
+        var session = new GameSessionController(rec.SaveModel.RngState.Seed, initializeStarterLoadout: false, catalog: _catalog)
+        {
+            ChannelAreaSeedResolver = areaId => ChannelDirectory.GetSharedAreaSeed(targetDef.Id, areaId),
+            XpEventMultiplierResolver = _liveEvents is null ? null : _liveEvents.GetXpMultiplier,
+            ComponentDropMultiplierResolver = _liveEvents is null ? null : _liveEvents.GetComponentDropMultiplier
+        };
+        session.LoadFromSaveModel(rec.SaveModel, rec.Archetype);
+        var loginPrep = session.PrepareForWorldLogin();
+        string initialArea = loginPrep.TargetAreaId;
+
         if (!_channels.TryJoinOrMoveChannel(
             targetDef.Id, characterId, userId, rec.Name, rec.Archetype,
             rec.SaveModel.Level, initialArea, isPrivateInstance: false, out var joinedDef, out string joinErr))
@@ -378,17 +419,14 @@ public sealed class GameInstanceManager : IHostedService
             return new(false, null, joinErr.StartsWith("CHANNEL_FULL", StringComparison.Ordinal) ? 409 : 400, joinErr);
         }
 
-        var session = new GameSessionController(rec.SaveModel.RngState.Seed, initializeStarterLoadout: false, catalog: _catalog)
+        if (!joinedDef!.Id.Equals(targetDef.Id, StringComparison.OrdinalIgnoreCase))
         {
-            ChannelAreaSeedResolver = areaId => ChannelDirectory.GetSharedAreaSeed(joinedDef!.Id, areaId),
-            XpEventMultiplierResolver = _liveEvents is null ? null : _liveEvents.GetXpMultiplier,
-            ComponentDropMultiplierResolver = _liveEvents is null ? null : _liveEvents.GetComponentDropMultiplier
-        };
-        session.LoadFromSaveModel(rec.SaveModel, rec.Archetype);
+            session.ChannelAreaSeedResolver = areaId => ChannelDirectory.GetSharedAreaSeed(joinedDef.Id, areaId);
+        }
 
         var instanceId = Guid.NewGuid();
         var actor = new GameInstanceActor(
-            instanceId, userId, characterId, session, rec.Archetype, _channels, joinedDef!.Id, joinedDef.Name,
+            instanceId, userId, characterId, session, rec.Archetype, _channels, joinedDef.Id, joinedDef.Name,
             onError: (msg, ex) =>
             {
                 try { _logger.LogWarning(ex, "{Message}", msg); }
@@ -420,12 +458,14 @@ public sealed class GameInstanceManager : IHostedService
 
         var snap = await actor.ExecuteAsync(s =>
         {
+            s.Player.RestoreFullResources();
+            s.RefillAllFlaskCharges();
             var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
             var build = BuildEnrichedBuildSnapshot(s, characterId);
             return (pair.Map, pair.Tick, build, areaId: s.WorldMap.CurrentArea?.Id ?? "AR01");
         }, ct);
 
-        if (!rec.LastChannelId.Equals(joinedDef.Id, StringComparison.OrdinalIgnoreCase))
+        if (loginPrep.MovedToTown || loginPrep.WasRevived || !rec.LastChannelId.Equals(joinedDef.Id, StringComparison.OrdinalIgnoreCase))
         {
             actor.MarkDirty();
             await SaveInstanceCoreAsync(actor, ct);

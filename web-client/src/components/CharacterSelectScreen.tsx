@@ -14,7 +14,7 @@ interface Props {
   lang: UiLang;
   catalog: CatalogResponse | null;
   onLangChange: (lang: UiLang) => void;
-  onEnterWorld: (session: EnterWorldResponse) => void;
+  onEnterWorld: (session: EnterWorldResponse, isFirstGameLogin: boolean) => void;
   onOpenAdmin?: () => void;
   onLogout: () => void;
 }
@@ -110,8 +110,11 @@ export function CharacterSelectScreen({
     setEntering(true);
     setError(null);
     try {
+      const isFirstGameLogin = !characters.some(
+        (c) => c.playtimeSeconds > 0 || c.level > 1 || c.currentAreaId !== "AR01"
+      );
       const entered = await api.enterWorld(charId, selectedChannelId || undefined);
-      onEnterWorld(entered);
+      onEnterWorld(entered, isFirstGameLogin);
     } catch (err) {
       setEntering(false);
       setError(err instanceof ApiError ? err.message : "Could not enter world instance.");

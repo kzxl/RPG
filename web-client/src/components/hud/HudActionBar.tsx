@@ -135,9 +135,55 @@ export function HudActionBar({
 
   const hpRatio = p.maxHealth > 0 ? Math.max(0, Math.min(1, p.health / p.maxHealth)) : 0;
   const esRatio = p.maxEnergyShield > 0 ? Math.max(0, Math.min(1, p.energyShield / p.maxEnergyShield)) : 0;
-  const esCirc = 2 * Math.PI * 46;
+  const esCirc = 2 * Math.PI * 41;
   const esOffset = esCirc * (1 - esRatio);
   const mpRatio = p.maxMana > 0 ? Math.max(0, Math.min(1, p.mana / p.maxMana)) : 0;
+
+  const [hpLag, setHpLag] = useState({ value: hpRatio, draining: false });
+  const [mpLag, setMpLag] = useState({ value: mpRatio, draining: false });
+  const hpLagTimerRef = useRef<number | null>(null);
+  const mpLagTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (hpLagTimerRef.current !== null) {
+      window.clearTimeout(hpLagTimerRef.current);
+      hpLagTimerRef.current = null;
+    }
+    if (hpRatio >= hpLag.value) {
+      if (hpRatio !== hpLag.value || hpLag.draining) {
+        setHpLag({ value: hpRatio, draining: false });
+      }
+      return;
+    }
+    hpLagTimerRef.current = window.setTimeout(() => {
+      hpLagTimerRef.current = null;
+      setHpLag({ value: hpRatio, draining: true });
+    }, 140);
+  }, [hpRatio, hpLag.value, hpLag.draining]);
+
+  useEffect(() => {
+    if (mpLagTimerRef.current !== null) {
+      window.clearTimeout(mpLagTimerRef.current);
+      mpLagTimerRef.current = null;
+    }
+    if (mpRatio >= mpLag.value) {
+      if (mpRatio !== mpLag.value || mpLag.draining) {
+        setMpLag({ value: mpRatio, draining: false });
+      }
+      return;
+    }
+    mpLagTimerRef.current = window.setTimeout(() => {
+      mpLagTimerRef.current = null;
+      setMpLag({ value: mpRatio, draining: true });
+    }, 140);
+  }, [mpRatio, mpLag.value, mpLag.draining]);
+
+  useEffect(() => {
+    return () => {
+      if (hpLagTimerRef.current !== null) window.clearTimeout(hpLagTimerRef.current);
+      if (mpLagTimerRef.current !== null) window.clearTimeout(mpLagTimerRef.current);
+    };
+  }, []);
   const xpSpan = Math.max(1, p.nextLevelXp - p.currentLevelFloorXp);
   const xpCurrent = Math.max(0, p.experienceTotal - p.currentLevelFloorXp);
   const xpRatio = Math.max(0, Math.min(1, xpCurrent / xpSpan));
@@ -194,7 +240,24 @@ export function HudActionBar({
             : `Health ${Math.ceil(p.health)} of ${Math.ceil(p.maxHealth)}`
         }
       >
-        <span className="globe-liquid" style={{ transform: `scaleY(${hpRatio})` }} />
+        <span className="globe-cavity">
+          <span
+            className={`globe-liquid-lag${hpLag.draining ? " draining" : ""}`}
+            style={{ transform: `translateY(${(1 - hpLag.value) * 100}%)` }}
+            aria-hidden="true"
+          />
+          <span
+            className="globe-liquid-mask"
+            style={{ transform: `translateY(${(1 - hpRatio) * 100}%)` }}
+          >
+            <span
+              className="globe-liquid-fill"
+              style={{ transform: `translateY(${-(1 - hpRatio) * 100}%)` }}
+            />
+            {hpRatio > 0.01 && hpRatio < 0.99 && <span className="globe-meniscus" aria-hidden="true" />}
+          </span>
+          <span className="globe-cavity-shade" aria-hidden="true" />
+        </span>
         <span className="globe-glass" />
         {globeArtOk && (
           <img
@@ -212,10 +275,10 @@ export function HudActionBar({
             <circle
               cx="50"
               cy="50"
-              r="46"
+              r="41"
               fill="none"
               stroke="var(--res-es)"
-              strokeWidth="4"
+              strokeWidth="3"
               strokeLinecap="round"
               strokeDasharray={esCirc}
               strokeDashoffset={esOffset}
@@ -225,7 +288,9 @@ export function HudActionBar({
         <strong className="globe-readout tabular">
           {Math.ceil(p.health)}
           <small>/ {Math.ceil(p.maxHealth)}</small>
-          {p.maxEnergyShield > 0 && <span className="globe-es-readout tabular">+{Math.ceil(p.energyShield)}</span>}
+          {p.maxEnergyShield > 0 && Math.ceil(p.energyShield) > 0 && (
+            <span className="globe-es-readout tabular">+{Math.ceil(p.energyShield)}</span>
+          )}
         </strong>
       </div>
 
@@ -549,7 +614,24 @@ export function HudActionBar({
         title={`MP ${Math.ceil(p.mana)}/${Math.ceil(p.maxMana)}`}
         aria-label={`Mana ${Math.ceil(p.mana)} of ${Math.ceil(p.maxMana)}`}
       >
-        <span className="globe-liquid" style={{ transform: `scaleY(${mpRatio})` }} />
+        <span className="globe-cavity">
+          <span
+            className={`globe-liquid-lag${mpLag.draining ? " draining" : ""}`}
+            style={{ transform: `translateY(${(1 - mpLag.value) * 100}%)` }}
+            aria-hidden="true"
+          />
+          <span
+            className="globe-liquid-mask"
+            style={{ transform: `translateY(${(1 - mpRatio) * 100}%)` }}
+          >
+            <span
+              className="globe-liquid-fill"
+              style={{ transform: `translateY(${-(1 - mpRatio) * 100}%)` }}
+            />
+            {mpRatio > 0.01 && mpRatio < 0.99 && <span className="globe-meniscus" aria-hidden="true" />}
+          </span>
+          <span className="globe-cavity-shade" aria-hidden="true" />
+        </span>
         <span className="globe-glass" />
         {globeArtOk && (
           <img

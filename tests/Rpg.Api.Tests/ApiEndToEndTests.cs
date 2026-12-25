@@ -232,13 +232,26 @@ public sealed class ApiEndToEndTests : IClassFixture<ApiTestFactory>
         Assert.NotNull(enterA);
         Assert.NotNull(enterB);
 
-        // Wild field maps are isolated per solo player/party (realm-isolated instancing)
+        // Returning/unlocked Lv.24 characters enter in their last unlocked shared town sanctuary
         Assert.Equal("ch-01", enterA!.Channel.Id);
         Assert.Equal("ch-01", enterB!.Channel.Id);
-        Assert.True(enterA.MapTerrain.IsPrivateInstance);
-        Assert.True(enterB.MapTerrain.IsPrivateInstance);
-        Assert.NotEqual(enterA.MapTerrain.AreaSeed, enterB.MapTerrain.AreaSeed);
-        Assert.DoesNotContain(enterA.WorldTick.OtherPlayers ?? [], p => p.CharacterId == charB.Id);
+        Assert.True(enterA.MapTerrain.IsTown);
+        Assert.True(enterB.MapTerrain.IsTown);
+        Assert.False(enterA.MapTerrain.IsPrivateInstance);
+
+        // Travel both players to wild field map AR01 -> isolated per solo player/party (realm-isolated instancing)
+        var fieldA = await (await clientA.PostAsJsonAsync(
+            $"/api/v1/instances/{enterA.InstanceId}/world/waypoint",
+            new WaypointRequest("AR01", 1))).Content.ReadFromJsonAsync<ActionWorldResponse>();
+        var fieldB = await (await clientB.PostAsJsonAsync(
+            $"/api/v1/instances/{enterB.InstanceId}/world/waypoint",
+            new WaypointRequest("AR01", 1))).Content.ReadFromJsonAsync<ActionWorldResponse>();
+        Assert.NotNull(fieldA);
+        Assert.NotNull(fieldB);
+        Assert.True(fieldA!.MapTerrain.IsPrivateInstance);
+        Assert.True(fieldB!.MapTerrain.IsPrivateInstance);
+        Assert.NotEqual(fieldA.MapTerrain.AreaSeed, fieldB.MapTerrain.AreaSeed);
+        Assert.DoesNotContain(fieldA.WorldTick.OtherPlayers ?? [], p => p.CharacterId == charB.Id);
 
         // Travel both players to Town sanctuary AR04 -> shared channel town seed & mutual presence
         var townA = await (await clientA.PostAsJsonAsync(

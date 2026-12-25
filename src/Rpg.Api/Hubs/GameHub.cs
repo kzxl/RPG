@@ -527,6 +527,32 @@ public sealed class GameHub : Hub
         }
     }
 
+    public async Task RespawnInTown(Guid instanceId)
+    {
+        if (Context.User == null || !Context.User.TryGetUserId(out var userId)) return;
+        var owned = _instances.GetOwnedActor(userId, instanceId);
+        if (!owned.Success || owned.Value == null) return;
+
+        var actor = owned.Value;
+        var outcome = await actor.ExecuteAsync(session =>
+        {
+            var r = session.RespawnInTown();
+            if (r.Success) actor.MarkDirty();
+            return (r.Success, r.AreaId, Tier: session.WorldMap.CurrentEndgameTier);
+        });
+        if (!outcome.Success) return;
+
+        await _instances.BindActorToAreaAsync(actor, outcome.AreaId, outcome.Tier);
+        await actor.ExecuteAsync(session =>
+        {
+            session.Player.RestoreFullResources();
+            session.RefillAllFlaskCharges();
+            return true;
+        });
+        await _instances.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true);
+        await _instances.PushSnapshotsAsync(actor);
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         if (Context.User != null && Context.User.TryGetUserId(out var userId))

@@ -425,6 +425,37 @@ public static class InstanceEndpoints
             return Results.Ok(response);
         });
 
+        group.MapPost("/{instanceId:guid}/world/respawn-town", async (
+            Guid instanceId, ClaimsPrincipal user, GameInstanceManager m, CancellationToken ct) =>
+        {
+            var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
+            if (!owned.Success || owned.Value == null)
+                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+
+            var actor = owned.Value;
+            var outcome = await actor.ExecuteAsync(s =>
+            {
+                var r = s.RespawnInTown();
+                if (r.Success) actor.MarkDirty();
+                return (r.Success, r.AreaId, r.Message, Tier: s.WorldMap.CurrentEndgameTier);
+            }, ct);
+            if (!outcome.Success)
+                return Results.Problem(title: "World action rejected", detail: outcome.Message, statusCode: 400);
+
+            await m.BindActorToAreaAsync(actor, outcome.AreaId, outcome.Tier, ct: ct);
+
+            var response = await actor.ExecuteAsync(s =>
+            {
+                s.Player.RestoreFullResources();
+                s.RefillAllFlaskCharges();
+                var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
+                return new ActionWorldResponse(true, outcome.Message, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+            }, ct);
+            await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
+            await m.PushSnapshotsAsync(actor, ct);
+            return Results.Ok(response);
+        });
+
         group.MapPost("/{instanceId:guid}/world/town-portal", async (
             Guid instanceId, ClaimsPrincipal user, [FromBody] TownPortalRequest req, GameInstanceManager m, CancellationToken ct) =>
         {
