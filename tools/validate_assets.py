@@ -16,12 +16,19 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = REPO_ROOT / "assets"
 SHEETS_MANIFEST = ASSETS_DIR / "sprites" / "sheets" / "sheets_manifest.json"
-BANNED_IP_RE = re.compile(
-    r"grim.?dawn|grimdawn|database\.arz|beronath|kilrian|cronley|fleshwarped|\.dbr\b|\.arz\b|"
-    r"\bpoe\b|path of exile|last.?epoch|map.?device|monolith|waystone|riftgate|wraeclast|"
-    r"\bcairn\b|\bdiablo\b|tristram|horadrim|nephalem|tyrael|shaper|kitava|malachai|izaro|\bvaal\b",
-    re.IGNORECASE,
-)
+CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+
+
+def load_ci_ip_pattern() -> re.Pattern[str] | None:
+    """Loads the canonical IP compliance regex from `.github/workflows/ci.yml` as single source of truth."""
+    if not CI_WORKFLOW.exists():
+        return None
+    text = CI_WORKFLOW.read_text(encoding="utf-8")
+    m = re.search(r'git grep -n -i -E "([^"]+)"', text)
+    return re.compile(m.group(1), re.IGNORECASE) if m else None
+
+
+BANNED_IP_RE = load_ci_ip_pattern()
 
 
 def bottom_opaque_margin(img: Image.Image, alpha_min: int = 20) -> int:
@@ -124,13 +131,14 @@ def main() -> int:
             checked_sheets += 1
 
     # 5. Validate IP cleanliness in Playbook & sheets_manifest.json
-    for doc in (ASSETS_DIR / "ASSET_GENERATION_PLAYBOOK.md", SHEETS_MANIFEST):
-        if not doc.exists():
-            continue
-        text = doc.read_text(encoding="utf-8")
-        m = BANNED_IP_RE.search(text)
-        if m:
-            errors.append(f"Banned IP term '{m.group(0)}' found in {doc.relative_to(REPO_ROOT)}")
+    if BANNED_IP_RE is not None:
+        for doc in (ASSETS_DIR / "ASSET_GENERATION_PLAYBOOK.md", SHEETS_MANIFEST):
+            if not doc.exists():
+                continue
+            text = doc.read_text(encoding="utf-8")
+            m = BANNED_IP_RE.search(text)
+            if m:
+                errors.append(f"Banned IP term '{m.group(0)}' found in {doc.relative_to(REPO_ROOT)}")
 
     for w in warnings:
         print(f"[WARN] {w}")
