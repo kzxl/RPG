@@ -31,7 +31,8 @@
       "appliesTo": "All",
       "value": 8,
       "priority": 0,
-      "description": ""
+      "description": "",
+      "keystone": "CritsDoubleAilments"
     }
   ],
   "flavorText": "loc.uni.uni004.flavor"

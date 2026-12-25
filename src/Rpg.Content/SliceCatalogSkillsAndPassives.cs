@@ -356,3 +356,55 @@ internal static partial class SliceCatalogSkillsAndPassives
     private static Modifier Mod(string id, ModifierType type, ModifierMode mode, string appliesTo, float value)
         => new() { Id = $"MOD_{id}", Type = type, Mode = mode, AppliesTo = appliesTo, Value = value };
 }
+
+/// <summary>
+/// Wave 2 original Physical Attack skills (`SKL011` Iron Cleave, `SKL012` Shatter Thrust).
+/// Shipped through the runtime `data/Skills` catalog; kept out of the strict 10-skill Vertical Slice ledger (`D-N01`).
+/// </summary>
+public static class PhysicalAttackSkillCatalog
+{
+    public const string IronCleaveId = "SKL011";
+    public const string ShatterThrustId = "SKL012";
+
+    public static IReadOnlyList<SkillData> Create() =>
+    [
+        new SkillData
+        {
+            Id = IronCleaveId, Name = "loc.skill.skl011.name", Description = "loc.skill.skl011.desc",
+            Tags = ["Physical", "Attack", "Melee", "Area"], RequiredLevel = 3,
+            BaseDamage = 12f, WeaponDamageMultiplier = 1.40f, DamageType = DamageType.Physical,
+            ResourceCost = 8f, ResourceType = ResourceType.Mana, Cooldown = 1.2f, CastTime = 0.35f,
+            Targeting = SkillTargeting.Cone, CastRangeMeters = 3.5f, AreaOfEffect = 3.0f, ConeAngleDegrees = 100f,
+            Effects = [new SkillEffectDef { Kind = EffectKind.ApplyStatus, Target = EffectTarget.Area, StatusId = "STE004", DamageType = DamageType.Physical, DurationSeconds = 6.0f, ApplyChance = 0.35f }],
+            SupportedModifiers = ["Damage", "ResourceCost", "Cooldown", "AttackSpeed"]
+        },
+        new SkillData
+        {
+            Id = ShatterThrustId, Name = "loc.skill.skl012.name", Description = "loc.skill.skl012.desc",
+            Tags = ["Physical", "Attack", "Melee", "Single Target"], RequiredLevel = 5,
+            BaseDamage = 18f, WeaponDamageMultiplier = 1.75f, DamageType = DamageType.Physical,
+            ResourceCost = 10f, ResourceType = ResourceType.Mana, Cooldown = 2.0f, CastTime = 0.3f,
+            Targeting = SkillTargeting.SingleTarget, CastRangeMeters = 4.0f, AreaOfEffect = 1.5f,
+            Effects =
+            [
+                new SkillEffectDef { Kind = EffectKind.ApplyStatus, Target = EffectTarget.EventTarget, StatusId = "STE007", DamageType = DamageType.Physical, DurationSeconds = 1.0f, ApplyChance = 0.25f },
+                new SkillEffectDef { Kind = EffectKind.ApplyStatus, Target = EffectTarget.EventTarget, StatusId = "STE004", DamageType = DamageType.Physical, DurationSeconds = 5.0f, ApplyChance = 0.50f }
+            ],
+            SupportedModifiers = ["Damage", "ResourceCost", "Cooldown", "AttackSpeed"]
+        }
+    ];
+
+    /// <summary>Registers SKL011/SKL012 plus English fallback strings (Vietnamese lives in `data/locales/vi.json`).</summary>
+    public static void Populate(ContentRegistry reg)
+    {
+        foreach (var skill in Create())
+        {
+            reg.Skills[skill.Id] = skill;
+        }
+
+        Loc.Register("loc.skill.skl011.name", "Iron Cleave");
+        Loc.Register("loc.skill.skl011.desc", "Heaves your weapon through a wide arc of raw physical force, scaling from weapon damage and opening bleeding wounds.");
+        Loc.Register("loc.skill.skl012.name", "Shatter Thrust");
+        Loc.Register("loc.skill.skl012.desc", "Drives a single crushing thrust that converts weapon weight into physical damage, staggering and bleeding the target.");
+    }
+}

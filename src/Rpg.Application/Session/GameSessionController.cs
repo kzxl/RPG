@@ -61,6 +61,12 @@ public sealed partial class GameSessionController
     public EquipmentManager Equipment { get; } = new();
     public InventoryGrid Inventory { get; } = new();
     public SkillExecutor SkillExecutor { get; } = new();
+
+    /// <summary>Content triggers (`TRG001–TRG004`) + trigger-support linked skills wired onto <see cref="Events"/>.</summary>
+    public TriggerRuntime TriggerRuntime { get; }
+
+    /// <summary>Salt deriving the trigger RNG stream from the session seed so trigger rolls never perturb <see cref="Rng"/>.</summary>
+    private const ulong TriggerRngSalt = 0x7A11_C0DE_2A00_0001UL;
     public EnemyAiSystem EnemyAi { get; } = new();
     public SpawnSystem SpawnSystem { get; } = new();
     public WorldMapManager WorldMap { get; } = new();
@@ -212,10 +218,56 @@ public sealed partial class GameSessionController
         InitializeQuestEngine();
         AttachWave2Systems();
         RegisterAudioVfxObservers();
+        TriggerRuntime = CreateTriggerRuntime(seed);
 
         if (initializeStarterLoadout)
         {
             InitializeStarterLoadout();
+        }
+    }
+
+    private TriggerRuntime CreateTriggerRuntime(ulong seed)
+    {
+        var runtime = new TriggerRuntime(Events, Clock, new SeededRng(seed ^ TriggerRngSalt), DoTs, Catalog.StatusEffects, SkillExecutor)
+        {
+            LinkedSkillProvider = EnumerateLinkedSkillTriggers,
+            WeaponDamageResolver = _ => Equipment.GetEquippedWeaponAverageDamage()
+        };
+
+        runtime.RegisterAll(Catalog.Triggers.Values.Select(t => new TriggerRuntimeDefinition
+        {
+            Id = t.Id,
+            EventKind = TriggerRuntime.MapEventKind(t.Event.ToString()),
+            Chance = t.Chance,
+            Priority = t.Priority,
+            MinIntervalSeconds = t.MinIntervalSeconds,
+            Effects = t.Effects
+        }));
+        runtime.RegisterLinkedSkillHandlers();
+        return runtime;
+    }
+
+    /// <summary>Skill-bar skills linked with a trigger support (`SupportData.IsTriggerSupport`), resolved lazily per event.</summary>
+    private IEnumerable<LinkedSkillTrigger> EnumerateLinkedSkillTriggers()
+    {
+        foreach (var slot in SkillBar.OrderBy(kv => kv.Key))
+        {
+            if (!Catalog.Skills.TryGetValue(slot.Value.SkillId, out var skill)) continue;
+
+            List<SupportData>? supports = null;
+            bool hasTrigger = false;
+            foreach (var supId in slot.Value.SupportIds)
+            {
+                if (!Catalog.Supports.TryGetValue(supId, out var sup)) continue;
+                supports ??= new List<SupportData>();
+                supports.Add(sup);
+                hasTrigger |= sup.ResolveTriggerKind() != SupportTriggerKind.None;
+            }
+
+            if (hasTrigger && supports != null)
+            {
+                yield return new LinkedSkillTrigger(Player.Id, skill, supports);
+            }
         }
     }
 

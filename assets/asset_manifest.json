@@ -62,6 +62,18 @@
       "notes": "64x64 Skill Icon"
     },
     {
+      "assetId": "SKL011",
+      "category": "SkillIcon",
+      "resPath": "res://assets/icons/skills/SKL011.png",
+      "notes": "64x64 Skill Icon"
+    },
+    {
+      "assetId": "SKL012",
+      "category": "SkillIcon",
+      "resPath": "res://assets/icons/skills/SKL012.png",
+      "notes": "64x64 Skill Icon"
+    },
+    {
       "assetId": "SUP001",
       "category": "SupportIcon",
       "resPath": "res://assets/icons/supports/SUP001.png",

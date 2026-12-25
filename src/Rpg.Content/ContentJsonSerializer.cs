@@ -137,7 +137,8 @@ public static class ContentJsonSerializer
         WriteSchema(schemasDir, "MapData.json", "MapData", ["id", "name", "kind", "recommendedLevel", "spawnBudget", "spawnTableId", "lootTableId"], new
         {
             id = new { type = "string", pattern = "^(MOD_[A-Z0-9]+_)?AR[0-9]{2}$" },
-            layout = new { @enum = new[] { "Linear", "Rooms", "Hub", "ArenaSingle", "Crossroads" } }
+            layout = new { @enum = new[] { "Linear", "Rooms", "ArenaSingle", "Hub", "Crossroads", "CourtyardGrid", "CanyonSplit", "SpiralDescent" } },
+            sizePreset = new { @enum = new[] { "Small", "Medium", "Large" } }
         });
 
         WriteSchema(schemasDir, "ActData.json", "ActData", ["id", "titleKey", "order", "areaIds", "completionType", "completionRefId"], new

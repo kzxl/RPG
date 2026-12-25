@@ -41,7 +41,7 @@ internal static partial class SliceCatalogItemsAndWorld
             [new Vector2(14, 3), new Vector2(28, -8), new Vector2(42, 8), new Vector2(54, -5), new Vector2(64, 0)],
             [new Vector2(0, 0), new Vector2(34, 0)], "vig.ar07", "motif.rosters");
 
-        AddCoreMap(reg, "AR08", "Pass of Spears", MapKind.Campaign, 16, "keep", MapLayoutKey.CourtyardGrid,
+        AddCoreMap(reg, "AR08", "Pass of Spears", MapKind.Campaign, 16, "keep", MapLayoutKey.Crossroads,
             MapSizePreset.Medium, 76, "LTT_AR08", "LOT_AR03", true, 5, false, null, 1,
             [new MapExitDef("AR03")],
             [new Vector2(14, 0), new Vector2(28, 8), new Vector2(42, -8), new Vector2(54, 6), new Vector2(64, 0)],

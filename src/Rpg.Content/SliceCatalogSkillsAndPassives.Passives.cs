@@ -170,8 +170,9 @@ internal static partial class SliceCatalogSkillsAndPassives
             [Mod("PNS068A", ModifierType.DamageMultiplier, ModifierMode.Increased, "Physical", 0.18f), Mod("PNS068B", ModifierType.DamageMultiplier, ModifierMode.Increased, "Acid", 0.18f), Mod("PNS068C", ModifierType.DamageOverTime, ModifierMode.Increased, "All", 0.15f)], false, 640, 260);
         AddNode(reg, "PNS069", "Venomous Precision", "+4% Critical Chance, +18% Chaos & Physical DoT Multiplier", "Combat", PassivePrerequisiteKind.Linked, "PNS068", [],
             [Mod("PNS069A", ModifierType.CriticalChance, ModifierMode.Added, "All", 4f), Mod("PNS069B", ModifierType.DamageOverTimeMultiplier, ModifierMode.Added, "Chaos", 0.18f), Mod("PNS069C", ModifierType.DamageOverTimeMultiplier, ModifierMode.Added, "Physical", 0.18f)], false, 720, 260);
-        AddNode(reg, "PNS070", "Crimson Harvest", "+22% More Damage over Time, +30% Critical Multiplier, -15% Less Health", "Combat", PassivePrerequisiteKind.Linked, "PNS069", [],
-            [Mod("PNS070A", ModifierType.DamageOverTime, ModifierMode.More, "All", 0.22f), Mod("PNS070B", ModifierType.CriticalMultiplier, ModifierMode.Added, "All", 0.30f), Mod("PNS070C", ModifierType.Health, ModifierMode.Less, "Health", 0.15f)], true, 800, 260);
+        AddNode(reg, "PNS070", "Crimson Harvest", "Damage over Time can Critically Strike. +22% More Damage over Time, +30% Critical Multiplier, -15% Less Health", "Combat", PassivePrerequisiteKind.Linked, "PNS069", [],
+            [Mod("PNS070A", ModifierType.DamageOverTime, ModifierMode.More, "All", 0.22f), Mod("PNS070B", ModifierType.CriticalMultiplier, ModifierMode.Added, "All", 0.30f), Mod("PNS070C", ModifierType.Health, ModifierMode.Less, "Health", 0.15f)], true, 800, 260,
+            KeystoneRule.DoTCanCrit);
 
         // Cardinal Hybrid Mastery Bridge 3: South (DoT x Utility, PNS071-PNS073)
         AddNode(reg, "PNS071", "Blighted Carapace", "+12% Chaos & Acid Resistance, +45 Energy Shield", "DoT", PassivePrerequisiteKind.Linked, "PNS053", [],
@@ -193,7 +194,8 @@ internal static partial class SliceCatalogSkillsAndPassives
     private static void AddNode(
         ContentRegistry reg, string id, string enName, string enDesc, string branch,
         PassivePrerequisiteKind prereq, string prereqId, IReadOnlyList<string> alts,
-        IReadOnlyList<Modifier> mods, bool isKeystone, float x, float y)
+        IReadOnlyList<Modifier> mods, bool isKeystone, float x, float y,
+        KeystoneRule keystoneRule = KeystoneRule.None)
     {
         string nKey = $"loc.passive.{id.ToLowerInvariant()}.name";
         string dKey = $"loc.passive.{id.ToLowerInvariant()}.desc";
@@ -204,7 +206,7 @@ internal static partial class SliceCatalogSkillsAndPassives
         {
             Id = id, Name = nKey, Description = dKey, Branch = branch,
             Prerequisite = prereq, PrerequisiteNodeId = prereqId, AlternativeNodes = alts,
-            Modifiers = mods, IsKeystone = isKeystone, UiX = x, UiY = y
+            Modifiers = mods, IsKeystone = isKeystone, KeystoneRule = keystoneRule, UiX = x, UiY = y
         };
     }
 }

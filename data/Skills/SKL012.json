@@ -1,0 +1,65 @@
+{
+  "id": "SKL012",
+  "name": "loc.skill.skl012.name",
+  "description": "loc.skill.skl012.desc",
+  "tags": [
+    "Physical",
+    "Attack",
+    "Melee",
+    "Single Target"
+  ],
+  "requiredLevel": 5,
+  "requiredStrength": 0,
+  "requiredDexterity": 0,
+  "requiredIntelligence": 0,
+  "baseDamage": 18,
+  "weaponDamageMultiplier": 1.75,
+  "damageType": "Physical",
+  "resourceCost": 10,
+  "resourceType": "Mana",
+  "cooldown": 2,
+  "castTime": 0.3,
+  "targeting": "SingleTarget",
+  "castRangeMeters": 4,
+  "areaOfEffect": 1.5,
+  "projectileSpeed": 0,
+  "projectileCount": 1,
+  "pierceCount": 0,
+  "coneAngleDegrees": 60,
+  "lineWidth": 1.5,
+  "multihitCount": 1,
+  "multihitInterval": 0,
+  "summonId": "",
+  "summonDuration": 0,
+  "effects": [
+    {
+      "kind": "ApplyStatus",
+      "target": "EventTarget",
+      "statusId": "STE007",
+      "damageType": "Physical",
+      "amount": 0,
+      "durationSeconds": 1,
+      "monsterId": "",
+      "count": 1,
+      "applyChance": 0.25
+    },
+    {
+      "kind": "ApplyStatus",
+      "target": "EventTarget",
+      "statusId": "STE004",
+      "damageType": "Physical",
+      "amount": 0,
+      "durationSeconds": 5,
+      "monsterId": "",
+      "count": 1,
+      "applyChance": 0.5
+    }
+  ],
+  "supportedModifiers": [
+    "Damage",
+    "ResourceCost",
+    "Cooldown",
+    "AttackSpeed"
+  ],
+  "conversionOverrides": []
+}

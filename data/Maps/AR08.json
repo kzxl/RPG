@@ -5,7 +5,7 @@
   "kind": "Campaign",
   "recommendedLevel": 16,
   "tileset": "keep",
-  "layout": "CourtyardGrid",
+  "layout": "Crossroads",
   "sizePreset": "Medium",
   "spawnBudget": 76,
   "spawnTableId": "LTT_AR08",

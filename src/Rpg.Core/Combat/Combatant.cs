@@ -62,6 +62,33 @@ public class Combatant : ICombatant
     public double CastLockoutUntil { get; set; }
     public bool InCombat(double now) => (now - LastCombatActionAt) < RuntimeConfig.CombatTimeoutSeconds;
 
+    /// <summary>Window (seconds) for the <c>RecentlyCrit</c> conditional modifier.</summary>
+    public const double RecentlyCritWindowSeconds = 4.0;
+
+    /// <summary>Game-clock time of the last critical strike dealt by this combatant.</summary>
+    public double LastCriticalHitAt { get; private set; } = -100.0;
+
+    public void MarkCriticalHit(double gameClockSeconds) => LastCriticalHitAt = gameClockSeconds;
+
+    public bool HasRecentlyCrit(double now) => (now - LastCriticalHitAt) <= RecentlyCritWindowSeconds;
+
+    public float LifeRatio => MaxHealth > 0f ? Math.Clamp(Health / MaxHealth, 0f, 1f) : 0f;
+
+    /// <summary>Explicit keystone flags (tests, scripted encounters).</summary>
+    public KeystoneRule InnateKeystoneRules { get; set; }
+
+    /// <summary>Keystone flags granted by allocated passive nodes (synced by <c>PassiveTree</c>).</summary>
+    public KeystoneRule PassiveKeystoneRules { get; private set; }
+
+    private KeystoneRule _modifierKeystoneRules;
+
+    /// <summary>All active rule-changing keystones: innate | passive nodes | modifier-granted (unique items).</summary>
+    public KeystoneRule ActiveKeystoneRules => InnateKeystoneRules | PassiveKeystoneRules | _modifierKeystoneRules;
+
+    public bool HasKeystone(KeystoneRule rule) => rule != KeystoneRule.None && (ActiveKeystoneRules & rule) == rule;
+
+    public void SetPassiveKeystoneRules(KeystoneRule rules) => PassiveKeystoneRules = rules;
+
     public Combatant(string name, CombatantKind kind = CombatantKind.Player, int level = 1)
     {
         Name = name;
@@ -135,8 +162,17 @@ public class Combatant : ICombatant
         float manaRatio = prevMaxMana > 0f ? Mana / prevMaxMana : 1f;
 
         var allMods = GetActiveModifiers();
+        _modifierKeystoneRules = ModifierEngine.ResolveKeystones(allMods);
+
+        // Conditional modifiers are evaluated per hit (DamagePipeline), never baked into derived sheet stats.
+        IReadOnlyList<Modifier> sheetMods = allMods;
+        if (allMods.Any(ModifierEngine.IsConditional))
+        {
+            sheetMods = allMods.Where(m => !ModifierEngine.IsConditional(m)).ToList();
+        }
+
         Derived = StatCalculator.Compute(
-            Level, Kind, Attributes, allMods,
+            Level, Kind, Attributes, sheetMods,
             BaseHealthOverride, BaseManaOverride, BaseCritChance, BaseCritAvoidance, _baseResistances, BaseArmour);
 
         if (preserveRatios)
@@ -217,8 +253,10 @@ public class Combatant : ICombatant
             BaseManaOverride = BaseManaOverride,
             BaseCritChance = BaseCritChance,
             BaseCritAvoidance = BaseCritAvoidance,
-            BaseMoveSpeed = BaseMoveSpeed
+            BaseMoveSpeed = BaseMoveSpeed,
+            InnateKeystoneRules = InnateKeystoneRules
         };
+        snapshot.SetPassiveKeystoneRules(PassiveKeystoneRules);
         if (_baseResistances.Count > 0)
         {
             snapshot.SetBaseResistances(_baseResistances);
