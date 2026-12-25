@@ -87,7 +87,13 @@ export interface MapTerrainSnapshot {
   props?: MapPropDto[];
   scenes?: MapSceneDto[];
   biomeProfile?: string;
+  /** Wave 2B2: every distinct hub/zone exit portal keyed by destination area id. */
+  exitPortalPositions?: Record<string, Vec2Dto> | null;
+  elevationBase64?: string | null;
 }
+
+/** Ground telegraph geometry kind shared by hazards and committed monster casts. */
+export type TelegraphShapeKind = 'Circle' | 'Cone' | 'Line';
 
 export interface ActiveStatusDto {
   statusId: string;
@@ -125,6 +131,12 @@ export interface ActiveHazardDto {
   isTelegraphing: boolean;
   isActive: boolean;
   phaseRemainingSeconds: number;
+  /** Wave 2B2: full length of the current phase so late joiners render the correct fill ratio. */
+  totalSeconds?: number;
+  shape?: TelegraphShapeKind | string;
+  direction?: Vec2Dto | null;
+  /** Line: lane width in meters. Cone: full arc in degrees. */
+  width?: number;
 }
 
 export interface TrackedQuestSummaryDto {
@@ -215,6 +227,13 @@ export interface MonsterTickDto {
   bossChoreographyState?: string | null;
   bossIsVulnerable?: boolean;
   bossIsEnraged?: boolean;
+  telegraphShape?: TelegraphShapeKind | string | null;
+  telegraphOrigin?: Vec2Dto | null;
+  telegraphDirection?: Vec2Dto | null;
+  telegraphTargetPosition?: Vec2Dto | null;
+  telegraphRadius?: number;
+  telegraphWidth?: number;
+  bossVulnerableRemainingSeconds?: number;
 }
 
 export interface GroundLootDto {
@@ -243,6 +262,8 @@ export interface FloatingNumberDto {
   remainingSeconds: number;
   totalSeconds: number;
   delaySeconds?: number;
+  /** Optional damage element used to tint normal hit numbers (Fire, Cold, Lightning, Acid, Chaos, Physical). */
+  damageType?: string | null;
 }
 
 export interface VisualPingDto {

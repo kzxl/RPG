@@ -496,6 +496,17 @@ const EN_TEXT = {
   townSubtitleAr04: "Last Lit Window · Act I Sanctuary",
   townSubtitleAr15: "Waterline Staging Yard · Act II Outpost",
   townSubtitleAr16: "High-Pass Courier Sanctum · Act III Haven",
+  loreHintDefeat: "Defeat {name}",
+  loreHintExplore: "Explore {name}",
+  loreHintConfront: "Confront {name}",
+  loreHintComplete: "Complete {name}",
+  loreHintReach: "Reach {name}",
+  loreHintMaster: "Master {name}",
+  loreHintUnknown: "Keep exploring to uncover this entry",
+  viewOnAtlas: "View on Atlas",
+  loreMilestones: "Codex Milestones",
+  loreMilestoneNext: "Next reward at",
+  loreMilestoneAllDone: "All milestone rewards reached",
 } as const;
 
 export type UiTextKey = keyof typeof EN_TEXT;
@@ -994,6 +1005,17 @@ const VI_TEXT: Record<UiTextKey, string> = {
   townSubtitleAr04: "Ánh Đèn Cuối Cùng · Thánh Đường Hồi I",
   townSubtitleAr15: "Tiền Đồn Mực Nước · Trại Hồi II",
   townSubtitleAr16: "Trạm Giao Liên Đèo Cao · Bến Trú Hồi III",
+  loreHintDefeat: "Hạ gục {name}",
+  loreHintExplore: "Khám phá {name}",
+  loreHintConfront: "Đối mặt {name}",
+  loreHintComplete: "Hoàn thành {name}",
+  loreHintReach: "Tiến tới {name}",
+  loreHintMaster: "Thông thạo {name}",
+  loreHintUnknown: "Tiếp tục khám phá để mở khóa mục này",
+  viewOnAtlas: "Xem trên Bản đồ",
+  loreMilestones: "Mốc Biên Niên",
+  loreMilestoneNext: "Phần thưởng kế tiếp tại",
+  loreMilestoneAllDone: "Đã đạt mọi mốc phần thưởng",
 };
 
 export const UI_TEXT: Record<UiLang, Record<UiTextKey, string>> = {
@@ -1041,4 +1063,91 @@ export function tServer(lang: UiLang, key: string, fallback?: string): string {
 
 export function t(lang: UiLang, key: UiTextKey): string {
   return UI_TEXT[lang][key];
+}
+
+// ---------------------------------------------------------------- lore unlock hints
+
+type LoreHintKind = "defeat" | "explore" | "confront" | "complete" | "reach" | "master";
+
+const LORE_HINT_KEY: Record<LoreHintKind, UiTextKey> = {
+  defeat: "loreHintDefeat",
+  explore: "loreHintExplore",
+  confront: "loreHintConfront",
+  complete: "loreHintComplete",
+  reach: "loreHintReach",
+  master: "loreHintMaster",
+};
+
+/** Minimal catalog shape needed to name lore unlock references (structurally matches `CatalogResponse`). */
+export interface LoreHintCatalog {
+  maps?: ReadonlyArray<{ id: string; name: string; nameKey?: string; bossId?: string | null }>;
+  monsters?: ReadonlyArray<{ id: string; name: string; nameKey: string }>;
+  quests?: ReadonlyArray<{ id: string; title: string }>;
+  skills?: ReadonlyArray<{ id: string; name: string }>;
+}
+
+export interface LoreHintEntry {
+  unlockEvent: string;
+  unlockRefId: string;
+}
+
+/** Server locale lookup that reports a miss instead of echoing the key. */
+function tServerOrNull(lang: UiLang, key: string): string | null {
+  const hit = serverLocaleCache[lang]?.[key];
+  return hit && hit.trim() ? hit : null;
+}
+
+/** Resolves a lore `unlockRefId` to a localized display name using the catalog; `null` when unknown. */
+export function resolveLoreRefName(lang: UiLang, refId: string, catalog: LoreHintCatalog | null | undefined): string | null {
+  if (!refId) return null;
+  const lower = refId.toLowerCase();
+  const map = catalog?.maps?.find((m) => m.id === refId);
+  if (map) return map.nameKey ? tServer(lang, map.nameKey, map.name) : map.name;
+  const mon = catalog?.monsters?.find((m) => m.id === refId);
+  if (mon) return tServer(lang, mon.nameKey, mon.name);
+  const quest = catalog?.quests?.find((q) => q.id === refId);
+  if (quest) return tServer(lang, `loc.qst.${lower}.title`, quest.title);
+  const skill = catalog?.skills?.find((s) => s.id === refId);
+  if (skill) return skill.name;
+  return (
+    tServerOrNull(lang, `loc.act.${lower}.title`) ??
+    tServerOrNull(lang, `loc.mon.${lower}.name`) ??
+    tServerOrNull(lang, `loc.map.${lower}.name`)
+  );
+}
+
+function inferHintKind(entry: LoreHintEntry): LoreHintKind {
+  switch (entry.unlockEvent) {
+    case "MonsterKilled":
+      return "defeat";
+    case "BossAggro":
+      return "confront";
+    case "AreaEntered":
+      return "explore";
+    case "QuestCompleted":
+      return "complete";
+    default:
+      break;
+  }
+  const ref = entry.unlockRefId.toUpperCase();
+  if (ref.startsWith("AR")) return "explore";
+  if (ref.startsWith("ACT")) return "reach";
+  if (ref.startsWith("QST")) return "complete";
+  if (ref.startsWith("SKL")) return "master";
+  if (/^S?B\d/.test(ref)) return "confront";
+  return "defeat";
+}
+
+/**
+ * Human-readable EN/VI unlock hint for a locked lore entry, e.g. "Defeat Ash Ghoul" / "Hạ gục Ash Ghoul".
+ * Never exposes the raw reference id; unresolved refs yield a generic discovery hint.
+ */
+export function formatLoreUnlockHint(
+  lang: UiLang,
+  entry: LoreHintEntry,
+  catalog: LoreHintCatalog | null | undefined
+): string {
+  const name = resolveLoreRefName(lang, entry.unlockRefId, catalog);
+  if (!name) return t(lang, "loreHintUnknown");
+  return t(lang, LORE_HINT_KEY[inferHintKind(entry)]).replace("{name}", name);
 }

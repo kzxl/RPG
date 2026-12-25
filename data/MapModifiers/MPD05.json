@@ -4,7 +4,7 @@
   "scope": "Loot",
   "modifier": {
     "id": "MPD05",
-    "type": "DamageMultiplier",
+    "type": "LootRarity",
     "mode": "More",
     "appliesTo": "Loot",
     "value": 1.5,

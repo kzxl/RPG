@@ -252,6 +252,9 @@ public sealed partial class GameSessionController
         return (true, targetTown, LastStatusToast);
     }
 
+    /// <summary>Explored fog per zone carried across saves; the current map's fog is merged in on every capture.</summary>
+    private readonly Dictionary<string, List<string>> _persistedZoneFog = new(StringComparer.Ordinal);
+
     public SaveModel CaptureSaveModel()
     {
         var slots = SkillBar.Select(kv => new SavedSkillSlotDto(kv.Key, kv.Value.SkillId, kv.Value.SupportIds.ToList())).ToList();
@@ -260,7 +263,10 @@ public sealed partial class GameSessionController
             slots, WorldMap, Achievements, UnlockedLoreIds, Rng, Clock, UiScalePercent,
             CurrencyStash, ComponentStash, FishboneTree, StoryFlags, CaptureQuestStates(),
             contentVersion: Catalog.ContentVersion,
-            contentHash: string.IsNullOrEmpty(Catalog.ContentHash) ? Catalog.ComputeContentHash() : Catalog.ContentHash);
+            contentHash: string.IsNullOrEmpty(Catalog.ContentHash) ? Catalog.ComputeContentHash() : Catalog.ContentHash,
+            previousZoneFog: _persistedZoneFog);
+        _persistedZoneFog.Clear();
+        foreach (var kv in model.ExploredZoneFog) _persistedZoneFog[kv.Key] = kv.Value.ToList();
         model.UnlockedWaypointIds = UnlockedWaypointIds.OrderBy(x => x, StringComparer.Ordinal).ToList();
         model.LastTownAreaId = LastTownAreaId;
         model.BestiaryKillCounts = BestiaryMastery.ExportKillCounts();
@@ -335,7 +341,16 @@ public sealed partial class GameSessionController
         IsCurrentSpireFloorCleared = false;
         UiScalePercent = model.UiScalePercent;
         Rng = restoredRng;
+        _persistedZoneFog.Clear();
+        if (model.ExploredZoneFog != null)
+        {
+            foreach (var kv in model.ExploredZoneFog)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null) _persistedZoneFog[kv.Key] = kv.Value.ToList();
+            }
+        }
         EnterArea(model.CurrentAreaId, Math.Max(1, WorldMap.HighestTierUnlocked));
+        SaveManager.RestoreExploredZoneFog(_persistedZoneFog, WorldMap.CurrentMapInstance);
         Player.RestoreFullResources();
         return warnings;
     }

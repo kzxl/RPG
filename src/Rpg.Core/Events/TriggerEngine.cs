@@ -41,6 +41,13 @@ public sealed class EventBus
         EventsThisTick = 0;
     }
 
+    /// <summary>True when a handler with <paramref name="triggerId"/> is registered (or pending registration).</summary>
+    public bool HasHandler(string triggerId)
+        => _handlers.Any(h => string.Equals(h.TriggerId, triggerId, StringComparison.Ordinal)) ||
+           _pendingAdds.Any(h => string.Equals(h.TriggerId, triggerId, StringComparison.Ordinal));
+
+    public int HandlerCount => _handlers.Count + _pendingAdds.Count;
+
     public void RegisterHandler(TriggerHandlerEntry entry)
     {
         if (_isDispatching)

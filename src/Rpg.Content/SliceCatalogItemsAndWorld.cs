@@ -161,21 +161,25 @@ internal static partial class SliceCatalogItemsAndWorld
             [
                 Mod("UNI001_HP", ModifierType.Health, ModifierMode.Added, "Health", 80f),
                 Mod("UNI001_BLK", ModifierType.BlockChance, ModifierMode.Added, "Shield", 18f),
-                Mod("UNI001_RES", ModifierType.AllElementalResistance, ModifierMode.Added, "All", 15f)
+                Mod("UNI001_RES", ModifierType.AllElementalResistance, ModifierMode.Added, "All", 15f),
+                // Build enabler (low-life): +30% More Damage while on Low Life (< 35%).
+                Mod("UNI001_VIGIL", ModifierType.DamageMultiplier, ModifierMode.More, "All", 0.30f) with { Condition = "WhileLowLife" }
             ],
             "He has not set it down in nineteen years. It still holds a gate that no one is coming to — and it would rather you did.");
 
         AddUnique(reg, "UNI002", "Vestment of the Rapt", "BASE011", 18, "WorldDrop", "MON002",
             [
                 Mod("UNI002_ES", ModifierType.EnergyShield, ModifierMode.Added, "EnergyShield", 65f),
-                Mod("UNI002_FIRE", ModifierType.DamageMultiplier, ModifierMode.More, "Fire", 0.22f),
+                // Rule changer: Ignites inherit the (converted) damage type of the skill that applied them.
+                Mod("UNI002_FIRE", ModifierType.DamageMultiplier, ModifierMode.More, "Fire", 0.22f) with { Keystone = KeystoneRule.IgniteInheritsSkillDamageType },
                 Mod("UNI002_MANA", ModifierType.Mana, ModifierMode.Added, "Mana", 45f)
             ],
             "Stitched from the rapt's first shroud and washed in ash that will not settle. The Choir says it will be worn once more — and not by the dead.");
 
         AddUnique(reg, "UNI003", "Oathbound Greathelm", "BASE008", 16, "WorldDrop", "MON004",
             [
-                Mod("UNI003_HP", ModifierType.Health, ModifierMode.Added, "Health", 70f),
+                // Rule changer: Mana-costed skills spend Life instead.
+                Mod("UNI003_HP", ModifierType.Health, ModifierMode.Added, "Health", 70f) with { Keystone = KeystoneRule.LifeAsResourceCost },
                 Mod("UNI003_EVA", ModifierType.Evasion, ModifierMode.Added, "Evasion", 120f)
             ],
             "The visor still locks. Inside, the plates have grown together where a face used to be — and the roster of the guard continues without him.");
@@ -184,14 +188,18 @@ internal static partial class SliceCatalogItemsAndWorld
             [
                 Mod("UNI004_DOT", ModifierType.DamageOverTime, ModifierMode.More, "Chaos", 0.25f),
                 Mod("UNI004_ACID", ModifierType.DamageMultiplier, ModifierMode.Increased, "Acid", 0.35f),
-                Mod("UNI004_CRIT", ModifierType.CriticalChance, ModifierMode.Added, "All", 8f)
+                // Rule changer: critical strikes apply ailments with double magnitude.
+                Mod("UNI004_CRIT", ModifierType.CriticalChance, ModifierMode.Added, "All", 8f) with { Keystone = KeystoneRule.CritsDoubleAilments }
             ],
             "Cut from a fang that kept growing after its owner died in the ash. It still wants to close on something; the wrist it lives on is the compromise.");
 
         AddUnique(reg, "UNI005", "Siren's Circuit", "BASE024", 15, "WorldDrop", "MON005",
             [
-                Mod("UNI005_LIT", ModifierType.DamageMultiplier, ModifierMode.Increased, "Lightning", 0.30f),
-                Mod("UNI005_CDR", ModifierType.CooldownReduction, ModifierMode.Reduced, "All", 0.12f)
+                // Rule changer: skills have no cooldown but double cast time.
+                Mod("UNI005_LIT", ModifierType.DamageMultiplier, ModifierMode.Increased, "Lightning", 0.30f) with { Keystone = KeystoneRule.NoCooldownDoubleCastTime },
+                Mod("UNI005_CDR", ModifierType.CooldownReduction, ModifierMode.Reduced, "All", 0.12f),
+                // Conditional: +20% More Lightning Damage against Shocked targets.
+                Mod("UNI005_SHOCKED", ModifierType.DamageMultiplier, ModifierMode.More, "Lightning", 0.20f) with { Condition = "TargetHasStatus:STE006" }
             ],
             "Lifted from a battlement where the air never stopped shouting. It hums before storms, before blades, and once before a word you were about to say.");
 
@@ -199,7 +207,10 @@ internal static partial class SliceCatalogItemsAndWorld
             [
                 Mod("UNI006_ALL", ModifierType.DamageMultiplier, ModifierMode.Increased, "All", 0.20f),
                 Mod("UNI006_STR", ModifierType.Strength, ModifierMode.Added, "Strength", 15f),
-                Mod("UNI006_DEX", ModifierType.Dexterity, ModifierMode.Added, "Dexterity", 15f)
+                Mod("UNI006_DEX", ModifierType.Dexterity, ModifierMode.Added, "Dexterity", 15f),
+                // Conditionals: +4% increased Damage per Poison stack on the target; +15% increased Damage if you crit recently.
+                Mod("UNI006_VENOM", ModifierType.DamageMultiplier, ModifierMode.Increased, "All", 0.04f) with { Condition = "PerStack:STE002" },
+                Mod("UNI006_RECENT", ModifierType.DamageMultiplier, ModifierMode.Increased, "All", 0.15f) with { Condition = "RecentlyCrit" }
             ],
             "Pried from a hand that kept working after the man stopped. On the finger it fits, small tasks become the only tasks that matter — old orders, worn smooth.");
     }

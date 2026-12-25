@@ -1,7 +1,7 @@
 namespace Rpg.Core.Items;
 
 /// <summary>
-/// Canonical Torchlight-style Flame Crystal economy definitions backed by exact integer FlameDust subunits.
+/// Canonical Flame Crystal economy definitions backed by exact integer FlameDust subunits.
 /// Preserves zero floating-point drift and maps legacy CurrencyOrbType names cleanly without breaking saves.
 /// </summary>
 public sealed record CanonicalCurrencyDef(
@@ -58,6 +58,77 @@ public static class FlameCrystalEconomy
         long burn = ComputeMarketBurnFee(grossAmount, feePercent);
         if (burn >= grossAmount) return grossAmount;
         return grossAmount - burn;
+    }
+
+    // ---- Crafting sinks (integer Flame Dust subunits) ----
+
+    /// <summary>Flame Dust cost per locked affix side on lock-aware crafts (annul / reforge).</summary>
+    public const long LockSideFeeDust = 2 * CrystalSubunit;
+
+    /// <summary>Base targeted bench fee; scaled by tier quality and item level.</summary>
+    public const long TargetedCraftBaseFeeDust = 50L;
+
+    /// <summary>
+    /// Targeted bench fee: base × tier multiplier (T3 = 1, T2 = 3, T1 = 10, worse tiers = 1)
+    /// plus 1 Dust per item level above 1. Pure integer math.
+    /// </summary>
+    public static long ComputeTargetedCraftFee(int targetTier, int itemLevel)
+    {
+        long tierMultiplier = targetTier switch
+        {
+            <= 1 => 10L,
+            2 => 3L,
+            _ => 1L
+        };
+        return TargetedCraftBaseFeeDust * tierMultiplier + Math.Max(0, itemLevel - 1);
+    }
+
+    /// <summary>Lock fee: <see cref="LockSideFeeDust"/> per locked side (0, 1 or 2 sides).</summary>
+    public static long ComputeLockCraftFee(bool lockPrefixes, bool lockSuffixes)
+        => ((lockPrefixes ? 1L : 0L) + (lockSuffixes ? 1L : 0L)) * LockSideFeeDust;
+
+    public static long ComputeLockCraftFee(CraftingLockFlags locks)
+        => ComputeLockCraftFee(locks.PrefixesLocked, locks.SuffixesLocked);
+
+    /// <summary>Debits <paramref name="cost"/> if affordable; returns false and leaves the balance untouched otherwise.</summary>
+    public static bool TryDebitDust(ref long balance, long cost)
+    {
+        if (cost < 0 || balance < cost) return false;
+        balance -= cost;
+        return true;
+    }
+
+    // ---- Endgame Sovereign Core & Relic Implicit Upgrade sinks ----
+
+    public const int MaxRelicImplicitRank = 5;
+    public const long BaseRelicImplicitUpgradeDust = 500L;
+
+    public static long ComputeRelicImplicitUpgradeCostDust(int currentRank)
+        => BaseRelicImplicitUpgradeDust * (1L << Math.Clamp(currentRank, 0, MaxRelicImplicitRank));
+
+    public static long ComputeAtlasNodeUnlockCostCores(int alreadyUnlockedCount)
+        => 1L + (Math.Max(0, alreadyUnlockedCount) / 3);
+
+    public static bool TryUpgradeRelicImplicit(ref long dustBalance, int currentRank, out int newRank, out long costPaid)
+    {
+        newRank = currentRank;
+        costPaid = 0L;
+        if (currentRank < 0 || currentRank >= MaxRelicImplicitRank) return false;
+        long cost = ComputeRelicImplicitUpgradeCostDust(currentRank);
+        if (!TryDebitDust(ref dustBalance, cost)) return false;
+        newRank = currentRank + 1;
+        costPaid = cost;
+        return true;
+    }
+
+    public static bool TryUnlockAtlasNodeWithCores(ref long sovereignCoreBalance, int alreadyUnlockedCount, out long coresPaid)
+    {
+        coresPaid = 0L;
+        long cost = ComputeAtlasNodeUnlockCostCores(alreadyUnlockedCount);
+        if (cost <= 0 || sovereignCoreBalance < cost) return false;
+        sovereignCoreBalance -= cost;
+        coresPaid = cost;
+        return true;
     }
 
     public static long GetSubunitValue(string? rawKey)

@@ -18,10 +18,12 @@ import { hydrateCurrencyCatalog } from "../game/currencyDisplay";
 import { cyclePerfOverlayMode, getGameSettings, persistGameSettings, subscribeGameSettings, updateGameSettings, type GameSettings } from "../game/gameSettings";
 import { playSfx } from "../game/soundEngine";
 import {
-  findPendingChapterForArea,
   markChapterSeen,
   PROLOGUE_CHAPTER,
+  resolveChapterTrigger,
+  unlockedChapterIds,
   type StoryChapterDef,
+  type StoryChapterId,
 } from "../game/story/actChapters";
 import { markAccountIntroSeen, shouldShowFirstLoginIntro } from "../game/story/prologue";
 import { preloadWorld } from "../game/worldPreload";
@@ -37,6 +39,7 @@ import {
 import { useGameHubSession, type HubNavigateScreen } from "../hooks/useGameHubSession";
 import { useGameLoop } from "../hooks/useGameLoop";
 import { getSavedLang, hydrateServerLocale, t, tServer, type UiLang } from "../i18n/uiText";
+import { OPEN_ATLAS_AREA_EVENT } from "./BestiaryCodexPanel";
 import { CharacterDrawer } from "./CharacterDrawer";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 import { CrucibleDrawer } from "./CrucibleDrawer";
@@ -245,6 +248,16 @@ export function GameView({ initialSession, userId, catalog, isFirstGameLogin = f
     void api.listPendingPayouts().then((items) => setPendingPayoutCount(items.length)).catch(() => {});
   }, []);
   const closeNpc = useCallback(() => setActiveNpc(null), []);
+
+  // Locked lore "View on Atlas" (Codex lives inside CharacterDrawer, so it broadcasts instead of prop-drilling).
+  useEffect(() => {
+    const onOpenAtlasArea = () => {
+      setMapTab("atlas");
+      setDrawer("map");
+    };
+    window.addEventListener(OPEN_ATLAS_AREA_EVENT, onOpenAtlasArea);
+    return () => window.removeEventListener(OPEN_ATLAS_AREA_EVENT, onOpenAtlasArea);
+  }, []);
   const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
 
   const refreshBuild = useCallback(async () => {
@@ -297,6 +310,7 @@ export function GameView({ initialSession, userId, catalog, isFirstGameLogin = f
       : null
   );
   const chapterAreaIdRef = useRef(initialSession.mapTerrain.areaId);
+  const chapterUnlockedRef = useRef<readonly StoryChapterId[]>(unlockedChapterIds(initialSession.build));
   const loadingOpaqueRef = useRef(true);
 
   const { terrain, setTerrain, tick, setTick, connected, hubRef, terrainRef, tickRef } = useGameHubSession({
@@ -438,13 +452,15 @@ export function GameView({ initialSession, userId, catalog, isFirstGameLogin = f
 
   useEffect(() => {
     if (loadingVisible || activeChapter) return;
-    if (terrain.areaId === chapterAreaIdRef.current) return;
+    const pending = resolveChapterTrigger({
+      characterId: initialSession.worldTick.characterId,
+      areaId: terrain.areaId,
+      prevAreaId: chapterAreaIdRef.current,
+      build,
+      prevUnlockedIds: chapterUnlockedRef.current,
+    });
     chapterAreaIdRef.current = terrain.areaId;
-    const pending = findPendingChapterForArea(
-      initialSession.worldTick.characterId,
-      terrain.areaId,
-      build
-    );
+    chapterUnlockedRef.current = unlockedChapterIds(build);
     if (pending) {
       setActiveChapter(pending);
     }
@@ -1206,7 +1222,8 @@ export function GameView({ initialSession, userId, catalog, isFirstGameLogin = f
               setDrawer("economy");
             } else if (screen === "Inventory") {
               void refreshBuild();
-              setDrawer("inventory");
+              // Inventory is a separate right-docked panel, not a center drawer.
+              openFromHub("inventory");
             } else if (screen === "Crucible") {
               void refreshBuild();
               setDrawer("crucible");

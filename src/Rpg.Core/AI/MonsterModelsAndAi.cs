@@ -47,6 +47,13 @@ public enum MonsterModScope
     Damage
 }
 
+/// <summary>
+/// Committed ground geometry of a monster attack telegraph. Circle is centered on the caster (legacy reach check);
+/// Cone and Line are anchored at the caster position and direction captured when the windup starts, so the
+/// target can dodge out of them perpendicularly before the cast resolves.
+/// </summary>
+public enum TelegraphShape { Circle, Cone, Line }
+
 public sealed record MonsterSkillEntry
 {
     public string SkillId { get; init; } = string.Empty;
@@ -61,6 +68,15 @@ public sealed record MonsterSkillEntry
     public DamageType DamageType { get; init; } = DamageType.Physical;
     public float ExecuteTargetHpBelow { get; init; } = 1.0f;
     public int UnlockPhase { get; init; } = 1;
+
+    /// <summary>Committed telegraph geometry; Circle keeps the responsive legacy reach check.</summary>
+    public TelegraphShape Shape { get; init; } = TelegraphShape.Circle;
+
+    /// <summary>Line/Cone length in meters; 0 derives from <see cref="MaxRangeMeters"/>.</summary>
+    public float TelegraphRadiusMeters { get; init; }
+
+    /// <summary>Line full width in meters, or Cone full arc in degrees; 0 uses the shape default.</summary>
+    public float TelegraphWidth { get; init; }
 }
 
 public sealed record MonsterModData
@@ -75,6 +91,18 @@ public sealed record MonsterModData
     public IReadOnlyList<string> ExcludedModIds { get; init; } = [];
     public int MinAreaLevel { get; init; } = 1;
     public float RewardBonusMultiplier { get; init; } = 0f;
+
+    /// <summary>Damage type of the on-death burst; null falls back to Fire (or Acid for Acid-tagged templates).</summary>
+    public DamageType? OnDeathExplosionDamageType { get; init; }
+
+    /// <summary>Burst damage as a multiple of the level-scaled template base damage; 0 disables the burst.</summary>
+    public float OnDeathExplosionMultiplier { get; init; }
+
+    /// <summary>Burst radius in meters; 0 disables the burst.</summary>
+    public float OnDeathExplosionRadiusMeters { get; init; }
+
+    /// <summary>Optional hazard id spawned at the death position.</summary>
+    public string? OnDeathHazardId { get; init; }
 }
 
 public sealed record MonsterData
@@ -157,6 +185,92 @@ public sealed class MonsterEntity
     public RareAffixRollResult? RarePack { get; set; }
     public float RewardExperienceMultiplier { get; set; } = 1.0f;
     public float RewardLootMultiplier { get; set; } = 1.0f;
+
+    public const float DefaultLineWidthMeters = 1.6f;
+    public const float DefaultConeArcDegrees = 70f;
+
+    /// <summary>Target ground position snapshotted when the current windup started.</summary>
+    public Vector2 CommittedTargetPos { get; set; }
+
+    /// <summary>Caster position snapshotted when the current windup started (Cone/Line anchor).</summary>
+    public Vector2 CommittedOrigin { get; set; }
+
+    /// <summary>Unit aim direction snapshotted when the current windup started.</summary>
+    public Vector2 CommittedDirection { get; set; } = Vector2.UnitX;
+
+    public TelegraphShape TelegraphShape { get; set; } = TelegraphShape.Circle;
+
+    /// <summary>Circle: hit reach around the caster. Cone/Line: length from the committed origin.</summary>
+    public float TelegraphRadius { get; set; }
+
+    /// <summary>Line: full width in meters. Cone: full arc in degrees. Circle: 0.</summary>
+    public float TelegraphWidth { get; set; }
+
+    public float TelegraphTotalSeconds { get; set; }
+
+    public bool HasDirectionalTelegraph => TelegraphShape != TelegraphShape.Circle;
+
+    /// <summary>Skill whose geometry is currently committed (null before the first windup).</summary>
+    public MonsterSkillEntry? CommittedSkill { get; private set; }
+
+    /// <summary>Snapshots the telegraph ground geometry on entering Windup so the resolution cannot track the target.</summary>
+    public void CommitTelegraph(MonsterSkillEntry skill, Vector2 targetPos)
+    {
+        CommittedSkill = skill;
+        var origin = Combatant.Position;
+        var toTarget = targetPos - origin;
+        CommittedOrigin = origin;
+        CommittedTargetPos = targetPos;
+        CommittedDirection = toTarget.LengthSquared() > 0.0001f ? Vector2.Normalize(toTarget) : Vector2.UnitX;
+        TelegraphShape = skill.Shape;
+        TelegraphTotalSeconds = MathF.Max(0.01f, skill.WindupMs / 1000f);
+        switch (skill.Shape)
+        {
+            case TelegraphShape.Line:
+                TelegraphRadius = skill.TelegraphRadiusMeters > 0f ? skill.TelegraphRadiusMeters : skill.MaxRangeMeters + 1.0f;
+                TelegraphWidth = skill.TelegraphWidth > 0f ? skill.TelegraphWidth : DefaultLineWidthMeters;
+                break;
+            case TelegraphShape.Cone:
+                TelegraphRadius = skill.TelegraphRadiusMeters > 0f ? skill.TelegraphRadiusMeters : skill.MaxRangeMeters + 0.6f;
+                TelegraphWidth = Math.Clamp(skill.TelegraphWidth > 0f ? skill.TelegraphWidth : DefaultConeArcDegrees, 5f, 360f);
+                break;
+            default:
+                TelegraphRadius = EnemyAiSystem.ComputeHitReachMeters(skill);
+                TelegraphWidth = 0f;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates whether <paramref name="point"/> lies inside the committed telegraph. Circle is measured from the
+    /// caster's current position (responsive legacy reach); Cone/Line use the geometry committed at windup start.
+    /// </summary>
+    public bool IsInsideCommittedTelegraph(Vector2 point)
+    {
+        switch (TelegraphShape)
+        {
+            case TelegraphShape.Line:
+            {
+                var rel = point - CommittedOrigin;
+                float along = Vector2.Dot(rel, CommittedDirection);
+                if (along < -0.5f || along > TelegraphRadius) return false;
+                float perp = MathF.Abs(CommittedDirection.X * rel.Y - CommittedDirection.Y * rel.X);
+                return perp <= TelegraphWidth * 0.5f;
+            }
+            case TelegraphShape.Cone:
+            {
+                var rel = point - CommittedOrigin;
+                float dist = rel.Length();
+                if (dist > TelegraphRadius) return false;
+                if (dist <= 0.5f) return true;
+                float cos = Vector2.Dot(rel / dist, CommittedDirection);
+                float halfArcRad = TelegraphWidth * 0.5f * (MathF.PI / 180f);
+                return cos >= MathF.Cos(halfArcRad);
+            }
+            default:
+                return Vector2.Distance(Combatant.Position, point) <= TelegraphRadius;
+        }
+    }
 
     public IReadOnlyDictionary<Guid, float> ThreatTable => _threatTable;
 
@@ -317,6 +431,14 @@ public sealed class MonsterEntity
     }
 
     public void ClearBreadcrumbs() => _breadcrumbCount = 0;
+
+    public void AddThreat(Guid targetId, float amount)
+    {
+        if (targetId == Guid.Empty || amount <= 0f) return;
+        _threatTable[targetId] = _threatTable.GetValueOrDefault(targetId, 0f) + amount;
+    }
+
+    public void RemoveThreat(Guid targetId) => _threatTable.Remove(targetId);
 
     public void DecayThreat(float dt)
     {

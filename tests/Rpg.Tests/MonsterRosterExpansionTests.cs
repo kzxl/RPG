@@ -32,7 +32,7 @@ public sealed class MonsterRosterExpansionTests
         Assert.Equal(12, runtimeCatalog.MapModifiers.Count);
         Assert.Equal(12, runtimeCatalog.MonsterInfrequents.Count);
         Assert.Equal(58, runtimeCatalog.LoreEntries.Count);
-        Assert.Equal(16, runtimeCatalog.Quests.Count);
+        Assert.Equal(19, runtimeCatalog.Quests.Count);
         Assert.Equal(15, runtimeCatalog.Npcs.Count);
 
         for (int i = 1; i <= 18; i++)

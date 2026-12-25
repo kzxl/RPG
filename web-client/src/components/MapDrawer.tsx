@@ -3,6 +3,7 @@ import { Compass, Home, Lock, RefreshCw, Shield, Skull, TowerControl, Users, X }
 import { api, ApiError } from "../api/client";
 import type {
   ActionWorldResponse,
+  CatalogLoreEntryDto,
   CatalogResponse,
   ChannelSummaryDto,
   InventoryAndBuildSnapshot,
@@ -14,7 +15,7 @@ import { getAreaDisplayName } from "../game/displayNames";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
-import { WorldAtlasGraph, type AtlasFilter } from "./WorldAtlasGraph";
+import { WorldAtlasGraph, deriveQuestPinAreaIds, type AtlasFilter } from "./WorldAtlasGraph";
 
 interface Props {
   instanceId: string;
@@ -31,6 +32,31 @@ interface Props {
 }
 
 const FILTER_OPTIONS: AtlasFilter[] = ["all", "campaign", "endgame", "bosses"];
+
+type AtlasMapEntry = CatalogResponse["maps"][number];
+
+export interface AreaLoreSummary {
+  unlocked: number;
+  total: number;
+  ratio: number;
+}
+
+/** Lore completion for an area: entries whose unlock ref is the area itself or its boss. */
+export function summarizeAreaLore(
+  map: Pick<AtlasMapEntry, "id" | "bossId">,
+  loreEntries: ReadonlyArray<Pick<CatalogLoreEntryDto, "id" | "unlockRefId">> | undefined,
+  unlockedLoreIds: readonly string[] | undefined
+): AreaLoreSummary {
+  const unlocked = new Set(unlockedLoreIds ?? []);
+  const related = (loreEntries ?? []).filter((e) => e.unlockRefId === map.id || (!!map.bossId && e.unlockRefId === map.bossId));
+  const got = related.filter((e) => unlocked.has(e.id)).length;
+  return { unlocked: got, total: related.length, ratio: related.length > 0 ? got / related.length : 0 };
+}
+
+const INSPECTOR_TEXT = {
+  en: { intel: "Zone Intel", lore: "Lore", boss: "Boss", lootReady: "Bonus loot available", lootClaimed: "First-clear loot claimed", biome: "Biome", landmark: "Landmark", questHere: "Quest target" },
+  vi: { intel: "Thông tin khu vực", lore: "Truyền thuyết", boss: "Trùm", lootReady: "Có phần thưởng thêm", lootClaimed: "Đã nhận thưởng lần đầu", biome: "Địa hình", landmark: "Địa danh", questHere: "Mục tiêu nhiệm vụ" },
+} as const;
 
 export function MapDrawer({
   instanceId,
@@ -232,6 +258,17 @@ export function MapDrawer({
   const selectedCleared = selectedMap ? build.clearedAreaIds.includes(selectedMap.id) : false;
   const selectedOnline = selectedMap ? currentChannel?.areaPopulation[selectedMap.id] ?? 0 : 0;
   const selectedPartyMembers = selectedMap ? partyMembers.filter((pm) => pm.areaId === selectedMap.id) : [];
+  const L = INSPECTOR_TEXT[lang === "vi" ? "vi" : "en"];
+  const questPinAreaIds = useMemo(() => deriveQuestPinAreaIds(build.quests), [build.quests]);
+  const selectedLore = useMemo(
+    () => (selectedMap ? summarizeAreaLore(selectedMap, catalog?.loreEntries, build.unlockedLoreIds) : null),
+    [selectedMap, catalog?.loreEntries, build.unlockedLoreIds]
+  );
+  const selectedBossName = useMemo(() => {
+    if (!selectedMap?.bossId) return null;
+    return catalog?.monsters?.find((m) => m.id === selectedMap.bossId)?.name ?? selectedMap.bossId;
+  }, [selectedMap, catalog?.monsters]);
+  const selectedIsQuestTarget = selectedMap ? questPinAreaIds.includes(selectedMap.id) : false;
   const canWarpToLeaderHere = Boolean(
     selectedMap &&
       selectedMap.id !== build.currentAreaId &&
@@ -472,6 +509,7 @@ export function MapDrawer({
                   filter={filter}
                   searchTerm={searchTerm}
                   lang={lang}
+                  questTargetAreaIds={questPinAreaIds}
                   onSelectArea={setSelectedAreaId}
                   onNodeContextMenu={(areaId, clientX, clientY) => {
                     setSelectedAreaId(areaId);
@@ -567,6 +605,30 @@ export function MapDrawer({
                             )}
                           </div>
                         </div>
+                      </div>
+
+                      <div className="satchel-section atlas-zone-intel">
+                        <div className="field-label no-margin">{L.intel}</div>
+                        <div className="filter-pills">
+                          {selectedIsQuestTarget && <span className="badge">{L.questHere}</span>}
+                          {selectedLore && (
+                            <span className="badge tabular" title={L.lore}>
+                              {L.lore}: {selectedLore.unlocked}/{selectedLore.total}
+                            </span>
+                          )}
+                          {selectedBossName && (
+                            <span className={`badge inline-icon-row ${selectedCleared ? "boss-cleared-copy" : "boss-active-copy"}`}>
+                              <Skull size={12} /> {L.boss}: {selectedBossName} · {selectedCleared ? L.lootClaimed : L.lootReady}
+                            </span>
+                          )}
+                          <span className="badge">{L.biome}: {selectedMap.tileset}</span>
+                          {selectedMap.layout && <span className="badge">{L.landmark}: {selectedMap.layout}</span>}
+                        </div>
+                        {selectedLore && selectedLore.total > 0 && (
+                          <div className="channel-load-track" aria-hidden="true">
+                            <div className="channel-load-fill" style={{ transform: `scaleX(${selectedLore.ratio})` }} />
+                          </div>
+                        )}
                       </div>
 
                       {selectedPartyMembers.length > 0 && (

@@ -21,9 +21,19 @@
       "enum": [
         "Linear",
         "Rooms",
-        "Hub",
         "ArenaSingle",
-        "Crossroads"
+        "Hub",
+        "Crossroads",
+        "CourtyardGrid",
+        "CanyonSplit",
+        "SpiralDescent"
+      ]
+    },
+    "sizePreset": {
+      "enum": [
+        "Small",
+        "Medium",
+        "Large"
       ]
     }
   }

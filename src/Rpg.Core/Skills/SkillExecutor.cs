@@ -3,6 +3,8 @@ using Rpg.Core.Combat;
 using Rpg.Core.Common;
 using Rpg.Core.Events;
 using Rpg.Core.Items;
+using Rpg.Core.Modifiers;
+using Rpg.Core.Stats;
 using Rpg.Core.Status;
 
 namespace Rpg.Core.Skills;
@@ -79,13 +81,15 @@ public sealed class SkillExecutor
             return false;
         }
 
-        if (!HasEnoughResource(caster, skill.ResourceType, composed.EffectiveResourceCost))
+        var resourceType = ResolveResourceType(caster, skill);
+        if (!HasEnoughResource(caster, resourceType, composed.EffectiveResourceCost))
         {
-            failureReason = $"Insufficient {skill.ResourceType} (need {composed.EffectiveResourceCost:F1}).";
+            failureReason = $"Insufficient {resourceType} (need {composed.EffectiveResourceCost:F1}).";
             return false;
         }
 
-        if (composed.EffectiveCastTime <= 0f)
+        float castTime = ResolveCastTime(caster, composed);
+        if (castTime <= 0f)
         {
             return true; // instant skill should execute directly via Execute()
         }
@@ -97,11 +101,24 @@ public sealed class SkillExecutor
             FishboneTree = fishboneTree,
             SocketedGems = socketedGems,
             StartedAt = clock.ElapsedSeconds,
-            CompletesAt = clock.ElapsedSeconds + composed.EffectiveCastTime,
+            CompletesAt = clock.ElapsedSeconds + castTime,
             TargetPosition = targetPosition
         };
         return true;
     }
+
+    /// <summary>`KeystoneRule.LifeAsResourceCost`: Mana-costed skills spend Life instead.</summary>
+    public static Stats.ResourceType ResolveResourceType(Combatant caster, SkillData skill)
+        => skill.ResourceType == Stats.ResourceType.Mana && caster.HasKeystone(Modifiers.KeystoneRule.LifeAsResourceCost)
+            ? Stats.ResourceType.Life
+            : skill.ResourceType;
+
+    /// <summary>`KeystoneRule.NoCooldownDoubleCastTime`: cooldowns are removed, cast time doubles.</summary>
+    public static float ResolveCastTime(Combatant caster, ComposedSkill composed)
+        => caster.HasKeystone(Modifiers.KeystoneRule.NoCooldownDoubleCastTime) ? composed.EffectiveCastTime * 2f : composed.EffectiveCastTime;
+
+    public static float ResolveCooldown(Combatant caster, ComposedSkill composed)
+        => caster.HasKeystone(Modifiers.KeystoneRule.NoCooldownDoubleCastTime) ? 0f : composed.EffectiveCooldown;
 
     public SkillExecutionResult TickCastAndExecuteIfReady(
         Combatant caster,
@@ -182,16 +199,18 @@ public sealed class SkillExecutor
             return new SkillExecutionResult { Success = false, FailureReason = "OnCooldown" };
         }
 
-        if (!HasEnoughResource(caster, skill.ResourceType, composed.EffectiveResourceCost))
+        var resourceType = ResolveResourceType(caster, skill);
+        if (!HasEnoughResource(caster, resourceType, composed.EffectiveResourceCost))
         {
-            return new SkillExecutionResult { Success = false, FailureReason = $"Insufficient{skill.ResourceType}" };
+            return new SkillExecutionResult { Success = false, FailureReason = $"Insufficient{resourceType}" };
         }
 
         // Commit resource & cooldown now that cast point succeeded (`11` §4.5)
-        SpendResource(caster, skill.ResourceType, composed.EffectiveResourceCost);
-        if (composed.EffectiveCooldown > 0f)
+        SpendResource(caster, resourceType, composed.EffectiveResourceCost);
+        float cooldown = ResolveCooldown(caster, composed);
+        if (cooldown > 0f)
         {
-            _cooldownReadyAt[(caster.Id, skill.Id)] = clock.ElapsedSeconds + composed.EffectiveCooldown;
+            _cooldownReadyAt[(caster.Id, skill.Id)] = clock.ElapsedSeconds + cooldown;
         }
         caster.MarkCombatAction(clock.ElapsedSeconds);
 
@@ -203,7 +222,7 @@ public sealed class SkillExecutor
         {
             Success = true,
             ResourceSpent = composed.EffectiveResourceCost,
-            CooldownApplied = composed.EffectiveCooldown
+            CooldownApplied = cooldown
         };
 
         if (!string.IsNullOrEmpty(skill.SummonId))
@@ -255,7 +274,13 @@ public sealed class SkillExecutor
         bool isAttack = skill.Tags.Contains("Attack", StringComparer.OrdinalIgnoreCase);
         bool isSpell = skill.Tags.Contains("Spell", StringComparer.OrdinalIgnoreCase);
         bool isArea = skill.Tags.Contains("Area", StringComparer.OrdinalIgnoreCase);
-        float baseHit = skill.BaseDamage + (isAttack ? weaponAverageDamage * skill.WeaponDamageMultiplier : 0f);
+
+        // `Slice 2A` Physical/Attack axis: weapon damage enters the Physical channel before skill conversions,
+        // so STR/Physical/Conversion affixes scale it. Pure spells (WeaponDamageMultiplier == 0) are unchanged.
+        float weaponPhysical = ResolveWeaponPhysicalDamage(skill, isAttack, weaponAverageDamage);
+        float baseHit = skill.BaseDamage + weaponPhysical;
+        var hitModifiers = BuildHitModifiers(composed.CombinedModifiers, weaponPhysical);
+        var conversionOverrides = skill.ConversionOverrides.Count > 0 ? skill.ConversionOverrides : null;
 
         float maxRange = ResolveCastRangeMeters(skill);
         var clampedTargetPos = ClampTargetToRange(caster.Position, targetPosition, maxRange);
@@ -268,6 +293,8 @@ public sealed class SkillExecutor
             if (!target.IsAlive) continue;
 
             float preModBaseForEffects = baseHit;
+            float maxHitDamageOnTarget = 0f;
+            bool anyCritOnTarget = false;
             for (int hitIdx = 0; hitIdx < hitLoops; hitIdx++)
             {
                 if (!target.IsAlive) break;
@@ -276,21 +303,29 @@ public sealed class SkillExecutor
                 {
                     var hitReq = new HitRequest
                     {
-                        BaseDamage = baseHit,
+                        BaseDamage = skill.BaseDamage,
                         DamageType = composed.EffectiveDamageType,
                         IsAttack = isAttack,
                         IsSpell = isSpell,
                         IsArea = isArea,
                         Tags = skill.Tags,
-                        ExtraModifiers = composed.CombinedModifiers
+                        ConversionOverrides = conversionOverrides,
+                        ExtraModifiers = hitModifiers
                     };
 
-                    var hit = DamagePipeline.CalculateHit(caster, target, hitReq, rng);
+                    var evalContext = BuildEvalContext(caster, target, dotManager, clock.ElapsedSeconds);
+                    var hit = DamagePipeline.CalculateHit(caster, target, hitReq, rng, evalContext);
                     preModBaseForEffects = hit.BaseDamage;
                     result.Hits.Add(hit);
 
                     if (hit.HitConfirmed)
                     {
+                        if (hit.IsCritical)
+                        {
+                            anyCritOnTarget = true;
+                            caster.MarkCriticalHit(clock.ElapsedSeconds);
+                        }
+                        maxHitDamageOnTarget = MathF.Max(maxHitDamageOnTarget, hit.FinalDamage);
                         target.MarkDamageTaken(clock.ElapsedSeconds);
                         if (!hit.Immune && hit.FinalDamage > 0f)
                         {
@@ -316,12 +351,51 @@ public sealed class SkillExecutor
             // Apply authored target-scoped skill effects on live targets
             if (target.IsAlive)
             {
-                ApplySkillEffects(caster, target, skill, composed, preModBaseForEffects, clock, dotManager, statusCatalog, result, selfOnly: false);
+                var effectContext = new EffectApplicationContext
+                {
+                    HitBaseDamage = preModBaseForEffects,
+                    HitFinalDamage = maxHitDamageOnTarget,
+                    SourceHitWasCritical = anyCritOnTarget,
+                    SkillDamageType = composed.EffectiveDamageType,
+                    ExtraModifiers = composed.CombinedModifiers,
+                    EvalContext = BuildEvalContext(caster, target, dotManager, clock.ElapsedSeconds),
+                    Rng = rng
+                };
+                ApplyEffects(caster, target, skill.Effects, effectContext, clock, dotManager, statusCatalog, result, selfOnly: false);
             }
         }
     }
 
-    private static void ApplySkillEffects(
+    /// <summary>Weapon damage routed into the Physical channel for Attack skills with a positive weapon multiplier.</summary>
+    public static float ResolveWeaponPhysicalDamage(SkillData skill, bool isAttack, float weaponAverageDamage)
+        => isAttack && skill.WeaponDamageMultiplier > 0f && weaponAverageDamage > 0f
+            ? weaponAverageDamage * skill.WeaponDamageMultiplier
+            : 0f;
+
+    private static IReadOnlyList<Modifier> BuildHitModifiers(IReadOnlyList<Modifier> combined, float weaponPhysical)
+    {
+        if (weaponPhysical <= 0f) return combined;
+        var list = new List<Modifier>(combined.Count + 1);
+        list.AddRange(combined);
+        list.Add(new Modifier
+        {
+            Id = "WEAPON_PHYS_BASE",
+            Type = ModifierType.DamageAdded,
+            Mode = ModifierMode.Added,
+            AppliesTo = nameof(DamageType.Physical),
+            Value = weaponPhysical
+        });
+        return list;
+    }
+
+    /// <summary>Builds the conditional-modifier context for <paramref name="caster"/> hitting <paramref name="target"/>.</summary>
+    public static ModifierEvalContext BuildEvalContext(Combatant caster, Combatant target, DoTManager dotManager, double nowSeconds)
+        => dotManager.BuildEvalContext(target.Id, caster.LifeRatio, caster.HasRecentlyCrit(nowSeconds));
+
+    /// <summary>
+    /// Legacy-compatible wrapper applying a skill's authored effects (self-only or target-only pass).
+    /// </summary>
+    public static void ApplySkillEffects(
         Combatant caster,
         Combatant target,
         SkillData skill,
@@ -333,14 +407,40 @@ public sealed class SkillExecutor
         SkillExecutionResult result,
         bool selfOnly)
     {
-        foreach (var eff in skill.Effects)
+        var ctx = new EffectApplicationContext
+        {
+            HitBaseDamage = hitBaseDamage,
+            SkillDamageType = composed.EffectiveDamageType,
+            ExtraModifiers = composed.CombinedModifiers
+        };
+        ApplyEffects(caster, target, skill.Effects, ctx, clock, dotManager, statusCatalog, result, selfOnly);
+    }
+
+    /// <summary>
+    /// Shared effect applicator used by skills and <c>TriggerRuntime</c>: honors `AilmentChance` (rolled on the
+    /// context <c>SeededRng</c>; Guaranteed effects and critical hits always apply), `AilmentEffect` magnitude,
+    /// Freeze duration scaling vs target max life (capped per rarity), and the DoT/ailment keystones.
+    /// </summary>
+    /// <param name="selfOnly">true = self/summon effects only; false = target effects only; null = every effect.</param>
+    public static void ApplyEffects(
+        Combatant caster,
+        Combatant target,
+        IReadOnlyList<SkillEffectDef> effects,
+        EffectApplicationContext context,
+        GameClock clock,
+        DoTManager dotManager,
+        IReadOnlyDictionary<string, StatusEffectDefinition> statusCatalog,
+        SkillExecutionResult? result,
+        bool? selfOnly)
+    {
+        foreach (var eff in effects)
         {
             bool isSelfEffect = eff.Target == EffectTarget.Self || eff.Kind == EffectKind.Summon;
-            if (isSelfEffect != selfOnly) continue;
+            if (selfOnly.HasValue && isSelfEffect != selfOnly.Value) continue;
 
             if (eff.Kind == EffectKind.Summon && !string.IsNullOrEmpty(eff.MonsterId))
             {
-                result.SpawnedSummonIds.Add(eff.MonsterId);
+                result?.SpawnedSummonIds.Add(eff.MonsterId);
                 continue;
             }
 
@@ -370,11 +470,30 @@ public sealed class SkillExecutor
             if (!statusCatalog.TryGetValue(eff.StatusId, out var statusDef)) continue;
 
             Combatant statusTarget = eff.Target == EffectTarget.Self ? caster : target;
+            bool isAilment = statusTarget.Id != caster.Id &&
+                             statusDef.Category is StatusCategory.DamageOverTime or StatusCategory.CrowdControl;
+
+            if (!RollApplication(caster, eff, statusDef, context))
+            {
+                continue;
+            }
+
+            // `KeystoneRule.IgniteInheritsSkillDamageType`: converted skills (e.g. FB_SKL001_L3 Chaos Fireball)
+            // ignite with the skill's effective damage type, scaling with that type's DoT multiplier.
+            if (statusDef.Id == IgniteStatusId &&
+                caster.HasKeystone(KeystoneRule.IgniteInheritsSkillDamageType) &&
+                statusDef.DamageType != context.SkillDamageType)
+            {
+                statusDef = statusDef with { DamageType = context.SkillDamageType };
+            }
+
+            float magnitude = isAilment ? ResolveAilmentMagnitude(caster, statusDef, context) : 1f;
+
             float dps = 0f;
             if (statusDef.Category == StatusCategory.DamageOverTime)
             {
                 bool useHitAilment = statusDef.AilmentShare > 0f && statusDef.BaseDps <= 0f;
-                float sourceBase = useHitAilment ? hitBaseDamage : statusDef.BaseDps;
+                float sourceBase = useHitAilment ? context.HitBaseDamage : statusDef.BaseDps;
                 dps = DamagePipeline.CalculateDoTDps(
                     sourceBase,
                     statusDef.AilmentShare,
@@ -382,17 +501,126 @@ public sealed class SkillExecutor
                     statusDef.DamageType,
                     caster,
                     statusTarget,
-                    composed.CombinedModifiers);
+                    context.ExtraModifiers,
+                    context.EvalContext,
+                    context.SourceHitWasCritical);
             }
 
-            dotManager.ApplyStatus(
+            float? durationOverride = eff.DurationSeconds > 0f ? eff.DurationSeconds : null;
+            bool durationScaled = false;
+            if (isAilment && IsFreezeStatus(statusDef))
+            {
+                durationOverride = DoTManager.ResolveFreezeDuration(
+                    durationOverride ?? statusDef.DurationSeconds,
+                    context.HitFinalDamage,
+                    statusTarget.MaxHealth,
+                    statusTarget.Kind,
+                    magnitude);
+                durationScaled = true;
+            }
+
+            bool applied = dotManager.ApplyStatus(
                 statusDef,
                 caster,
                 statusTarget,
                 dps,
                 clock.ElapsedSeconds,
-                eff.DurationSeconds > 0f ? eff.DurationSeconds : null);
+                durationOverride,
+                ailmentEffectMultiplier: isAilment && !durationScaled ? magnitude : 1f,
+                durationAlreadyScaled: durationScaled);
+            if (applied)
+            {
+                result?.AppliedStatusIds.Add(statusDef.Id);
+            }
         }
+    }
+
+    public const string IgniteStatusId = "STE001";
+    public const string FreezeStatusId = "STE005";
+
+    /// <summary>Default per-hit ailment chance used when a non-guaranteed effect authors no explicit chance.</summary>
+    public const float DefaultNonGuaranteedAilmentChance = 0.25f;
+
+    private static bool IsFreezeStatus(StatusEffectDefinition def) => def.Id == FreezeStatusId || def.AppliesFreeze;
+
+    /// <summary>
+    /// Resolves whether an ApplyStatus effect lands. Guaranteed (<c>ApplyChance &gt;= 1</c>) effects and critical hits always apply.
+    /// Otherwise chance = (base + Σ Added AilmentChance) × (1 + Σ Increased − Σ Reduced), rolled on the context <c>SeededRng</c>.
+    /// </summary>
+    public static bool RollApplication(Combatant caster, SkillEffectDef eff, StatusEffectDefinition statusDef, EffectApplicationContext context)
+    {
+        if (eff.ApplyChance >= 1f || context.SourceHitWasCritical) return true;
+
+        float chance = ResolveAilmentChance(caster, eff, statusDef, context);
+        if (chance >= 1f) return true;
+        if (chance <= 0f) return false;
+        if (context.Rng == null) return chance >= 0.5f;
+        return context.Rng.NextFloat() < chance;
+    }
+
+    public static float ResolveAilmentChance(Combatant caster, SkillEffectDef eff, StatusEffectDefinition statusDef, EffectApplicationContext context)
+    {
+        float baseChance = eff.ApplyChance > 0f ? eff.ApplyChance : DefaultNonGuaranteedAilmentChance;
+        float added = 0f;
+        float inc = 0f;
+        foreach (var mod in EnumerateAilmentMods(caster, context, ModifierType.AilmentChance, statusDef))
+        {
+            switch (mod.Mode)
+            {
+                case ModifierMode.Added: added += mod.Value > 1f ? mod.Value / 100f : mod.Value; break;
+                case ModifierMode.Increased:
+                case ModifierMode.More: inc += mod.Value; break;
+                case ModifierMode.Reduced:
+                case ModifierMode.Less: inc -= mod.Value; break;
+            }
+        }
+
+        return Math.Clamp((baseChance + added) * MathF.Max(0f, 1f + inc), 0f, 1f);
+    }
+
+    /// <summary>
+    /// Ailment magnitude multiplier: (1 + Σ Increased AilmentEffect − Σ Reduced) × Π More/Less, doubled on critical hits
+    /// under `KeystoneRule.CritsDoubleAilments`.
+    /// </summary>
+    public static float ResolveAilmentMagnitude(Combatant caster, StatusEffectDefinition statusDef, EffectApplicationContext context)
+    {
+        float inc = 0f;
+        float more = 1f;
+        foreach (var mod in EnumerateAilmentMods(caster, context, ModifierType.AilmentEffect, statusDef))
+        {
+            switch (mod.Mode)
+            {
+                case ModifierMode.Added:
+                case ModifierMode.Increased: inc += mod.Value; break;
+                case ModifierMode.Reduced: inc -= mod.Value; break;
+                case ModifierMode.More: more *= 1f + mod.Value; break;
+                case ModifierMode.Less: more *= MathF.Max(0f, 1f - mod.Value); break;
+            }
+        }
+
+        float magnitude = MathF.Max(0f, 1f + inc) * more;
+        if (context.SourceHitWasCritical && caster.HasKeystone(KeystoneRule.CritsDoubleAilments))
+        {
+            magnitude *= 2f;
+        }
+
+        return magnitude;
+    }
+
+    private static List<Modifier> EnumerateAilmentMods(Combatant caster, EffectApplicationContext context, ModifierType type, StatusEffectDefinition statusDef)
+    {
+        string[] categories = ["All", "Ailment", statusDef.Id, statusDef.DamageType.ToString()];
+        var pool = ModifierEngine.ResolveConditional(caster.GetActiveModifiers(), context.EvalContext);
+        pool.AddRange(ModifierEngine.ResolveConditional(context.ExtraModifiers, context.EvalContext));
+        var matches = new List<Modifier>();
+        foreach (var mod in pool)
+        {
+            if (mod.Type != type) continue;
+            if (!ModifierEngine.MatchesCategory(mod.AppliesTo, categories)) continue;
+            matches.Add(mod);
+        }
+
+        return matches;
     }
 
     private static List<Combatant> SelectTargets(

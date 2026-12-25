@@ -24,6 +24,73 @@ public sealed partial class EnemyAiSystem
     public static float BasicAttackIntervalSeconds(MonsterData template)
         => BasicAttackIntervalScale / MathF.Max(0.2f, template.AttackSpeed);
 
+    /// <summary>Records threat from <paramref name="targetId"/> onto <paramref name="monster"/> (ignores non-positive values).</summary>
+    public static void RecordThreat(MonsterEntity monster, Guid targetId, float amount)
+        => monster.AddThreat(targetId, amount);
+
+    /// <summary>Prunes dead/missing targets from a monster's threat table and selects the highest-threat alive target (proximity tie-break).</summary>
+    public static Combatant SelectThreatTarget(MonsterEntity monster, IReadOnlyList<Combatant> candidates, Combatant fallback)
+    {
+        var aliveIds = new HashSet<Guid>();
+        foreach (var c in candidates)
+        {
+            if (c.IsAlive && !c.IsImmuneToDamage) aliveIds.Add(c.Id);
+        }
+
+        if (monster.ThreatTable.Count > 0)
+        {
+            foreach (var stale in monster.ThreatTable.Keys.Where(id => !aliveIds.Contains(id)).ToList())
+            {
+                monster.RemoveThreat(stale);
+            }
+        }
+
+        Combatant? best = null;
+        float bestThreat = -1f;
+        float bestDistSq = float.MaxValue;
+        foreach (var c in candidates)
+        {
+            if (!c.IsAlive || c.IsImmuneToDamage) continue;
+            float threat = monster.ThreatTable.GetValueOrDefault(c.Id, 0f);
+            float distSq = Vector2.DistanceSquared(monster.Combatant.Position, c.Position);
+            if (threat > bestThreat + 0.001f || (MathF.Abs(threat - bestThreat) <= 0.001f && distSq < bestDistSq))
+            {
+                best = c;
+                bestThreat = threat;
+                bestDistSq = distSq;
+            }
+        }
+
+        return best ?? fallback;
+    }
+
+    /// <summary>Multi-occupant overload selecting each monster's target via threat table with proximity tie-break.</summary>
+    public List<AiIntent> Tick(
+        float dt,
+        GameClock clock,
+        IReadOnlyList<Combatant> targets,
+        IReadOnlyList<MonsterEntity> monsters,
+        SeededRng rng,
+        EventBus events,
+        Func<Vector2, Vector2, bool>? hasLineOfSight = null,
+        BossController? bossController = null,
+        Func<Vector2, Vector2, Vector2>? resolveMove = null,
+        Func<Vector2, float, Vector2>? findNearestWalkable = null,
+        Func<Vector2, bool>? isInsideBossArena = null)
+    {
+        if (targets.Count == 0) return [];
+        Combatant fallback = targets[0];
+        var combined = new List<AiIntent>();
+        var single = new MonsterEntity[1];
+        foreach (var m in monsters)
+        {
+            var chosen = SelectThreatTarget(m, targets, fallback);
+            single[0] = m;
+            combined.AddRange(Tick(dt, clock, chosen, single, rng, events, hasLineOfSight, bossController, resolveMove, findNearestWalkable, isInsideBossArena));
+        }
+        return combined;
+    }
+
     public List<AiIntent> Tick(
         float dt,
         GameClock clock,
@@ -207,6 +274,7 @@ public sealed partial class EnemyAiSystem
                     if (selectedSkill != null)
                     {
                         monster.PendingSkill = selectedSkill;
+                        monster.CommitTelegraph(selectedSkill, player.Position);
                         monster.StateRemainingSeconds = Math.Max(0.01f, selectedSkill.WindupMs / 1000f);
                         TransitionState(monster, MonsterAiState.Windup, intents);
                     }
@@ -224,6 +292,7 @@ public sealed partial class EnemyAiSystem
                             DamageType = DamageType.Physical
                         };
                         monster.PendingSkill = basicSkill;
+                        monster.CommitTelegraph(basicSkill, player.Position);
                         monster.StateRemainingSeconds = basicSkill.WindupMs / 1000f;
                         TransitionState(monster, MonsterAiState.Windup, intents);
                     }
@@ -275,7 +344,10 @@ public sealed partial class EnemyAiSystem
                             }
 
                             bool isSelfOrSupport = castSkill.DamageScale <= 0f;
-                            bool inReach = distToPlayer <= ComputeHitReachMeters(castSkill);
+                            // Committed ground geometry (`Circle` = responsive caster reach; `Cone`/`Line` = dodgeable snapshot).
+                            if (!ReferenceEquals(monster.CommittedSkill, castSkill))
+                                monster.CommitTelegraph(castSkill, player.Position);
+                            bool inReach = monster.IsInsideCommittedTelegraph(player.Position);
                             bool hasLos = hasLineOfSight == null || hasLineOfSight(monster.Combatant.Position, player.Position);
                             if (isSelfOrSupport || (inReach && hasLos))
                             {

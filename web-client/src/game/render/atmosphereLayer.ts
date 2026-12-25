@@ -3,6 +3,11 @@ import type { GameSettings } from "../gameSettings";
 import { BIOME_VISUAL_PROFILES, resolveBiomeProfile } from "./biomeVisuals";
 import { getCanvasTheme } from "./themeTokens";
 
+export interface AtmosphereLayerOptions {
+  /** Skip 2D canvas motes when the GPU particle container renders motes instead. */
+  suppressMotes?: boolean;
+}
+
 export function renderAtmosphereLayer(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -10,12 +15,13 @@ export function renderAtmosphereLayer(
   elapsed: number,
   terrain: MapTerrainSnapshot,
   settings: GameSettings,
-  cam: Vec2Dto = { x: 0, y: 0 }
+  cam: Vec2Dto = { x: 0, y: 0 },
+  options?: AtmosphereLayerOptions
 ): void {
   const theme = getCanvasTheme();
   const profile = BIOME_VISUAL_PROFILES[resolveBiomeProfile(terrain.areaId, terrain.tileset)];
   const level = settings.vfxLevel;
-  const moteCount = level === "low" ? 12 : level === "medium" ? 28 : 48;
+  const moteCount = options?.suppressMotes ? 0 : level === "low" ? 12 : level === "medium" ? 28 : 48;
   const wispCount = level === "low" ? 4 : level === "medium" ? 10 : 18;
   const isStorm = profile.ambientKind === "storm";
   const isFrost = profile.ambientKind === "frost";

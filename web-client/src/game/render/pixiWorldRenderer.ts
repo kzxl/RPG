@@ -292,6 +292,8 @@ class PixiWorldRendererImpl implements WorldRenderer {
 
     // 1. Render deterministic world + lighting into offscreen staging canvas, flush crisp HiDPI World-UI onto hostCanvas
     this.worldCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const highQuality = settings.vfxLevel === "high";
+    const particleBudget = highQuality ? 260 : settings.vfxLevel === "medium" ? 110 : 0;
     renderArena(
       this.worldCtx,
       w,
@@ -304,20 +306,19 @@ class PixiWorldRendererImpl implements WorldRenderer {
       settings,
       frame.npcs,
       frame.npcQuestMarkers,
-      uiCtx
+      uiCtx,
+      particleBudget > 0
     );
     this.worldSource.update();
 
     // 2. Update GPU biome LUT, heat-haze displacement & GPU atmospheric particles
     const biome = resolveBiomeProfile(terrain?.areaId, terrain?.tileset);
-    const highQuality = settings.vfxLevel === "high";
     this.syncBiomeShaders(biome, highQuality);
     if (highQuality && this.dispFilter.scale.x > 0) {
       this.dispSprite.x = (elapsed * 18) % 128;
       this.dispSprite.y = (elapsed * 32) % 128;
     }
 
-    const particleBudget = settings.vfxLevel === "high" ? 260 : settings.vfxLevel === "medium" ? 110 : 0;
     this.syncParticles(particleBudget, w, h, biome);
 
     const cam = state.smoothCamera ?? state.smoothPlayer ?? tick?.player.position ?? { x: 0, y: 0 };

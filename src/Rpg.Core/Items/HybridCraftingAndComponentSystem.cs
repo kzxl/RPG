@@ -266,31 +266,226 @@ public static class HybridCraftingAndComponentSystem
             roll -= w;
         }
 
-        var eligibleTier = chosen.Tiers
-            .Where(t => t.ItemLevel <= item.ItemLevel && t.TierNumber >= minTierNum && t.TierNumber <= maxTierNum)
-            .OrderBy(t => t.TierNumber)
-            .FirstOrDefault()
-            ?? chosen.Tiers.Where(t => t.TierNumber >= minTierNum && t.TierNumber <= maxTierNum).OrderByDescending(t => t.TierNumber).FirstOrDefault()
-            ?? chosen.Tiers.OrderByDescending(t => t.TierNumber).First();
+        var eligibleTier = SelectWeightedTier(chosen, item.ItemLevel, minTierNum, maxTierNum, rng);
+        if (eligibleTier == null)
+            return false;
 
-        float rolledVal = MathF.Round(rng.NextRange(eligibleTier.Min, eligibleTier.Max), 3);
-        if (eligibleTier.Max >= 2f) rolledVal = MathF.Round(rolledVal);
-
-        var targetList = slot == AffixSlotKind.Prefix ? item.Prefixes : item.Suffixes;
         string groupKey = string.IsNullOrWhiteSpace(chosen.StatGroup) ? chosen.Id : chosen.StatGroup;
         usedStatGroups.Add(groupKey);
-        targetList.Add(new RolledAffixInstance(
-            chosen.Id,
-            chosen.DisplayName,
-            chosen.Slot,
-            chosen.Scope,
-            eligibleTier.TierNumber,
-            chosen.ModifierTemplate with
-            {
-                Id = $"MOD_{chosen.Id}_{targetList.Count}",
-                Value = rolledVal
-            }));
-
+        AddRolledAffix(item, chosen, eligibleTier, rng);
         return true;
     }
+
+    private static RolledAffixInstance AddRolledAffix(ItemInstance item, AffixData affix, AffixTierData tier, SeededRng rng)
+    {
+        float rolledVal = MathF.Round(rng.NextRange(tier.Min, tier.Max), 3);
+        if (tier.Max >= 2f) rolledVal = MathF.Round(rolledVal);
+
+        var targetList = affix.Slot == AffixSlotKind.Prefix ? item.Prefixes : item.Suffixes;
+        var rolled = new RolledAffixInstance(
+            affix.Id,
+            affix.DisplayName,
+            affix.Slot,
+            affix.Scope,
+            tier.TierNumber,
+            affix.ModifierTemplate with
+            {
+                Id = $"MOD_{affix.Id}_{targetList.Count}",
+                Value = rolledVal
+            });
+        targetList.Add(rolled);
+        return rolled;
+    }
+
+    // ---------------------------------------------------------------------
+    // Weighted tier rolling
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Relative weight of a tier for the given item level. Lower-quality tiers (higher TierNumber) carry a larger
+    /// base weight; T1/T2 gain weight as the item level exceeds the tier's required item level, so top tiers become
+    /// chaseable rather than guaranteed. All values are integers (deterministic, no float drift).
+    /// </summary>
+    public static int GetTierRollWeight(AffixTierData tier, int itemLevel)
+    {
+        int overLevel = Math.Max(0, itemLevel - tier.ItemLevel);
+        return tier.TierNumber switch
+        {
+            <= 1 => Math.Max(10, 10 + overLevel),
+            2 => 25 + overLevel / 2,
+            3 => 45,
+            _ => 60
+        };
+    }
+
+    /// <summary>
+    /// Selects a tier inside [minTierNum, maxTierNum] whose required item level is met, using
+    /// <see cref="GetTierRollWeight"/> weights drawn from <paramref name="rng"/>. Falls back to the worst tier in the
+    /// window (or the worst tier overall) when the item level is too low, consuming no RNG in that case.
+    /// </summary>
+    public static AffixTierData? SelectWeightedTier(AffixData affix, int itemLevel, int minTierNum, int maxTierNum, SeededRng rng)
+    {
+        if (affix.Tiers.Count == 0)
+            return null;
+
+        var eligible = affix.Tiers
+            .Where(t => t.ItemLevel <= itemLevel && t.TierNumber >= minTierNum && t.TierNumber <= maxTierNum)
+            .OrderBy(t => t.TierNumber)
+            .ToList();
+
+        if (eligible.Count == 0)
+        {
+            return affix.Tiers.Where(t => t.TierNumber >= minTierNum && t.TierNumber <= maxTierNum).OrderByDescending(t => t.TierNumber).FirstOrDefault()
+                ?? affix.Tiers.OrderByDescending(t => t.TierNumber).First();
+        }
+
+        if (eligible.Count == 1)
+            return eligible[0];
+
+        int total = 0;
+        foreach (var t in eligible) total += GetTierRollWeight(t, itemLevel);
+        int roll = rng.NextInt(0, total);
+        foreach (var t in eligible)
+        {
+            int w = GetTierRollWeight(t, itemLevel);
+            if (roll < w) return t;
+            roll -= w;
+        }
+        return eligible[^1];
+    }
+
+    // ---------------------------------------------------------------------
+    // Annul / lock-aware reforge / targeted Flame Dust bench
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Removes exactly one random unlocked affix. Ashmarked Relic implicits and the socketed component are preserved.
+    /// </summary>
+    public static AnnulAffixResult AnnulRandomAffix(ItemInstance item, SeededRng rng, bool lockPrefixes = false, bool lockSuffixes = false)
+    {
+        if (item.Rarity == ItemRarity.Unique)
+            return new AnnulAffixResult(false, "Cannot annul affixes on Unique items.", null);
+
+        var candidates = new List<RolledAffixInstance>();
+        if (!lockPrefixes) candidates.AddRange(item.Prefixes);
+        if (!lockSuffixes) candidates.AddRange(item.Suffixes);
+
+        if (candidates.Count == 0)
+            return new AnnulAffixResult(false, "No unlocked affix available to annul.", null);
+
+        var removed = candidates[rng.NextInt(0, candidates.Count)];
+        if (removed.Slot == AffixSlotKind.Prefix) item.Prefixes.Remove(removed);
+        else item.Suffixes.Remove(removed);
+
+        item.DisplayName = BuildDisplayName(item);
+        return new AnnulAffixResult(true, $"Annulled {removed.DisplayName} (T{removed.TierNumber}) from {item.DisplayName}.", removed);
+    }
+
+    /// <summary>
+    /// Sundering-Ember-style reforge of a Rare item that keeps the locked affix side(s) intact.
+    /// Locking both sides is rejected. On failure the item is left unchanged.
+    /// </summary>
+    public static CraftingActionResult ReforgeRespectingLocks(
+        ItemInstance item,
+        IReadOnlyList<AffixData> affixPool,
+        SeededRng rng,
+        bool lockPrefixes = false,
+        bool lockSuffixes = false,
+        IReadOnlyList<CraftingOrbRuleDef>? rules = null)
+    {
+        if (lockPrefixes && lockSuffixes)
+            return new CraftingActionResult(false, "Cannot reforge with both affix sides locked.");
+
+        var (canApply, reason) = CanApplyOrb(item, CurrencyOrbType.Chaos, rules);
+        if (!canApply)
+            return new CraftingActionResult(false, reason);
+
+        var rule = ResolveRule(CurrencyOrbType.Chaos, rules)!;
+        var prevPrefixes = item.Prefixes.ToList();
+        var prevSuffixes = item.Suffixes.ToList();
+
+        if (!lockPrefixes) item.Prefixes.Clear();
+        if (!lockSuffixes) item.Suffixes.Clear();
+        var usedStatGroups = BuildUsedStatGroups(item, affixPool);
+
+        int rolled = 0;
+        if (!lockPrefixes)
+        {
+            RollMultipleAffixes(item, affixPool, AffixSlotKind.Prefix, rule.TargetPrefixes, rule.MinTier, rule.MaxTier, usedStatGroups, rng);
+            rolled += item.Prefixes.Count;
+        }
+        if (!lockSuffixes)
+        {
+            RollMultipleAffixes(item, affixPool, AffixSlotKind.Suffix, rule.TargetSuffixes, rule.MinTier, rule.MaxTier, usedStatGroups, rng);
+            rolled += item.Suffixes.Count;
+        }
+
+        int expected = (lockPrefixes ? 0 : rule.TargetPrefixes) + (lockSuffixes ? 0 : rule.TargetSuffixes);
+        if (rolled == 0 && expected > 0)
+        {
+            item.Prefixes.Clear();
+            item.Prefixes.AddRange(prevPrefixes);
+            item.Suffixes.Clear();
+            item.Suffixes.AddRange(prevSuffixes);
+            return new CraftingActionResult(false, $"No eligible affixes available for {rule.DisplayName}.");
+        }
+
+        item.DisplayName = BuildDisplayName(item);
+        string lockText = lockPrefixes ? " (prefixes locked)" : lockSuffixes ? " (suffixes locked)" : string.Empty;
+        return new CraftingActionResult(true, $"Applied {rule.DisplayName}{lockText} -> {item.DisplayName} [{item.Rarity}].");
+    }
+
+    /// <summary>
+    /// Flame Dust bench: adds the exact chosen affix at <paramref name="targetTier"/> without wiping existing affixes.
+    /// The tier must lie within the bench window (T<see cref="TargetedCraftBestTier"/>–T<see cref="TargetedCraftWorstTier"/>)
+    /// and its item-level requirement must be met. Dust is debited only on success; on failure neither the item nor
+    /// the balance is mutated.
+    /// </summary>
+    public static TargetedCraftResult CraftTargetedAffix(
+        ItemInstance item,
+        AffixData affix,
+        int targetTier,
+        long dustCost,
+        ref long flameDustBalance,
+        SeededRng rng)
+    {
+        if (item.Rarity == ItemRarity.Unique)
+            return TargetedCraftResult.Fail("Cannot bench-craft Unique items.");
+        if (item.Rarity == ItemRarity.Common)
+            return TargetedCraftResult.Fail("Bench crafting requires a Magic or Rare item.");
+        if (dustCost < 0)
+            return TargetedCraftResult.Fail("Dust cost cannot be negative.");
+        if (targetTier < TargetedCraftBestTier || targetTier > TargetedCraftWorstTier)
+            return TargetedCraftResult.Fail($"Bench can only craft tiers T{TargetedCraftBestTier}-T{TargetedCraftWorstTier}.");
+
+        var tier = affix.Tiers.FirstOrDefault(t => t.TierNumber == targetTier);
+        if (tier == null)
+            return TargetedCraftResult.Fail($"{affix.DisplayName} has no T{targetTier}.");
+        if (tier.ItemLevel > item.ItemLevel)
+            return TargetedCraftResult.Fail($"T{targetTier} {affix.DisplayName} requires item level {tier.ItemLevel}.");
+
+        if (affix.Tags.Count > 0 && !affix.Tags.Any(t => item.BaseItem.AffixTags.Contains(t, StringComparer.OrdinalIgnoreCase)))
+            return TargetedCraftResult.Fail($"{affix.DisplayName} cannot roll on {item.BaseItem.Slot} items.");
+
+        var sideList = affix.Slot == AffixSlotKind.Prefix ? item.Prefixes : item.Suffixes;
+        int sideCap = affix.Slot == AffixSlotKind.Prefix ? MaxRarePrefixes : MaxRareSuffixes;
+        if (sideList.Count >= sideCap)
+            return TargetedCraftResult.Fail($"No open {affix.Slot} slot.");
+
+        bool alreadyPresent = item.Prefixes.Concat(item.Suffixes).Any(a =>
+            string.Equals(a.AffixId, affix.Id, StringComparison.OrdinalIgnoreCase));
+        if (alreadyPresent)
+            return TargetedCraftResult.Fail($"Item already has a {affix.DisplayName} modifier.");
+
+        if (flameDustBalance < dustCost)
+            return TargetedCraftResult.Fail($"Insufficient Flame Dust ({flameDustBalance}/{dustCost}).");
+
+        flameDustBalance -= dustCost;
+        var rolled = AddRolledAffix(item, affix, tier, rng);
+        item.DisplayName = BuildDisplayName(item);
+        return new TargetedCraftResult(true, $"Bench-crafted T{targetTier} {affix.DisplayName} for {dustCost} Flame Dust.", rolled, dustCost);
+    }
+
+    public const int TargetedCraftBestTier = 2;
+    public const int TargetedCraftWorstTier = 3;
 }

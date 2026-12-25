@@ -6,6 +6,6 @@
   "introKey": "",
   "unlockEvent": "Manual",
   "unlockRefId": "ACT01",
-  "hidden": false,
+  "hidden": true,
   "maxWords": 80
 }

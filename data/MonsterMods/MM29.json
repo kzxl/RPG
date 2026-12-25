@@ -30,5 +30,9 @@
     "MM28"
   ],
   "minAreaLevel": 10,
-  "rewardBonusMultiplier": 0.14
+  "rewardBonusMultiplier": 0.14,
+  "onDeathExplosionDamageType": "Acid",
+  "onDeathExplosionMultiplier": 1.15,
+  "onDeathExplosionRadiusMeters": 3.6,
+  "onDeathHazardId": null
 }

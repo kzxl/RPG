@@ -21,6 +21,9 @@ public sealed record PassiveNodeData
     public IReadOnlyList<string> AlternativeNodes { get; init; } = [];
     public IReadOnlyList<Modifier> Modifiers { get; init; } = [];
     public bool IsKeystone { get; init; }
+
+    /// <summary>Rule-changing keystone flags granted while this node is allocated.</summary>
+    public KeystoneRule KeystoneRule { get; init; }
     public float UiX { get; init; }
     public float UiY { get; init; }
 }
@@ -170,13 +173,16 @@ public sealed class PassiveTree
     public void SyncToCharacter(Combatant character)
     {
         var mods = new List<Modifier>();
+        var keystones = KeystoneRule.None;
         foreach (var id in _allocated)
         {
             if (_catalog.TryGetValue(id, out var node))
             {
                 mods.AddRange(node.Modifiers);
+                keystones |= node.KeystoneRule;
             }
         }
+        character.SetPassiveKeystoneRules(keystones);
         character.SetPassiveModifiers(mods);
     }
 }

@@ -24,6 +24,22 @@ public sealed record CraftingOrbRuleDef(
     bool PreserveAshmarkedRelic = true,
     bool PreserveComponent = true);
 
+/// <summary>Affix-side lock state used by lock-aware crafting operations (annul / reforge).</summary>
+public readonly record struct CraftingLockFlags(bool PrefixesLocked, bool SuffixesLocked)
+{
+    public static CraftingLockFlags None => default;
+    public int LockedSideCount => (PrefixesLocked ? 1 : 0) + (SuffixesLocked ? 1 : 0);
+}
+
+/// <summary>Outcome of annulling a single affix.</summary>
+public sealed record AnnulAffixResult(bool Success, string Message, RolledAffixInstance? RemovedAffix);
+
+/// <summary>Outcome of a Flame Dust targeted bench craft. <see cref="DustCharged"/> is 0 on failure.</summary>
+public sealed record TargetedCraftResult(bool Success, string Message, RolledAffixInstance? AddedAffix, long DustCharged)
+{
+    public static TargetedCraftResult Fail(string message) => new(false, message, null, 0L);
+}
+
 public sealed record ItemRulesPack(
     IReadOnlyList<RarityAffixRuleDef> RarityRules,
     IReadOnlyList<CraftingOrbRuleDef> CraftingRules);

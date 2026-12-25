@@ -6,6 +6,6 @@
   "introKey": "",
   "unlockEvent": "AreaEntered",
   "unlockRefId": "AR02",
-  "hidden": false,
+  "hidden": true,
   "maxWords": 60
 }

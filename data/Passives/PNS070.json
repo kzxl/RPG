@@ -36,6 +36,7 @@
     }
   ],
   "isKeystone": true,
+  "keystoneRule": "DoTCanCrit",
   "uiX": 800,
   "uiY": 260
 }

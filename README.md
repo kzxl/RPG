@@ -42,20 +42,20 @@ All combat math, loot generation, procedural maps, skill specialization, craftin
 - Respawn checkpoint grace protection (`IsImmuneToDamage`) with safe monster separation and automatic boss encounter reset on wipe.
 
 ### World, Biomes & Monster Biodiversity
-- **16 authored areas (`AR01`–`AR16`)** including **3 regional town sanctuaries** (`AR04 Hearthfall Sanctuary`, `AR15 Ironwatch Camp`, `AR16 Frosthollow Haven`) with walkable hub stations (Wellspring, Stash, Shared Vault, Ash Crucible, Waygate Obelisk) and **10 NPCs** (6 authored NPC definitions + regional town roles).
-- **26 monsters & bosses** (`MON001`–`MON018`, `SB01`–`SB02`, `B01`–`B06`) backed by **32 combatant sprites** and **26 curated portraits**, **8 Boss Encounters** with choreography states (`Telegraphing`, `TransitionChannel`, `Vulnerable +25% DMG`, `Enraged`), **13 monster modifiers**, and **6 Rare Affix Pack** archetypes with counterplay hints.
-- **46 biome prop sprites**, destructible breakables (yielding Flame Dust, flask charges, and materials), ambush beacons, Devotion Shrines, destructible secret walls, waypoints, boss-locked arenas, and fog-of-war minimap exploration.
+- **16 authored areas (`AR01`–`AR16`)** including **3 regional town sanctuaries** (`AR04 Hearthfall Sanctuary`, `AR15 Ironwatch Camp`, `AR16 Frosthollow Haven`) with walkable hub stations (Wellspring, Stash, Shared Vault, Ash Crucible, Waygate Obelisk) and **15 NPCs**.
+- **26 monsters & bosses** (`MON001`–`MON018`, `SB01`–`SB02`, `B01`–`B06`) backed by **32 combatant sprites** and **26 curated portraits**, **8 Boss Encounters** with choreography states (`Telegraphing`, `TransitionChannel`, `Vulnerable +25% DMG`, `Enraged`) and committed positional telegraphs (`Circle`/`Cone`/`Line`), **30 monster modifiers**, and **12 Rare Affix Pack** archetypes with counterplay hints.
+- **46 biome prop sprites**, variable-size procedural maps (`100×52` / `140×72` / `180×96`) with 2-tier elevation terraces, room-anchored hazards and secrets, destructible breakables (yielding Flame Dust, flask charges, and materials), ambush beacons, Devotion Shrines, destructible secret walls, waypoints, boss-locked arenas, and fog-of-war minimap exploration.
 - Multi-scene Canvas renderer with unified 2.5D Y-sort, seamless biome grounds, ambient lighting, pixel combat FX, and proximity-aware boss health bar focus (`18m` engage / `26m` disengage hysteresis).
 
 ### Skills, Itemization, Crafting & Lore
-- **Active + Support Linking**: **10 active skills** (`SKL001`–`SKL010`) and **12 support gems** (`SUP001`–`SUP012`) validated by tag compatibility across an 8-slot skill bar (`1`–`8`) with linked lens indicators, cooldown sweeps, and hover tooltips.
-- **Specialization & Passives**: **30 Fishbone specialization nodes** (spine prerequisites, exclusive apex transmuters, conversions, cascading refunds) plus **40 Constellation passive nodes**.
-- **Loot & Crafting**: **30 base items** across 10 equipment slots (with Weapon Set I/II support and 12×8 inventory grid), local/global affix scoping (**20 affixes**), **6 Uniques** (`UNI001`–`UNI006`), **12 Ashmarked Relics** (`MI001`–`MI012`), **8 socketable Components** (`CMP001`–`CMP008`), **6 crafting orbs** (plus **10 currency definitions**), **6 drop tables**, and **18 loot tables**.
-- **Progression & Bilingual Narrative**: **9 quests**, **12 achievements**, **49 canonical Lore Codex entries** (`LRE001`–`LRE049`), Bestiary Mastery (`5/20/50` kills), Salvage Material Mastery, **Ash Crucible** forging workbench, and full **English (`en`) / Vietnamese (`vi`)** localization.
+- **Active + Support Linking**: **12 active skills** (`SKL001`–`SKL012`), **12 support gems** (`SUP001`–`SUP012`), and **4 trigger gems** (`TRG001`–`TRG004`) validated by tag compatibility across an 8-slot skill bar (`1`–`8`) with linked lens indicators, cooldown sweeps, and hover tooltips.
+- **Specialization & Passives**: **30 Fishbone specialization nodes** (spine prerequisites, exclusive apex transmuters, conversions, cascading refunds) plus **76 Constellation passive nodes**.
+- **Loot & Crafting**: **30 base items** across 10 equipment slots (with Weapon Set I/II support and 12×8 inventory grid), local/global affix scoping (**44 affixes**), deterministic crafting (Annul, Lock Prefixes/Suffixes, targeted bench, Relic implicit upgrades), **6 Uniques** (`UNI001`–`UNI006`), **12 Ashmarked Relics** (`MI001`–`MI012`), **8 socketable Components** (`CMP001`–`CMP008`), **6 crafting orbs** (plus **10 currency definitions**), **6 drop tables**, and **18 loot tables**.
+- **Progression & Bilingual Narrative**: **19 quests** (including repeatable bounties), **12 achievements**, **58 canonical Lore Codex entries** (`LRE001`–`LRE058`), Bestiary Mastery (`5/20/50` kills), Salvage Material Mastery, **Ash Crucible** forging workbench, and full **English (`en`) / Vietnamese (`vi`)** localization.
 
 ### Dual-Track Endgame
-- **Track 1 — Resonance Sites (`AR09`–`AR14`)**: Tiered endgame ladder (`T1`–`T4`, `monsterLevel = base + (tier-1) * 5`) targeting pinnacle bosses (`B04`–`B06`), Unique relics, Ashmarked Relics, and Flame Crystal economy.
-- **Track 2 — Endless Spire (Zero-Fee)**: Deterministic fracture floors cycling across `AR09`–`AR14`, Milestone Bosses every 5 floors, component/material rewards, and persisted `HighestSpireFloor` leaderboard (`sort=spire`).
+- **Track 1 — Resonance Sites (`AR09`–`AR14`)**: Tiered endgame ladder `T1`–`T20` (default `T1`–`T4`, uncapped progression up to `T20` with a 9-node Atlas Passive Tree and Sovereign Core sinks; `monsterLevel = base + (tier-1) * 5`) targeting pinnacle bosses (`B04`–`B06`), Unique relics, Ashmarked Relics, and Flame Crystal economy.
+- **Track 2 — Endless Spire (Zero-Fee)**: Deterministic fracture floors cycling across `AR09`–`AR14` with layout/biome overrides and `SpireSurge` live-event modifiers, Milestone Bosses every 5 floors, component/material rewards, and persisted `HighestSpireFloor` leaderboard (`sort=spire`).
 
 ### Multiplayer Server & Forged-Iron ARPG Web Client
 - JWT bearer authentication with refresh token rotation, multi-channel instance management, SQLite persistence via EF Core Migrations (`Database:Provider` abstraction), and operational **Admin Console** (`/admin`).
@@ -188,7 +188,7 @@ dotnet run --project src/Rpg.Simulator -- --export-ui-layouts
 | **Channels** | `/api/v1/channels` | `GET /`, `GET /{channelId}`. |
 | **Characters** | `/api/v1/characters` | `GET /`, `POST /`, `DELETE /{characterId}`. |
 | **Instances & World** | `/api/v1/instances` | Enter/save, channel switch, chat, equip/unequip, craft orbs, salvage, components, attributes/passives/fishbone, skill slots, waypoints, new instance, town portal, respawn, Endless Spire, NPC dialogue, field-instance list. |
-| **Party** | `/api/v1/party` | `GET /me`, `POST /create`, `/invite`, `/respond`, `/leave`, `/kick`, `/warp-to-leader`. |
+| **Party** | `/api/v1/party` | `GET /me`, `POST /create`, `/invite`, `/respond`, `/leave`, `/kick`, `/warp-to-leader`, `PUT /{partyId}/loot-mode`. |
 | **Stash** | `/api/v1/stash`, `/api/v1/instances/{id}/stash/*` | Read shared account stash; deposit and withdraw items. |
 | **Marketplace** | `/api/v1/market`, `/api/v1/instances/{id}/market/*` | Browse listings, view payouts, list/buy/cancel items, claim payouts. |
 | **Leaderboard** | `GET /api/v1/leaderboard` | Ranked player progression (`sort=level` / `sort=spire`). |

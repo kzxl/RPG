@@ -10,6 +10,13 @@ namespace Rpg.Core.Combat;
 public static class DamagePipeline
 {
     public static HitResult CalculateHit(ICombatant attacker, ICombatant defender, HitRequest request, SeededRng rng)
+        => CalculateHit(attacker, defender, request, rng, null);
+
+    /// <summary>
+    /// Context-aware hit resolution: conditional modifiers (`TargetHasStatus`, `WhileLowLife`, `PerStack`, `RecentlyCrit`)
+    /// are resolved against <paramref name="evalContext"/>; a null context keeps them inactive (100% legacy behavior).
+    /// </summary>
+    public static HitResult CalculateHit(ICombatant attacker, ICombatant defender, HitRequest request, SeededRng rng, ModifierEvalContext? evalContext)
     {
         // 1. Immunity short-circuit (boss phase 3 channel per `15` §7.4)
         if (defender.IsImmuneToDamage)
@@ -43,10 +50,29 @@ public static class DamagePipeline
             }
         }
 
-        // Gather attacker modifiers + skill/support extra modifiers
-        var mods = new List<Modifier>(attacker.GetActiveModifiers().Count + request.ExtraModifiers.Count);
-        mods.AddRange(attacker.GetActiveModifiers());
-        mods.AddRange(request.ExtraModifiers);
+        // Gather attacker modifiers + skill/support extra modifiers (conditional ones resolved against evalContext).
+        // Hit-scoped mods = skill/support extras + active conditional attacker mods (never baked into derived crit/pen stats).
+        var attackerMods = attacker.GetActiveModifiers();
+        var mods = new List<Modifier>(attackerMods.Count + request.ExtraModifiers.Count);
+        var hitScopedMods = new List<Modifier>(request.ExtraModifiers.Count);
+        foreach (var mod in attackerMods)
+        {
+            if (!ModifierEngine.IsConditional(mod))
+            {
+                mods.Add(mod);
+                continue;
+            }
+
+            float scale = ModifierEngine.ConditionScale(mod, evalContext);
+            if (scale <= 0f) continue;
+            var resolvedMod = mod with { Value = mod.Value * scale, Condition = null };
+            mods.Add(resolvedMod);
+            hitScopedMods.Add(resolvedMod);
+        }
+
+        var extraMods = ModifierEngine.ResolveConditional(request.ExtraModifiers, evalContext);
+        mods.AddRange(extraMods);
+        hitScopedMods.AddRange(extraMods);
 
         var categoryTags = BuildCategoryTags(request);
 
@@ -112,9 +138,9 @@ public static class DamagePipeline
             float res = Math.Clamp(defender.GetResistance(chType), capMin, capMax);
             float maxPen = chType == DamageType.Physical ? RuntimeConfig.PhysicalPenetrationMax : RuntimeConfig.ElementalPenetrationMax;
             float extraPen = 0f;
-            if (request.ExtraModifiers.Count > 0)
+            if (hitScopedMods.Count > 0)
             {
-                extraPen = ModifierEngine.Aggregate(0f, request.ExtraModifiers, ModifierType.ResistancePenetration, chType.ToString(), "All");
+                extraPen = ModifierEngine.Aggregate(0f, hitScopedMods, ModifierType.ResistancePenetration, chType.ToString(), "All");
             }
             float pen = Math.Clamp(attacker.GetPenetration(chType) + extraPen, 0f, maxPen);
             float effRes = Math.Clamp(res - pen, capMin, capMax);
@@ -142,9 +168,9 @@ public static class DamagePipeline
         float extraCritInc = 0f;
         float extraCritMore = 1f;
         float extraCritMult = 0f;
-        if (request.ExtraModifiers.Count > 0)
+        if (hitScopedMods.Count > 0)
         {
-            foreach (var mod in request.ExtraModifiers)
+            foreach (var mod in hitScopedMods)
             {
                 if (mod.Type == ModifierType.CriticalChance && ModifierEngine.MatchesCategory(mod.AppliesTo, categoryTags))
                 {
@@ -210,13 +236,17 @@ public static class DamagePipeline
         DamageType dotDamageType,
         ICombatant attacker,
         ICombatant defender,
-        IReadOnlyList<Modifier>? extraModifiers = null)
+        IReadOnlyList<Modifier>? extraModifiers = null,
+        ModifierEvalContext? evalContext = null,
+        bool sourceHitWasCritical = false,
+        SeededRng? critRng = null)
     {
         float startBase = isHitAilment ? baseDpsOrHitBase * ailmentFraction : baseDpsOrHitBase;
         if (startBase <= 0f) return 0f;
 
-        var mods = new List<Modifier>(attacker.GetActiveModifiers());
-        if (extraModifiers != null) mods.AddRange(extraModifiers);
+        var mods = ModifierEngine.ResolveConditional(attacker.GetActiveModifiers(), evalContext);
+        var resolvedExtras = extraModifiers != null ? ModifierEngine.ResolveConditional(extraModifiers, evalContext) : new List<Modifier>();
+        mods.AddRange(resolvedExtras);
 
         string dotTypeName = dotDamageType.ToString();
 
@@ -274,7 +304,36 @@ public static class DamagePipeline
         float pen = Math.Clamp(attacker.GetPenetration(dotDamageType), 0f, maxPen);
         float effRes = Math.Clamp(res - pen, capMin, capMax);
 
-        return startBase * elemFactor * dotGroupFactor * dotMultFactor * (100f / (100f + effRes));
+        float critFactor = ResolveDoTCritFactor(attacker, resolvedExtras, sourceHitWasCritical, critRng);
+        return startBase * elemFactor * dotGroupFactor * dotMultFactor * critFactor * (100f / (100f + effRes));
+    }
+
+    /// <summary>
+    /// `KeystoneRule.DoTCanCrit`: a DoT snapshotted from a critical hit (or a successful deterministic crit roll
+    /// on <paramref name="critRng"/>) is multiplied by the attacker's critical multiplier. Without the keystone the factor is 1.
+    /// </summary>
+    public static float ResolveDoTCritFactor(ICombatant attacker, IReadOnlyList<Modifier> skillExtraMods, bool sourceHitWasCritical, SeededRng? critRng)
+    {
+        if (attacker is not Combatant c || !c.HasKeystone(KeystoneRule.DoTCanCrit)) return 1f;
+
+        bool crit = sourceHitWasCritical;
+        if (!crit && critRng != null)
+        {
+            float chance = Math.Clamp(attacker.CritChance, 0f, 100f);
+            crit = chance > 0f && critRng.NextFloat() * 100f < chance;
+        }
+
+        if (!crit) return 1f;
+
+        // Derived CritMultiplier already folds in sheet mods (e.g. PNS070B); add skill/support extras like CalculateHit.
+        float extraMult = 0f;
+        foreach (var mod in skillExtraMods)
+        {
+            if (mod.Type != ModifierType.CriticalMultiplier) continue;
+            extraMult += mod.Mode is ModifierMode.Reduced or ModifierMode.Less ? -mod.Value : mod.Value;
+        }
+
+        return MathF.Max(1f, attacker.CritMultiplier + extraMult);
     }
 
     private static float ApplyMultiplierOnly(float baseVal, IReadOnlyList<Modifier> mods, ReadOnlySpan<string> tags)
@@ -323,7 +382,7 @@ public static class DamagePipeline
         foreach (var mod in mods)
         {
             if (mod.Type != ModifierType.DamageConversion || mod.Value <= 0f) continue;
-            var parts = mod.AppliesTo.Split("->", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var parts = ParseConversionPair(mod.AppliesTo);
             if (parts.Length == 2 &&
                 Enum.TryParse<DamageType>(parts[0], true, out var from) &&
                 Enum.TryParse<DamageType>(parts[1], true, out var to) &&
@@ -356,6 +415,21 @@ public static class DamagePipeline
                 channels[to] += moved;
             }
         }
+    }
+
+    /// <summary>
+    /// Parses a conversion key in either "From->To" or "FromTo" form (case-insensitive).
+    /// </summary>
+    private static string[] ParseConversionPair(string? appliesTo)
+    {
+        if (string.IsNullOrWhiteSpace(appliesTo)) return [];
+
+        var parts = appliesTo.Split("->", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2) return parts;
+
+        int idx = appliesTo.IndexOf("To", StringComparison.OrdinalIgnoreCase);
+        if (idx <= 0 || idx + 2 >= appliesTo.Length) return [];
+        return [appliesTo[..idx].Trim(), appliesTo[(idx + 2)..].Trim()];
     }
 
     private static string[] BuildCategoryTags(HitRequest request)

@@ -65,7 +65,8 @@ export function renderArena(
   settingsOverride?: GameSettings,
   npcs: readonly NpcDto[] = [],
   npcQuestMarkers?: Readonly<Record<string, string>>,
-  uiOverlayCtx?: CanvasRenderingContext2D | null
+  uiOverlayCtx?: CanvasRenderingContext2D | null,
+  suppressCanvasMotes = false
 ): void {
   const settings = settingsOverride ?? getGameSettings();
   if (state.lastSeed !== terrain?.areaSeed || state.smoothZoom === null) state.smoothZoom = settings.cameraZoom;
@@ -248,7 +249,7 @@ export function renderArena(
   renderEntityLayer(ctx, width, height, simDt, elapsed, tick, state, settings, cam, halfW, halfH, pal, npcs, npcQuestMarkers, w2s, terrain, true);
   pixelFx.draw(ctx, toScreen, zoom, "overlay");
   renderLightingLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
-  renderAtmosphereLayer(ctx,width,height,elapsed,terrain,settings,cam);
+  renderAtmosphereLayer(ctx, width, height, elapsed, terrain, settings, cam, suppressCanvasMotes ? { suppressMotes: true } : undefined);
   // Deferred World-UI (x-ray, HP bars, names, cast bars, damage numbers) stays unaffected by lighting/vignette.
   if (uiOverlayCtx) {
     uiOverlayCtx.clearRect(0, 0, width, height);

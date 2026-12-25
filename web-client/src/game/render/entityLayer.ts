@@ -1,4 +1,4 @@
-import type { ActiveHazardDto, MapTerrainSnapshot, MonsterTickDto, NpcDto, Vec2Dto, WorldTickSnapshot } from "../../api/types";
+import type { ActiveHazardDto, MapTerrainSnapshot, MonsterTickDto, NpcDto, TelegraphShapeKind, Vec2Dto, WorldTickSnapshot } from "../../api/types";
 import {
   getCombatantImage,
   getHeroSheetImage,
@@ -148,19 +148,152 @@ function enqueueOverlay(kind: OverlayKind, index: number, x: number, y: number, 
 const hazardPhaseTotals = new Map<string, number>();
 const liveHazardIds = new Set<string>();
 
+/** Fill ratio (0..1) of a telegraph from server remaining/total seconds; null when no usable total exists. */
+export function computeTelegraphProgress(remaining: number | undefined, total: number | undefined): number | null {
+  if (remaining === undefined || !Number.isFinite(remaining) || remaining < 0) return null;
+  if (total === undefined || !Number.isFinite(total) || !(total > 0.05)) return null;
+  return Math.max(0, Math.min(1, 1 - remaining / total));
+}
+
 function hazardTelegraphProgress(hz: ActiveHazardDto, elapsed: number): number {
-  const ext = hz as ActiveHazardDto & { remainingSeconds?: number; totalSeconds?: number; phaseTotalSeconds?: number };
-  const remaining = ext.remainingSeconds ?? hz.phaseRemainingSeconds;
-  let total = ext.totalSeconds ?? ext.phaseTotalSeconds;
+  const remaining = hz.phaseRemainingSeconds;
+  // Server-supplied total wins: a late joiner never sees an inflated "max observed" fill skew.
+  const server = computeTelegraphProgress(remaining, hz.totalSeconds);
+  if (server !== null) {
+    hazardPhaseTotals.delete(hz.hazardId);
+    return server;
+  }
   if (Number.isFinite(remaining) && remaining >= 0) {
-    if (total === undefined || !(total > 0)) {
-      const seen = Math.max(hazardPhaseTotals.get(hz.hazardId) ?? 0, remaining);
-      hazardPhaseTotals.set(hz.hazardId, seen);
-      total = seen;
-    }
-    if (total > 0.05) return Math.max(0, Math.min(1, 1 - remaining / total));
+    const seen = Math.max(hazardPhaseTotals.get(hz.hazardId) ?? 0, remaining);
+    hazardPhaseTotals.set(hz.hazardId, seen);
+    const observed = computeTelegraphProgress(remaining, seen);
+    if (observed !== null) return observed;
   }
   return (elapsed * 1.4) % 1;
+}
+
+export function normalizeTelegraphShape(shape: string | null | undefined): TelegraphShapeKind {
+  if (!shape) return "Circle";
+  const s = shape.toLowerCase();
+  return s === "cone" ? "Cone" : s === "line" ? "Line" : "Circle";
+}
+
+const TELEGRAPH_ARC_SEGMENTS = 14;
+
+/**
+ * World-space outline of a ground telegraph. Circle: ring around origin with `radius`.
+ * Cone: fan from origin, `width` = full arc in degrees, `radius` = reach. Line: lane of `width` meters
+ * starting at origin and extending `radius` meters along `direction`. Missing direction falls back to +x.
+ */
+export function buildTelegraphPolygon(
+  shape: TelegraphShapeKind,
+  origin: Vec2Dto,
+  direction: Vec2Dto | null | undefined,
+  radius: number,
+  width: number,
+  segments = TELEGRAPH_ARC_SEGMENTS
+): Vec2Dto[] {
+  const r = Math.max(0, radius);
+  const len = direction ? Math.hypot(direction.x, direction.y) : 0;
+  const dx = len > 1e-6 ? direction!.x / len : 1;
+  const dy = len > 1e-6 ? direction!.y / len : 0;
+  if (shape === "Line") {
+    const half = Math.max(0.1, width) * 0.5;
+    const px = -dy * half;
+    const py = dx * half;
+    return [
+      { x: origin.x + px, y: origin.y + py },
+      { x: origin.x + dx * r + px, y: origin.y + dy * r + py },
+      { x: origin.x + dx * r - px, y: origin.y + dy * r - py },
+      { x: origin.x - px, y: origin.y - py },
+    ];
+  }
+  if (shape === "Cone") {
+    const halfArc = (Math.max(1, Math.min(359, width > 0 ? width : 60)) * Math.PI) / 360;
+    const base = Math.atan2(dy, dx);
+    const pts: Vec2Dto[] = [{ x: origin.x, y: origin.y }];
+    for (let i = 0; i <= segments; i++) {
+      const a = base - halfArc + (2 * halfArc * i) / segments;
+      pts.push({ x: origin.x + Math.cos(a) * r, y: origin.y + Math.sin(a) * r });
+    }
+    return pts;
+  }
+  const pts: Vec2Dto[] = [];
+  const n = Math.max(8, segments * 2);
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n;
+    pts.push({ x: origin.x + Math.cos(a) * r, y: origin.y + Math.sin(a) * r });
+  }
+  return pts;
+}
+
+function traceWorldPolygon(ctx: CanvasRenderingContext2D, pts: readonly Vec2Dto[], w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto, cam: Vec2Dto): void {
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const sp = w2s(pts[i], cam);
+    if (i === 0) ctx.moveTo(sp.x, sp.y);
+    else ctx.lineTo(sp.x, sp.y);
+  }
+  ctx.closePath();
+}
+
+/** Draws a committed Cone/Line telegraph (outline + dashed rim + server-timed fill sweep). */
+function drawShapedTelegraph(
+  ctx: CanvasRenderingContext2D,
+  shape: TelegraphShapeKind,
+  origin: Vec2Dto,
+  direction: Vec2Dto | null | undefined,
+  radius: number,
+  width: number,
+  sweep: number,
+  color: string,
+  pulse: number,
+  w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto,
+  cam: Vec2Dto
+): void {
+  ctx.save();
+  traceWorldPolygon(ctx, buildTelegraphPolygon(shape, origin, direction, radius, width), w2s, cam);
+  ctx.globalAlpha = 0.12 * pulse;
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.globalAlpha = 0.85;
+  ctx.setLineDash([7, 5]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (sweep > 0.01) {
+    traceWorldPolygon(ctx, buildTelegraphPolygon(shape, origin, direction, radius * sweep, width), w2s, cam);
+    ctx.globalAlpha = 0.18 + 0.22 * sweep;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+type CanvasTheme = ReturnType<typeof getCanvasTheme>;
+
+/** Theme-token tint for each damage element; unknown/Physical fall back to the primary text ink. */
+export function resolveDamageElementColor(theme: CanvasTheme, damageType: string | null | undefined): string {
+  switch ((damageType ?? "").toLowerCase()) {
+    case "fire": return theme.flameCrystal;
+    case "cold": return theme.resEs;
+    case "lightning": return theme.damageLightning;
+    case "acid": return theme.damageAcid;
+    case "chaos": return theme.dotViolet;
+    case "physical":
+    default: return theme.textPrimary;
+  }
+}
+
+/** Floating number color: immune > crit > DoT keep their semantic inks; normal hits tint by element. */
+export function resolveFloatingNumberColor(
+  theme: CanvasTheme,
+  fn: { isImmune: boolean; isCritical: boolean; isDot: boolean; damageType?: string | null }
+): string {
+  if (fn.isImmune) return theme.resEs;
+  if (fn.isCritical) return theme.textGold;
+  if (fn.isDot) return theme.dotViolet;
+  return resolveDamageElementColor(theme, fn.damageType);
 }
 
 type MonsterTier = 0 | 1 | 2 | 3; // normal | magic | rare | boss
@@ -329,6 +462,12 @@ export function renderEntityLayer(
     const ry = Math.max(6, hz.radiusMeters * halfH);
     const col = damageColors[hz.damageType] ?? theme.telegraphDanger;
     const pulse = 0.72 + Math.sin(elapsed * (hz.isActive ? 11 : 6)) * 0.28;
+    const hzShape = normalizeTelegraphShape(hz.shape);
+    if (hzShape !== "Circle" && (hz.isTelegraphing || hz.isActive)) {
+      const sweep = hz.isActive ? 1 : hazardTelegraphProgress(hz, elapsed);
+      drawShapedTelegraph(ctx, hzShape, hz.center, hz.direction, hz.radiusMeters, hz.width ?? 0, sweep, col, pulse, w2s, cam);
+      continue;
+    }
     ctx.save();
     if (hz.isTelegraphing && !hz.isActive) {
       ctx.beginPath();
@@ -685,10 +824,18 @@ export function renderEntityLayer(
           }
 
           // Grounded isometric foot rings (under the sprite): telegraph sweep, status, rarity, target.
+          const mShape = normalizeTelegraphShape(m.telegraphShape);
+          const telegraphLive = (m.telegraphRemainingSeconds ?? 0) > 0 && (!!m.telegraphSkillName || mShape !== "Circle");
+          if (telegraphLive && mShape !== "Circle" && (m.telegraphRadius ?? 0) > 0) {
+            // Committed Cone/Line: aimed at the locked target direction from the cast origin (dodgeable sideways).
+            const frac = computeTelegraphProgress(m.telegraphRemainingSeconds, m.telegraphTotalSeconds) ?? 0;
+            drawShapedTelegraph(ctx, mShape, m.telegraphOrigin ?? mp, m.telegraphDirection, m.telegraphRadius ?? 0, m.telegraphWidth ?? 0,
+              frac, theme.telegraphDanger, 0.72 + Math.sin(elapsed * 6) * 0.28, w2s, cam);
+          }
           ctx.save();
-          if (m.telegraphSkillName && (m.telegraphRemainingSeconds ?? 0) > 0) {
-            const total = Math.max(0.05, m.telegraphTotalSeconds ?? 1);
-            const frac = Math.max(0, Math.min(1, 1 - (m.telegraphRemainingSeconds ?? 0) / total));
+          if (m.telegraphSkillName && (m.telegraphRemainingSeconds ?? 0) > 0 && mShape === "Circle") {
+            const frac = computeTelegraphProgress(m.telegraphRemainingSeconds, m.telegraphTotalSeconds)
+              ?? Math.max(0, Math.min(1, 1 - (m.telegraphRemainingSeconds ?? 0) / Math.max(0.05, m.telegraphTotalSeconds ?? 1)));
             const outerRx = r * (isBoss ? 1.9 : 1.6);
             footEllipse(ctx, pos.x, footY, outerRx, pitch);
             ctx.globalAlpha = 0.12;
@@ -1082,7 +1229,7 @@ function drawFloatingNumbers(
       }
       placedFloatX.push(x);
       placedFloatY.push(y);
-      const col = fn.isImmune ? theme.resEs : fn.isCritical ? theme.textGold : fn.isDot ? theme.dotViolet : theme.textPrimary;
+      const col = resolveFloatingNumberColor(theme, fn);
       ctx.save();
       ctx.globalAlpha = alpha;
       const pop = 1 + 0.7 * Math.max(0, 1 - (fn.totalSeconds - fn.remainingSeconds) / 0.15);

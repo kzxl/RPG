@@ -172,30 +172,85 @@ public static class AffixAndLootGenerator
         return CurrencyOrbType.Exalted;
     }
 
+    public const int DefaultComponentDropWeight = 20;
+    public const int MythicComponentTier = 4;
+
+    /// <summary>Legacy id-only roll (no catalog): uses built-in fallback weights for the starter component ids.</summary>
     public static string? RollComponentId(
         SeededRng rng,
         IReadOnlyList<string> componentIds,
         int areaLevel,
         bool allowMythic)
+        => RollComponentId(rng, componentIds, areaLevel, allowMythic, catalog: null);
+
+    /// <summary>
+    /// Id-list roll that resolves weights from <paramref name="catalog"/> (<see cref="ItemComponentData.DropWeight"/> /
+    /// <see cref="ItemComponentData.MinAreaLevel"/>) when the id is present, otherwise from legacy fallback weights.
+    /// </summary>
+    public static string? RollComponentId(
+        SeededRng rng,
+        IReadOnlyList<string> componentIds,
+        int areaLevel,
+        bool allowMythic,
+        IReadOnlyDictionary<string, ItemComponentData>? catalog)
     {
         if (componentIds.Count == 0) return null;
 
         var weighted = new List<(string Id, int Weight)>(componentIds.Count);
         foreach (var id in componentIds)
         {
-            int weight = id.ToUpperInvariant() switch
-            {
-                "CMP001" or "CMP002" or "CMP003" or "CMP004" => 75,
-                "CMP005" or "CMP006" => 20,
-                "CMP007" or "CMP008" => (allowMythic || areaLevel >= 12) ? 5 : 0,
-                _ => 20
-            };
+            int weight = catalog != null && catalog.TryGetValue(id, out var data)
+                ? GetComponentDropWeight(data, areaLevel, allowMythic)
+                : GetLegacyComponentDropWeight(id, areaLevel, allowMythic);
             if (weight > 0) weighted.Add((id, weight));
         }
 
         if (weighted.Count == 0)
             return componentIds[rng.NextInt(0, componentIds.Count)];
 
+        return PickWeighted(rng, weighted);
+    }
+
+    /// <summary>
+    /// Data-driven component roll over catalog entries. Components whose MinAreaLevel exceeds the area level are excluded,
+    /// except mythic-tier components when <paramref name="allowMythic"/> is set. Returns null when nothing is eligible.
+    /// </summary>
+    public static string? RollComponentId(
+        SeededRng rng,
+        IReadOnlyList<ItemComponentData> components,
+        int areaLevel,
+        bool allowMythic)
+    {
+        if (components.Count == 0) return null;
+
+        var weighted = new List<(string Id, int Weight)>(components.Count);
+        foreach (var c in components)
+        {
+            int weight = GetComponentDropWeight(c, areaLevel, allowMythic);
+            if (weight > 0) weighted.Add((c.Id, weight));
+        }
+
+        return weighted.Count == 0 ? null : PickWeighted(rng, weighted);
+    }
+
+    /// <summary>Effective drop weight (0 = ineligible). Non-positive DropWeight falls back to <see cref="DefaultComponentDropWeight"/>.</summary>
+    public static int GetComponentDropWeight(ItemComponentData component, int areaLevel, bool allowMythic)
+    {
+        bool levelOk = areaLevel >= component.MinAreaLevel || (allowMythic && component.Tier >= MythicComponentTier);
+        if (!levelOk) return 0;
+        return component.DropWeight > 0 ? component.DropWeight : DefaultComponentDropWeight;
+    }
+
+    private static int GetLegacyComponentDropWeight(string id, int areaLevel, bool allowMythic) => id.ToUpperInvariant() switch
+    {
+        "CMP001" or "CMP002" or "CMP003" or "CMP004" => 75,
+        "CMP005" or "CMP006" => 20,
+        "CMP007" or "CMP008" => (allowMythic || areaLevel >= 12) ? 5 : 0,
+        _ => DefaultComponentDropWeight
+    };
+
+    private static string PickWeighted(SeededRng rng, List<(string Id, int Weight)> weighted)
+    {
         int total = weighted.Sum(w => w.Weight);
         int roll = rng.NextInt(0, total);
         foreach (var entry in weighted)

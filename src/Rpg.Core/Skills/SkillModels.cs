@@ -45,6 +45,12 @@ public sealed record SkillEffectDef
     public float DurationSeconds { get; init; }
     public string MonsterId { get; init; } = string.Empty;
     public int Count { get; init; } = 1;
+
+    /// <summary>
+    /// Base application chance for ApplyStatus effects (0..1). Values &gt;= 1 are Guaranteed (legacy default, no roll).
+    /// Non-guaranteed effects roll on <c>SeededRng</c> after <c>ModifierType.AilmentChance</c> scaling; critical hits always apply.
+    /// </summary>
+    public float ApplyChance { get; init; } = 1f;
 }
 
 public sealed record SkillData
@@ -78,6 +84,20 @@ public sealed record SkillData
     public float SummonDuration { get; init; }
     public IReadOnlyList<SkillEffectDef> Effects { get; init; } = [];
     public IReadOnlyList<string> SupportedModifiers { get; init; } = [];
+
+    /// <summary>
+    /// Skill-intrinsic damage conversions applied after weapon damage enters the Physical channel (`11` §2.3).
+    /// </summary>
+    public IReadOnlyList<Combat.ModifierEntryOverride> ConversionOverrides { get; init; } = [];
+}
+
+/// <summary>Trigger timing parsed from <see cref="SupportData.ExecutionBehavior"/>.</summary>
+public enum SupportTriggerKind
+{
+    None,
+    OnHit,
+    OnCrit,
+    OnKill
 }
 
 public sealed record SupportData
@@ -89,6 +109,23 @@ public sealed record SupportData
     public IReadOnlyList<string> ExcludedTags { get; init; } = [];
     public IReadOnlyList<Modifier> Modifiers { get; init; } = [];
     public string ExecutionBehavior { get; init; } = "OnCast";
+
+    /// <summary>
+    /// When true, <see cref="ExecutionBehavior"/> (`OnHit`/`OnCrit`/`OnKill`) auto-casts the linked skill via <c>TriggerRuntime</c>.
+    /// Modifier-timing supports (e.g. penetration applied `OnHit`) keep this false.
+    /// </summary>
+    public bool IsTriggerSupport { get; init; }
+
+    /// <summary>Minimum seconds between automatic casts of the linked skill (0 = max(skill cooldown, 0.25s)).</summary>
+    public float TriggerCooldownSeconds { get; init; }
+
+    public SupportTriggerKind ResolveTriggerKind() => !IsTriggerSupport ? SupportTriggerKind.None : ExecutionBehavior?.Trim() switch
+    {
+        "OnHit" => SupportTriggerKind.OnHit,
+        "OnCrit" or "OnCritical" => SupportTriggerKind.OnCrit,
+        "OnKill" => SupportTriggerKind.OnKill,
+        _ => SupportTriggerKind.None
+    };
 }
 
 public sealed record SkillCompatibilityResult(bool IsCompatible, string FailureReason = "", string FailingTag = "");
@@ -120,6 +157,28 @@ public sealed class SkillExecutionResult
     public List<Combat.HitResult> Hits { get; } = [];
     public List<Guid> AffectedTargetIds { get; } = [];
     public List<string> SpawnedSummonIds { get; } = [];
+    public List<string> AppliedStatusIds { get; } = [];
+}
+
+/// <summary>
+/// Per-application inputs for <c>SkillExecutor.ApplyEffects</c> (skills and <c>TriggerRuntime</c>).
+/// </summary>
+public sealed record EffectApplicationContext
+{
+    /// <summary>Pre-modifier hit base snapshot for hit-based ailments (`11` §6.2).</summary>
+    public float HitBaseDamage { get; init; }
+
+    /// <summary>Largest post-mitigation hit dealt to the target (Freeze duration scaling).</summary>
+    public float HitFinalDamage { get; init; }
+    public bool SourceHitWasCritical { get; init; }
+
+    /// <summary>Effective (post-conversion) skill damage type.</summary>
+    public DamageType SkillDamageType { get; init; } = DamageType.Fire;
+    public IReadOnlyList<Modifier> ExtraModifiers { get; init; } = [];
+    public ModifierEvalContext? EvalContext { get; init; }
+
+    /// <summary>Deterministic RNG for non-guaranteed ailment rolls; null = deterministic threshold.</summary>
+    public Common.SeededRng? Rng { get; init; }
 }
 
 public sealed record CastState

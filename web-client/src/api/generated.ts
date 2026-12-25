@@ -4,6 +4,360 @@
  */
 
 export interface paths {
+    "/api/v1/admin/economy/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    actionType?: string;
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EconomyAuditLogDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/instances/{instanceId}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminActionResultDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/instances/{instanceId}/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminActionResultDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    role?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminUserSummaryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminUpdateUserRoleRequestDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminActionResultDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/kick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminActionResultDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/economy/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminMarketListingDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/economy/listings/{listingId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    listingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminActionResultDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -279,6 +633,13 @@ export interface paths {
                         "application/json": components["schemas"]["CatalogResponseDto"];
                     };
                 };
+                /** @description Not Modified */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -315,6 +676,13 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["NpcDefinition"][];
                     };
+                };
+                /** @description Not Modified */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -622,6 +990,41 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["StatusMessageDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerStatusDto"];
                     };
                 };
             };
@@ -1301,6 +1704,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instances/{instanceId}/progression/refund-passive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AllocateNodeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/progression/undo-passive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instances/{instanceId}/progression/allocate-fishbone": {
         parameters: {
             query?: never;
@@ -1418,6 +1895,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instances/{instanceId}/world/field-instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ActiveFieldInstanceDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instances/{instanceId}/world/waypoint": {
         parameters: {
             query?: never;
@@ -1497,6 +2011,41 @@ export interface paths {
         trace?: never;
     };
     "/api/v1/instances/{instanceId}/world/respawn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/world/respawn-town": {
         parameters: {
             query?: never;
             header?: never;
@@ -2123,6 +2672,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/party/{partyId}/loot-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partyId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PartyLootModeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/party/warp-to-leader": {
         parameters: {
             query?: never;
@@ -2502,7 +3090,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/economy/audit": {
+    "/api/v1/admin/server/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -2511,9 +3099,7 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: {
-                    limit?: number;
-                };
+                query?: never;
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2526,7 +3112,147 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["EconomyAuditLogDto"][];
+                        "application/json": components["schemas"]["ServerStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/server/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerControlActionResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/server/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerControlActionResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminInstanceDetailDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminCatalogOverviewDto"];
                     };
                 };
             };
@@ -2699,6 +3425,19 @@ export interface components {
             totalSeconds?: number;
             targetPosition?: components["schemas"]["Vec2Dto"];
         };
+        ActiveFieldInstanceDto: {
+            /** Format: uuid */
+            zoneId?: string;
+            areaId?: string | null;
+            /** Format: int32 */
+            tier?: number;
+            /** Format: int32 */
+            occupantCount?: number;
+            isDormant?: boolean;
+            /** Format: int32 */
+            remainingTtlSeconds?: number;
+            isPartyZone?: boolean;
+        };
         ActiveHazardDto: {
             hazardId?: string | null;
             name?: string | null;
@@ -2710,6 +3449,12 @@ export interface components {
             isActive?: boolean;
             /** Format: float */
             phaseRemainingSeconds?: number;
+            /** Format: float */
+            totalSeconds?: number;
+            shape?: string | null;
+            direction?: components["schemas"]["Vec2Dto"];
+            /** Format: float */
+            width?: number;
         };
         ActiveStatusDto: {
             statusId?: string | null;
@@ -2725,6 +3470,84 @@ export interface components {
             /** Format: float */
             dps?: number;
         };
+        AdminActionResultDto: {
+            success?: boolean;
+            message?: string | null;
+        };
+        AdminAffixSummaryDto: {
+            id?: string | null;
+            name?: string | null;
+            slot?: string | null;
+            scope?: string | null;
+            statGroup?: string | null;
+            /** Format: int32 */
+            weight?: number;
+            tags?: string[] | null;
+            tierSummary?: string | null;
+        };
+        AdminCatalogCountsDto: {
+            /** Format: int32 */
+            monsters?: number;
+            /** Format: int32 */
+            monsterMods?: number;
+            /** Format: int32 */
+            rarePacks?: number;
+            /** Format: int32 */
+            affixes?: number;
+            /** Format: int32 */
+            mapModifiers?: number;
+            /** Format: int32 */
+            baseItems?: number;
+            /** Format: int32 */
+            uniqueItems?: number;
+            /** Format: int32 */
+            skills?: number;
+            /** Format: int32 */
+            supports?: number;
+            /** Format: int32 */
+            maps?: number;
+            /** Format: int32 */
+            quests?: number;
+            /** Format: int32 */
+            npcs?: number;
+            /** Format: int32 */
+            loreEntries?: number;
+        };
+        AdminCatalogOverviewDto: {
+            schemaVersion?: string | null;
+            contentVersion?: string | null;
+            contentHash?: string | null;
+            dataSource?: string | null;
+            isFrozen?: boolean;
+            validationPassed?: boolean;
+            /** Format: int32 */
+            validationErrorCount?: number;
+            /** Format: int32 */
+            validationWarningCount?: number;
+            validationWarnings?: string[] | null;
+            counts?: components["schemas"]["AdminCatalogCountsDto"];
+            monsterMods?: components["schemas"]["AdminMonsterModSummaryDto"][] | null;
+            rarePacks?: components["schemas"]["AdminRarePackSummaryDto"][] | null;
+            mapModifiers?: components["schemas"]["AdminMapModifierSummaryDto"][] | null;
+            affixes?: components["schemas"]["AdminAffixSummaryDto"][] | null;
+        };
+        AdminCharacterSummaryDto: {
+            /** Format: uuid */
+            characterId?: string;
+            name?: string | null;
+            archetype?: string | null;
+            /** Format: int32 */
+            level?: number;
+            currentAreaId?: string | null;
+            /** Format: int32 */
+            highestEndgameTier?: number;
+            /** Format: int32 */
+            highestSpireFloor?: number;
+            /** Format: double */
+            playtimeSeconds?: number;
+            /** Format: date-time */
+            updatedAtUtc?: string;
+        };
         AdminHubMetricsDto: {
             /** Format: int64 */
             activeConnections?: number;
@@ -2732,6 +3555,34 @@ export interface components {
             rateLimitedCalls?: number;
             /** Format: int64 */
             rejectedInvalidPayloads?: number;
+        };
+        AdminInstanceDetailDto: {
+            /** Format: uuid */
+            instanceId?: string;
+            /** Format: uuid */
+            characterId?: string;
+            characterName?: string | null;
+            /** Format: uuid */
+            ownerUserId?: string;
+            archetype?: string | null;
+            /** Format: int32 */
+            playerLevel?: number;
+            areaId?: string | null;
+            areaName?: string | null;
+            channelId?: string | null;
+            /** Format: int32 */
+            connectedClients?: number;
+            /** Format: int32 */
+            activeMonsters?: number;
+            /** Format: double */
+            lastTickDurationMs?: number;
+            /** Format: double */
+            maxTickDurationMs?: number;
+            /** Format: int64 */
+            droppedBroadcasts?: number;
+            isDirty?: boolean;
+            /** Format: date-time */
+            lastActivityUtc?: string;
         };
         AdminInstanceSummaryDto: {
             /** Format: int32 */
@@ -2744,6 +3595,77 @@ export interface components {
             maxTickMs?: number;
             /** Format: int64 */
             totalDroppedBroadcasts?: number;
+        };
+        AdminMapModifierSummaryDto: {
+            id?: string | null;
+            name?: string | null;
+            scope?: string | null;
+            /** Format: int32 */
+            weight?: number;
+            modifierSummary?: string | null;
+        };
+        AdminMarketListingDto: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            sellerUserId?: string;
+            sellerCharacterName?: string | null;
+            displayName?: string | null;
+            baseItemId?: string | null;
+            slot?: string | null;
+            rarity?: string | null;
+            /** Format: int32 */
+            itemLevel?: number;
+            priceOrbType?: string | null;
+            /** Format: int32 */
+            priceAmount?: number;
+            status?: string | null;
+            /** Format: date-time */
+            createdAtUtc?: string;
+            /** Format: date-time */
+            soldAtUtc?: string | null;
+        };
+        AdminMonsterModSummaryDto: {
+            id?: string | null;
+            name?: string | null;
+            scope?: string | null;
+            /** Format: int32 */
+            weight?: number;
+            /** Format: int32 */
+            minAreaLevel?: number;
+            /** Format: float */
+            rewardBonusMultiplier?: number;
+            allowedTags?: string[] | null;
+            excludedModIds?: string[] | null;
+            modifierSummary?: string | null;
+        };
+        AdminRarePackSummaryDto: {
+            packId?: string | null;
+            name?: string | null;
+            telegraphColorHex?: string | null;
+            counterplayHint?: string | null;
+            /** Format: float */
+            maxEhpMultiplierCap?: number;
+            preferredScopes?: string[] | null;
+            auraSummary?: string | null;
+        };
+        AdminUpdateUserRoleRequestDto: {
+            role?: string | null;
+        };
+        AdminUserSummaryDto: {
+            /** Format: uuid */
+            userId?: string;
+            username?: string | null;
+            email?: string | null;
+            role?: string | null;
+            /** Format: date-time */
+            createdAtUtc?: string;
+            /** Format: int32 */
+            characterCount?: number;
+            /** Format: int32 */
+            activeInstances?: number;
+            isOnline?: boolean;
+            characters?: components["schemas"]["AdminCharacterSummaryDto"][] | null;
         };
         AllocateAttributeRequest: {
             attribute?: string | null;
@@ -2932,6 +3854,7 @@ export interface components {
             achievements?: components["schemas"]["CatalogAchievementDto"][] | null;
             monsters?: components["schemas"]["CatalogMonsterDto"][] | null;
             crucibleRecipes?: components["schemas"]["CatalogCrucibleRecipeDto"][] | null;
+            contentHash?: string | null;
         };
         CatalogSkillDto: {
             id?: string | null;
@@ -3123,6 +4046,46 @@ export interface components {
             resistances?: {
                 [key: string]: number;
             } | null;
+            /** Format: float */
+            blockEffectiveness?: number;
+            /** Format: float */
+            critAvoidance?: number;
+            /** Format: float */
+            attackSpeedMultiplier?: number;
+            /** Format: float */
+            spellSpeedMultiplier?: number;
+            /** Format: float */
+            cooldownReductionPercent?: number;
+            /** Format: float */
+            resourceCostMultiplier?: number;
+            /** Format: float */
+            estimatedPhysicalReduction?: number;
+            /** Format: float */
+            estimatedHitChance?: number;
+            /** Format: float */
+            estimatedEvadeChance?: number;
+            /** Format: float */
+            healthRegenInCombat?: number;
+            /** Format: float */
+            healthRegenOutOfCombat?: number;
+            /** Format: float */
+            manaRegenInCombat?: number;
+            /** Format: float */
+            manaRegenOutOfCombat?: number;
+            /** Format: float */
+            energyShieldRechargePerSecond?: number;
+            /** Format: int32 */
+            baseStrength?: number;
+            /** Format: int32 */
+            baseDexterity?: number;
+            /** Format: int32 */
+            baseIntelligence?: number;
+            rawResistances?: {
+                [key: string]: number;
+            } | null;
+            penetrations?: {
+                [key: string]: number;
+            } | null;
         };
         DevPromoteSelfResponseDto: {
             /** Format: uuid */
@@ -3303,6 +4266,10 @@ export interface components {
             /** Format: int32 */
             highestSpireFloor?: number;
             activeSpireFloor?: components["schemas"]["SpireFloorDto"];
+            /** Format: uuid */
+            activeFieldZoneId?: string | null;
+            activeFieldInstances?: components["schemas"]["ActiveFieldInstanceDto"][] | null;
+            lastTownAreaId?: string | null;
         };
         ItemSummaryDto: {
             /** Format: uuid */
@@ -3343,6 +4310,12 @@ export interface components {
         LogoutRequest: {
             refreshToken?: string | null;
         };
+        MapBreakableDto: {
+            id?: string | null;
+            breakableType?: string | null;
+            position?: components["schemas"]["Vec2Dto"];
+            isBroken?: boolean;
+        };
         MapInteractiveDto: {
             id?: string | null;
             kind?: string | null;
@@ -3351,6 +4324,28 @@ export interface components {
             isActivated?: boolean;
             isCorruptedShrine?: boolean;
             guardingWaveSpawned?: boolean;
+        };
+        MapPropDto: {
+            id?: string | null;
+            propType?: string | null;
+            position?: components["schemas"]["Vec2Dto"];
+            /** Format: float */
+            scale?: number;
+            blocksMovement?: boolean;
+            /** Format: float */
+            collisionRadius?: number;
+            variant?: string | null;
+        };
+        MapSceneDto: {
+            id?: string | null;
+            sceneKind?: string | null;
+            center?: components["schemas"]["Vec2Dto"];
+            /** Format: float */
+            radiusMeters?: number;
+            biomeProfile?: string | null;
+            label?: string | null;
+            hasAmbush?: boolean;
+            ambushTriggered?: boolean;
         };
         MapTerrainSnapshot: {
             areaId?: string | null;
@@ -3383,6 +4378,18 @@ export interface components {
             channelId?: string | null;
             channelName?: string | null;
             isPrivateInstance?: boolean;
+            props?: components["schemas"]["MapPropDto"][] | null;
+            scenes?: components["schemas"]["MapSceneDto"][] | null;
+            biomeProfile?: string | null;
+            isTown?: boolean;
+            /** Format: uuid */
+            fieldZoneId?: string | null;
+            /** Format: int32 */
+            instanceTtlSeconds?: number | null;
+            exitPortalPositions?: {
+                [key: string]: components["schemas"]["Vec2Dto"];
+            } | null;
+            elevationBase64?: string | null;
         };
         MaterialMasteryDto: {
             family?: string | null;
@@ -3433,6 +4440,17 @@ export interface components {
             bossChoreographyState?: string | null;
             bossIsVulnerable?: boolean;
             bossIsEnraged?: boolean;
+            rarity?: string | null;
+            telegraphShape?: string | null;
+            telegraphOrigin?: components["schemas"]["Vec2Dto"];
+            telegraphDirection?: components["schemas"]["Vec2Dto"];
+            telegraphTargetPosition?: components["schemas"]["Vec2Dto"];
+            /** Format: float */
+            telegraphRadius?: number;
+            /** Format: float */
+            telegraphWidth?: number;
+            /** Format: float */
+            bossVulnerableRemainingSeconds?: number;
         };
         NewMapInstanceRequest: {
             areaId?: string | null;
@@ -3488,6 +4506,7 @@ export interface components {
             leaderCharacterId?: string;
             channelId?: string | null;
             members?: components["schemas"]["PartyMemberDto"][] | null;
+            lootMode?: components["schemas"]["PartyLootMode"];
         };
         PartyInstanceRequest: {
             /** Format: uuid */
@@ -3518,6 +4537,13 @@ export interface components {
             instanceId?: string;
             /** Format: uuid */
             targetCharacterId?: string;
+        };
+        /** @enum {string} */
+        PartyLootMode: "FreeForAll" | "RoundRobin" | "Instanced";
+        PartyLootModeRequest: {
+            /** Format: uuid */
+            instanceId?: string;
+            lootMode?: components["schemas"]["PartyLootMode"];
         };
         PartyMemberDto: {
             /** Format: uuid */
@@ -3656,6 +4682,22 @@ export interface components {
             /** Format: uuid */
             itemInstanceId?: string;
         };
+        ServerControlActionResponseDto: {
+            server?: components["schemas"]["ServerStatusDto"];
+            /** Format: int32 */
+            drainedInstances?: number;
+            message?: string | null;
+        };
+        ServerStatusDto: {
+            isAcceptingPlayers?: boolean;
+            status?: string | null;
+            reason?: string | null;
+            /** Format: date-time */
+            updatedAtUtc?: string | null;
+            updatedBy?: string | null;
+            /** Format: int32 */
+            activeInstances?: number;
+        };
         SkillSlotDto: {
             /** Format: int32 */
             slotIndex?: number;
@@ -3737,6 +4779,14 @@ export interface components {
             text?: string | null;
             colorHex?: string | null;
             modeLabel?: string | null;
+            section?: string | null;
+            affixSlot?: string | null;
+            affixName?: string | null;
+            /** Format: int32 */
+            tier?: number | null;
+            scope?: string | null;
+            rollRange?: string | null;
+            isAugmented?: boolean;
         };
         TownPortalRequest: {
             returnToPrevious?: boolean;
@@ -3823,6 +4873,7 @@ export interface components {
             trackedQuest?: components["schemas"]["TrackedQuestSummaryDto"];
             audioVfxEvents?: components["schemas"]["AudioVfxEventDto"][] | null;
             spireFloor?: components["schemas"]["SpireFloorDto"];
+            breakables?: components["schemas"]["MapBreakableDto"][] | null;
         };
     };
     responses: never;
