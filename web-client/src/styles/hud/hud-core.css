@@ -428,11 +428,47 @@
   margin: 2px 0 4px;
 }
 
+.death-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
 .death-respawn-btn {
   min-width: 196px;
   padding: 9px 22px;
   margin-top: 4px;
   font-size: 14px;
+}
+
+.death-action-btn {
+  width: 100%;
+  margin-top: 0;
+  padding: 11px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.death-action-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.death-action-meta {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.death-action-btn.btn-primary .death-action-meta {
+  color: var(--text-primary);
+  opacity: 0.85;
 }
 
 .resource-globe {
@@ -479,48 +515,88 @@
   pointer-events: none;
 }
 
-.globe-liquid {
+.globe-cavity {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 100%;
-  transform-origin: bottom center;
-  transform: scaleY(0);
+  inset: 7%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--grad-globe-well);
+}
+
+.globe-liquid-lag {
+  position: absolute;
+  inset: 0;
+  background: var(--bar-lag-gold);
+  opacity: 0.78;
+  transition: transform 0ms linear;
+  pointer-events: none;
+}
+
+.globe-liquid-lag.draining {
+  transition: transform 480ms var(--ease-out);
+}
+
+.mana-globe .globe-liquid-lag {
+  background: var(--res-mana-bright);
+  opacity: 0.55;
+}
+
+.globe-liquid-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform: translateY(100%);
   transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.globe-liquid::before {
-  content: "";
+.globe-liquid-fill {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 5px;
+  inset: 0;
+  transform: translateY(-100%);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.health-globe .globe-liquid-fill {
+  background: var(--grad-globe-hp);
+}
+
+.mana-globe .globe-liquid-fill {
+  background: var(--grad-globe-mp);
+}
+
+.globe-meniscus {
+  position: absolute;
+  top: -2px;
+  left: -6%;
+  right: -6%;
+  height: 6px;
+  border-radius: 50%;
   animation: orb-meniscus 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.health-globe .globe-meniscus {
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 206, 192, 0.78) 0%, rgba(255, 118, 102, 0.34) 58%, rgba(255, 90, 80, 0) 100%);
+  box-shadow: 0 0 6px rgba(255, 124, 102, 0.48);
+}
+
+.mana-globe .globe-meniscus {
+  background: radial-gradient(ellipse at 50% 50%, rgba(204, 236, 255, 0.8) 0%, rgba(92, 172, 255, 0.34) 58%, rgba(75, 143, 232, 0) 100%);
+  box-shadow: 0 0 6px rgba(102, 182, 255, 0.48);
+}
+
+.globe-cavity-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 5px 12px rgba(0, 0, 0, 0.72),
+    inset 0 -6px 12px rgba(0, 0, 0, 0.65);
   pointer-events: none;
 }
 
 .resource-globe.es-recharging .globe-es-ring circle {
   stroke: var(--text-highlight, var(--res-es));
-}
-
-.health-globe .globe-liquid {
-  background: var(--grad-globe-hp);
-}
-
-.health-globe .globe-liquid::before {
-  background: linear-gradient(180deg, rgba(255, 196, 178, 0.9) 0%, rgba(255, 120, 104, 0.35) 70%, rgba(255, 90, 80, 0) 100%);
-  box-shadow: 0 0 8px rgba(255, 120, 96, 0.65);
-}
-
-.mana-globe .globe-liquid {
-  background: var(--grad-globe-mp);
-}
-
-.mana-globe .globe-liquid::before {
-  background: linear-gradient(180deg, rgba(196, 232, 255, 0.92) 0%, rgba(92, 172, 255, 0.36) 70%, rgba(75, 143, 232, 0) 100%);
-  box-shadow: 0 0 8px rgba(102, 182, 255, 0.65);
 }
 
 .globe-hit-flash-overlay {

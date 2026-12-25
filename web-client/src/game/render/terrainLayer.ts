@@ -16,7 +16,7 @@ import {
   type BiomeProfileKey,
   type DecorFamily,
 } from "./biomeVisuals";
-import { ISO_HALF_W, drawDiamond, hitTestRect, tileAt, type RenderState } from "./isoMath";
+import { ISO_HALF_W, drawDiamond, tileAt, type RenderState } from "./isoMath";
 import { BIOME_PALETTES, CANVAS_FONTS, getCanvasTheme, type BiomePalette } from "./themeTokens";
 
 export type Palette = BiomePalette;
@@ -79,7 +79,7 @@ function hashFloat(u: number, v: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function resolveInteractivePropId(id: string, kind: string, displayName: string): string {
+export function resolveInteractivePropId(id: string, kind: string, displayName: string): string {
   const token = `${id} ${kind} ${displayName}`;
   if (/flame.?vein/i.test(token)) return "PROP_FLAME_VEIN";
   if (/healing.?well|wellspring/i.test(token)) return "PROP_WELLSPRING";
@@ -867,7 +867,6 @@ export function renderTerrainLayer(
   );
   const secretWallImg = getTilesetImage("TILE_SECRET_WALL");
   const bossDoorImg = getTilesetImage("TILE_BOSS_DOOR");
-  const shrineTileImg = getTilesetImage("TILE_SHRINE");
   const waterImg = getTilesetImage("TILE_WATER");
   const bridgeImg = getTilesetImage("TILE_BRIDGE");
 
@@ -1085,36 +1084,35 @@ export function renderTerrainLayer(
     }
   }
 
-  // Hover tile reticle
-  if (state.hoverWorld) {
-    const hu = Math.floor(state.hoverWorld.x);
-    const hv = Math.floor(state.hoverWorld.y);
-    const p0 = w2s({ x: hu, y: hv }, cam);
-    const p1 = w2s({ x: hu + 1, y: hv }, cam);
-    const p2 = w2s({ x: hu + 1, y: hv + 1 }, cam);
-    const p3 = w2s({ x: hu, y: hv + 1 }, cam);
-    drawDiamond(ctx, p0, p1, p2, p3, "rgba(200,162,79,0.12)", "rgba(232,195,106,0.6)");
-  }
-
-  // Move target marker
+  // Move target marker (grounded 2.5D isometric ellipse)
   if (tick.player.moveTarget) {
     const mt = w2s(tick.player.moveTarget, cam);
+    const pulseRx = (10 + Math.sin(elapsed * 8) * 2.5) * zoom;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(mt.x, mt.y, 7 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
+    ctx.ellipse(mt.x, mt.y, pulseRx, pulseRx * pitch, 0, 0, Math.PI * 2);
     ctx.strokeStyle = "rgba(46,176,138,0.85)";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(mt.x, mt.y, 3.2 * zoom, 3.2 * zoom * pitch, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(46,176,138,0.9)";
+    ctx.fill();
+    ctx.restore();
   }
 
-  // Checkpoint beacon
+  // Checkpoint beacon (grounded 2.5D isometric ellipse)
   const cp = w2s(terrain.activeCheckpoint, cam);
+  const cpRx = 21 * zoom;
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(cp.x, cp.y, 13 * zoom, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(243,223,150,0.22)";
+  ctx.ellipse(cp.x, cp.y + 4 * zoom, cpRx, cpRx * pitch, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(243,223,150,0.2)";
   ctx.fill();
   ctx.strokeStyle = theme.interactableGold;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.stroke();
+  ctx.restore();
   const waypointImg = getPropImage("PROP_WAYPOINT");
   if (waypointImg) ctx.drawImage(waypointImg, cp.x - 23 * zoom, cp.y - 23 * zoom, 46 * zoom, 46 * zoom);
   ctx.fillStyle = theme.interactableGold;
@@ -1122,21 +1120,26 @@ export function renderTerrainLayer(
   ctx.textAlign = "center";
   ctx.fillText("Waypoint", cp.x, cp.y - (waypointImg ? 29 : 17) * zoom);
 
-  // Exit portal
+  // Exit portal (grounded 2.5D isometric ellipse)
   state.exitPortalHitbox = null;
   if (terrain.exitPortalPosition) {
     const ex = w2s(terrain.exitPortalPosition, cam);
     const col = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
     const hitRect = { x: ex.x - 32 * zoom, y: ex.y - 42 * zoom, w: 64 * zoom, h: 68 * zoom };
     state.exitPortalHitbox = hitRect;
-    const hovered = hitTestRect(state.pointerScreen, hitRect);
+    const hovered = state.hoveredPortal;
+    const exRx = (hovered ? 26 : 21) * zoom;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, (hovered ? 24 : 20) * zoom, 0, Math.PI * 2);
-    ctx.fillStyle = tick.isExitUnlocked ? "rgba(243,223,150,0.24)" : "rgba(217,74,42,0.24)";
+    ctx.ellipse(ex.x, ex.y + 8 * zoom, exRx, exRx * pitch, 0, 0, Math.PI * 2);
+    ctx.fillStyle = tick.isExitUnlocked
+      ? hovered ? "rgba(243,223,150,0.32)" : "rgba(243,223,150,0.2)"
+      : hovered ? "rgba(217,74,42,0.32)" : "rgba(217,74,42,0.2)";
     ctx.fill();
     ctx.strokeStyle = col;
-    ctx.lineWidth = hovered ? 3 : 2.5;
+    ctx.lineWidth = hovered ? 2.6 : 2;
     ctx.stroke();
+    ctx.restore();
     const portalImg = getPropImage(tick.isExitUnlocked ? "PROP_PORTAL_OPEN" : "PROP_PORTAL_LOCKED");
     if (portalImg) ctx.drawImage(portalImg, ex.x - 27 * zoom, ex.y - 34 * zoom, 54 * zoom, 54 * zoom);
     ctx.fillStyle = hovered ? theme.textHighlight : col;
@@ -1146,62 +1149,5 @@ export function renderTerrainLayer(
       ? tick.isExitUnlocked ? `Exit -> ${terrain.nextExitAreaId}` : `Exit -> ${terrain.nextExitAreaId} [LOCKED]`
       : "Exit Portal";
     ctx.fillText(label, ex.x, ex.y - (portalImg ? 40 : 26) * zoom);
-  }
-
-  // Interactive world objects
-  state.interactiveHitboxes = [];
-  for (const obj of tick.interactives) {
-    if (obj.isActivated) continue;
-    const pos = w2s(obj.position, cam);
-    const propId = resolveInteractivePropId(obj.id, obj.kind, obj.displayName);
-    const col = /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
-      : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
-        : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
-          : theme.interactableGold;
-    const box = {
-      x: pos.x - 24 * zoom,
-      y: pos.y - 32 * zoom,
-      w: 48 * zoom,
-      h: 52 * zoom,
-      id: obj.id,
-      kind: obj.kind,
-      displayName: obj.displayName,
-    };
-    state.interactiveHitboxes.push(box);
-    const isHovered = hitTestRect(state.pointerScreen, box);
-
-    if (shrineTileImg && (obj.kind === "DevotionShrine" || obj.isCorruptedShrine)) {
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      ctx.drawImage(shrineTileImg, pos.x - 28 * zoom, pos.y - 16 * zoom, 56 * zoom, 32 * zoom);
-      ctx.restore();
-    }
-
-    const objImg = getPropImage(propId);
-    if (objImg) {
-      if (isHovered) {
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, 24 * zoom, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(243,223,150,0.18)";
-        ctx.fill();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-      ctx.drawImage(objImg, pos.x - 21 * zoom, pos.y - 26 * zoom, 42 * zoom, 42 * zoom);
-    } else {
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, (isHovered ? 15 : 12) * zoom, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(23,20,17,0.75)";
-      ctx.fill();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = isHovered ? 2.5 : 2;
-      ctx.stroke();
-    }
-
-    ctx.font = isHovered ? CANVAS_FONTS.ui(11, 700) : CANVAS_FONTS.ui(11, 600);
-    ctx.fillStyle = isHovered ? theme.textHighlight : col;
-    ctx.textAlign = "center";
-    ctx.fillText(obj.displayName, pos.x, pos.y - (objImg ? 31 : 17) * zoom);
   }
 }

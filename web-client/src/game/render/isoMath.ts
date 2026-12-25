@@ -22,6 +22,25 @@ export interface InteractiveHitbox extends ScreenRect {
   id: string;
   kind: string;
   displayName: string;
+  cx: number;
+  cy: number;
+  labelRect?: ScreenRect;
+}
+
+export interface NpcHitbox extends ScreenRect {
+  id: string;
+  cx: number;
+  cy: number;
+}
+
+export type PointerFocusKind = "loot" | "npc" | "interactive" | "portal" | "monster" | "none";
+
+export interface PointerFocusResult {
+  kind: PointerFocusKind;
+  loot: LootHitbox | null;
+  npc: NpcDto | null;
+  interactive: InteractiveHitbox | null;
+  monster: MonsterTickDto | null;
 }
 
 /** Longer than a snapshot gap so motion never stalls between ticks, short enough to hide a missed MoveTo. */
@@ -66,8 +85,13 @@ export interface RenderState {
   shakeTimer: number;
   lastCritCount: number;
   lootHitboxes: LootHitbox[];
+  npcHitboxes: NpcHitbox[];
   interactiveHitboxes: InteractiveHitbox[];
   exitPortalHitbox: ScreenRect | null;
+  hoveredLootId: string | null;
+  hoveredNpcId: string | null;
+  hoveredInteractiveId: string | null;
+  hoveredPortal: boolean;
   hoveredTargetId: string | null;
   selectedTargetId: string | null;
   vfx: SkillVfxSystem;
@@ -104,8 +128,13 @@ export function createRenderState(): RenderState {
     shakeTimer: 0,
     lastCritCount: 0,
     lootHitboxes: [],
+    npcHitboxes: [],
     interactiveHitboxes: [],
     exitPortalHitbox: null,
+    hoveredLootId: null,
+    hoveredNpcId: null,
+    hoveredInteractiveId: null,
+    hoveredPortal: false,
     hoveredTargetId: null,
     selectedTargetId: null,
     vfx: new SkillVfxSystem(),
@@ -252,11 +281,101 @@ export function findInteractiveHitboxAtScreen(
   sy: number,
   hitboxes: readonly InteractiveHitbox[]
 ): InteractiveHitbox | null {
+  let best: InteractiveHitbox | null = null;
+  let bestIsBody = false;
+  let bestDistSq = Infinity;
+  let bestIndex = -1;
   for (let i = hitboxes.length - 1; i >= 0; i--) {
     const box = hitboxes[i];
-    if (sx >= box.x && sx <= box.x + box.w && sy >= box.y && sy <= box.y + box.h) {
-      return box;
+    const inBody = sx >= box.x && sx <= box.x + box.w && sy >= box.y && sy <= box.y + box.h;
+    const lr = box.labelRect;
+    const inLabel = lr ? sx >= lr.x && sx <= lr.x + lr.w && sy >= lr.y && sy <= lr.y + lr.h : false;
+    if (!inBody && !inLabel) continue;
+
+    const dx = sx - box.cx;
+    const dy = sy - box.cy;
+    const distSq = dx * dx + dy * dy;
+    const better =
+      !best ||
+      (inBody && !bestIsBody) ||
+      (inBody === bestIsBody && (distSq < bestDistSq - 1e-4 || (Math.abs(distSq - bestDistSq) <= 1e-4 && i > bestIndex)));
+    if (better) {
+      best = box;
+      bestIsBody = inBody;
+      bestDistSq = distSq;
+      bestIndex = i;
     }
   }
-  return null;
+  return best;
+}
+
+export function findNpcHitboxAtScreen(
+  sx: number,
+  sy: number,
+  hitboxes: readonly NpcHitbox[]
+): NpcHitbox | null {
+  let best: NpcHitbox | null = null;
+  let bestDistSq = Infinity;
+  let bestIndex = -1;
+  for (let i = hitboxes.length - 1; i >= 0; i--) {
+    const box = hitboxes[i];
+    if (sx < box.x || sx > box.x + box.w || sy < box.y || sy > box.y + box.h) continue;
+    const dx = sx - box.cx;
+    const dy = sy - box.cy;
+    const distSq = dx * dx + dy * dy;
+    if (!best || distSq < bestDistSq - 1e-4 || (Math.abs(distSq - bestDistSq) <= 1e-4 && i > bestIndex)) {
+      best = box;
+      bestDistSq = distSq;
+      bestIndex = i;
+    }
+  }
+  return best;
+}
+
+export function resolvePointerFocus(
+  pointerScreen: Vec2Dto | null,
+  hoverWorld: Vec2Dto | null,
+  state: Pick<RenderState, "lootHitboxes" | "npcHitboxes" | "interactiveHitboxes" | "exitPortalHitbox" | "smoothMonsters">,
+  npcs: readonly NpcDto[],
+  monsters: readonly MonsterTickDto[]
+): PointerFocusResult {
+  if (pointerScreen) {
+    const loot = findLootHitboxAtScreen(pointerScreen.x, pointerScreen.y, state.lootHitboxes);
+    if (loot) {
+      return { kind: "loot", loot, npc: null, interactive: null, monster: null };
+    }
+
+    if (state.npcHitboxes.length > 0) {
+      const npcHit = findNpcHitboxAtScreen(pointerScreen.x, pointerScreen.y, state.npcHitboxes);
+      if (npcHit) {
+        const npc = npcs.find((n) => n.id === npcHit.id) ?? null;
+        if (npc) {
+          return { kind: "npc", loot: null, npc, interactive: null, monster: null };
+        }
+      }
+    } else if (hoverWorld && npcs.length > 0) {
+      const npc = findNpcAtWorld(hoverWorld, npcs, 1.05);
+      if (npc) {
+        return { kind: "npc", loot: null, npc, interactive: null, monster: null };
+      }
+    }
+
+    const interactive = findInteractiveHitboxAtScreen(pointerScreen.x, pointerScreen.y, state.interactiveHitboxes);
+    if (interactive) {
+      return { kind: "interactive", loot: null, npc: null, interactive, monster: null };
+    }
+
+    if (hitTestRect(pointerScreen, state.exitPortalHitbox)) {
+      return { kind: "portal", loot: null, npc: null, interactive: null, monster: null };
+    }
+  }
+
+  if (hoverWorld) {
+    const monster = findMonsterAtWorld(hoverWorld, monsters, state.smoothMonsters);
+    if (monster) {
+      return { kind: "monster", loot: null, npc: null, interactive: null, monster };
+    }
+  }
+
+  return { kind: "none", loot: null, npc: null, interactive: null, monster: null };
 }

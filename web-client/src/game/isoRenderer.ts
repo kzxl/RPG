@@ -11,13 +11,17 @@ import {
   findLootHitboxAtScreen,
   findMonsterAtWorld,
   findNpcAtWorld,
+  findNpcHitboxAtScreen,
   getCameraCenter,
   hitTestRect,
   predictPlayerPosition,
+  resolvePointerFocus,
   screenToWorld,
   worldToScreen,
   type InteractiveHitbox,
   type LootHitbox,
+  type NpcHitbox,
+  type PointerFocusResult,
   type RenderState,
 } from "./render/isoMath";
 import { renderLootLayer } from "./render/lootLayer";
@@ -40,12 +44,14 @@ export {
   findLootHitboxAtScreen,
   findMonsterAtWorld,
   findNpcAtWorld,
+  findNpcHitboxAtScreen,
   getCameraCenter,
   hitTestRect,
+  resolvePointerFocus,
   screenToWorld,
   worldToScreen,
 };
-export type { InteractiveHitbox, LootHitbox, RenderState };
+export type { InteractiveHitbox, LootHitbox, NpcHitbox, PointerFocusResult, RenderState };
 
 export function renderArena(
   ctx: CanvasRenderingContext2D,
@@ -81,8 +87,14 @@ export function renderArena(
 
   if (!terrain || !tick) {
     state.lootHitboxes = [];
+    state.npcHitboxes = [];
     state.interactiveHitboxes = [];
     state.exitPortalHitbox = null;
+    state.hoveredLootId = null;
+    state.hoveredNpcId = null;
+    state.hoveredInteractiveId = null;
+    state.hoveredPortal = false;
+    state.hoveredTargetId = null;
     const theme = getCanvasTheme();
     ctx.fillStyle = theme.textMuted;
     ctx.font = CANVAS_FONTS.display(15, 600);
@@ -101,8 +113,13 @@ export function renderArena(
     state.smoothMonsters.clear();
     state.smoothOthers.clear();
     state.hoveredTargetId = null;
+    state.hoveredLootId = null;
+    state.hoveredNpcId = null;
+    state.hoveredInteractiveId = null;
+    state.hoveredPortal = false;
     state.selectedTargetId = null;
     state.lootHitboxes = [];
+    state.npcHitboxes = [];
     state.interactiveHitboxes = [];
     state.exitPortalHitbox = null;
     state.vfx = new SkillVfxSystem();
@@ -176,6 +193,9 @@ export function renderArena(
   // Legacy timer kept decaying for compatibility; it no longer drives a separate camera jitter.
   if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   const cam: Vec2Dto = getCameraCenter(state, tick);
+  if (state.pointerScreen) {
+    state.hoverWorld = screenToWorld(state.pointerScreen.x, state.pointerScreen.y, cam, width, height, zoom, pitch);
+  }
   // Unified hitstop: world actors/animator/debris/motionFx slow down with VFX; camera and VFX stay on real dt.
   const simDt = dt * state.vfx.timeScale;
 

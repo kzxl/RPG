@@ -7,6 +7,12 @@ import {
   markChapterSeen,
   STORY_CHAPTERS,
 } from "../game/story/actChapters";
+import {
+  hasSeenAccountIntro,
+  markAccountIntroSeen,
+  markPrologueSeen,
+  shouldShowFirstLoginIntro,
+} from "../game/story/prologue";
 
 function makeBuild(overrides: Partial<InventoryAndBuildSnapshot> = {}): InventoryAndBuildSnapshot {
   return {
@@ -91,5 +97,47 @@ describe("story chapter cutscenes", () => {
     expect(isChapterUnlocked(STORY_CHAPTERS[2], endgame)).toBe(true);
     expect(isChapterUnlocked(STORY_CHAPTERS[3], endgame)).toBe(true);
     expect(findPendingChapterForArea("char-story-1", "AR09", endgame)?.id).toBe("ENDGAME");
+  });
+
+  it("shows first-login intro only for brand-new accounts on a fresh Lv.1 AR01 character", () => {
+    const freshParams = {
+      userId: "user-new",
+      characterId: "char-1",
+      isFirstGameLogin: true,
+      level: 1,
+      experienceTotal: 0,
+      currentAreaId: "AR01",
+      clearedAreaCount: 0,
+      unlockedWaypointCount: 1,
+      allocatedPassiveCount: 0,
+    };
+
+    // Brand-new account & character -> show intro
+    expect(hasSeenAccountIntro("user-new", "char-1")).toBe(false);
+    expect(shouldShowFirstLoginIntro(freshParams)).toBe(true);
+
+    // Once marked seen for the account, a second brand-new character must NOT replay it
+    markAccountIntroSeen("user-new", "char-1");
+    expect(hasSeenAccountIntro("user-new", "char-2")).toBe(true);
+    expect(shouldShowFirstLoginIntro({ ...freshParams, characterId: "char-2" })).toBe(false);
+
+    // Returning account (even with empty localStorage) -> do NOT show intro
+    storage.clear();
+    expect(shouldShowFirstLoginIntro({ ...freshParams, isFirstGameLogin: false })).toBe(false);
+
+    // Progressed character (Lv.5, XP > 0, or outside AR01) -> do NOT show intro
+    expect(shouldShowFirstLoginIntro({ ...freshParams, level: 5 })).toBe(false);
+    expect(shouldShowFirstLoginIntro({ ...freshParams, experienceTotal: 100 })).toBe(false);
+    expect(shouldShowFirstLoginIntro({ ...freshParams, currentAreaId: "AR02" })).toBe(false);
+    expect(shouldShowFirstLoginIntro({ ...freshParams, clearedAreaCount: 1 })).toBe(false);
+    expect(shouldShowFirstLoginIntro({ ...freshParams, unlockedWaypointCount: 2 })).toBe(false);
+    expect(shouldShowFirstLoginIntro({ ...freshParams, allocatedPassiveCount: 1 })).toBe(false);
+
+    // Legacy per-character seen flag also suppresses replay
+    markPrologueSeen("char-legacy");
+    expect(hasSeenAccountIntro("user-other", "char-legacy")).toBe(true);
+    expect(
+      shouldShowFirstLoginIntro({ ...freshParams, userId: "user-other", characterId: "char-legacy" })
+    ).toBe(false);
   });
 });

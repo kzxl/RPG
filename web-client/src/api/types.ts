@@ -410,6 +410,7 @@ export interface InventoryAndBuildSnapshot {
   unlockedBlueprintIds?: string[];
   highestSpireFloor?: number;
   activeSpireFloor?: SpireFloorDto | null;
+  lastTownAreaId?: string | null;
 }
 
 export interface BestiaryEntryDto {

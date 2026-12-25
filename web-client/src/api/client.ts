@@ -335,6 +335,11 @@ export const api = {
       method: "POST",
     }),
 
+  respawnInTown: (instanceId: string) =>
+    request<ActionWorldResponse>(`/api/v1/instances/${instanceId}/world/respawn-town`, {
+      method: "POST",
+    }),
+
   townPortal: (instanceId: string, returnToPrevious = false) =>
     request<ActionWorldResponse>(`/api/v1/instances/${instanceId}/world/town-portal`, {
       method: "POST",
