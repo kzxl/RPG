@@ -153,7 +153,7 @@ internal static partial class SliceCatalogItemsAndWorld
         AddMonsterMod(reg, "MM02", "Vital", MonsterModScope.Defensive, 100, [Mod("MM02", ModifierType.Health, ModifierMode.Increased, "Health", 0.35f)], excludedModIds: ["MM08", "MM12"], rewardBonus: 0.08f);
         AddMonsterMod(reg, "MM03", "Brutal", MonsterModScope.Offensive, 100, [Mod("MM03", ModifierType.DamageMultiplier, ModifierMode.Increased, "All", 0.25f)], excludedModIds: [], rewardBonus: 0.08f);
         AddMonsterMod(reg, "MM04", "Hasted", MonsterModScope.Offensive, 100, [Mod("MM04", ModifierType.AttackSpeed, ModifierMode.Increased, "Attack", 0.20f)], excludedModIds: [], rewardBonus: 0.08f);
-        AddMonsterMod(reg, "MM05", "Cinderburst", MonsterModScope.OnDeath, 80, [Mod("MM05", ModifierType.DamageMultiplier, ModifierMode.Increased, "Fire", 0.15f)], excludedModIds: [], rewardBonus: 0.10f);
+        AddMonsterMod(reg, "MM05", "Cinderburst", MonsterModScope.OnDeath, 80, [Mod("MM05", ModifierType.DamageMultiplier, ModifierMode.Increased, "Fire", 0.15f)], excludedModIds: [], rewardBonus: 0.10f, onDeathMultiplier: 1.15f, onDeathRadius: 3.6f);
         AddMonsterMod(reg, "MM06", "Choir Aura", MonsterModScope.Aura, 80, [Mod("MM06", ModifierType.AllElementalResistance, ModifierMode.Added, "All", 10f)], excludedModIds: [], rewardBonus: 0.06f);
         AddMonsterMod(reg, "MM07", "Venomous", MonsterModScope.OnHit, 90, [Mod("MM07", ModifierType.DamageOverTime, ModifierMode.Increased, "Chaos", 0.20f)], excludedModIds: [], rewardBonus: 0.08f);
         AddMonsterMod(reg, "MM08", "Unstoppable", MonsterModScope.ControlImmune, 70, [Mod("MM08", ModifierType.PhysicalResistance, ModifierMode.Added, "Physical", 25f)], excludedModIds: ["MM02"], rewardBonus: 0.12f);
@@ -176,8 +176,8 @@ internal static partial class SliceCatalogItemsAndWorld
         AddMonsterMod(reg, "MM25", "Blight-Veined", MonsterModScope.OnHit, 85, [Mod("MM25_R", ModifierType.AcidResistance, ModifierMode.Added, "Acid", 25f), Mod("MM25_D", ModifierType.DamageOverTime, ModifierMode.Increased, "Acid", 0.18f)], minAreaLevel: 6, rewardBonus: 0.11f);
         AddMonsterMod(reg, "MM26", "War-Banner Aura", MonsterModScope.Aura, 75, [Mod("MM26_D", ModifierType.DamageMultiplier, ModifierMode.Increased, "Attack", 0.15f), Mod("MM26_A", ModifierType.AttackSpeed, ModifierMode.Increased, "Attack", 0.10f)], minAreaLevel: 8, rewardBonus: 0.14f);
         AddMonsterMod(reg, "MM27", "Sanctuary Aura", MonsterModScope.Aura, 75, [Mod("MM27_E", ModifierType.AllElementalResistance, ModifierMode.Added, "All", 16f), Mod("MM27_P", ModifierType.PhysicalResistance, ModifierMode.Added, "Physical", 12f)], excludedModIds: ["MM06"], minAreaLevel: 10, rewardBonus: 0.14f);
-        AddMonsterMod(reg, "MM28", "Frost-Shatter", MonsterModScope.OnDeath, 75, [Mod("MM28_R", ModifierType.ColdResistance, ModifierMode.Added, "Cold", 20f), Mod("MM28_D", ModifierType.DamageMultiplier, ModifierMode.Increased, "Cold", 0.12f)], excludedModIds: ["MM05"], minAreaLevel: 8, rewardBonus: 0.14f);
-        AddMonsterMod(reg, "MM29", "Blight-Rupture", MonsterModScope.OnDeath, 75, [Mod("MM29_R", ModifierType.AcidResistance, ModifierMode.Added, "Acid", 20f), Mod("MM29_D", ModifierType.DamageMultiplier, ModifierMode.Increased, "Acid", 0.12f)], excludedModIds: ["MM05", "MM28"], minAreaLevel: 10, rewardBonus: 0.14f);
+        AddMonsterMod(reg, "MM28", "Frost-Shatter", MonsterModScope.OnDeath, 75, [Mod("MM28_R", ModifierType.ColdResistance, ModifierMode.Added, "Cold", 20f), Mod("MM28_D", ModifierType.DamageMultiplier, ModifierMode.Increased, "Cold", 0.12f)], excludedModIds: ["MM05"], minAreaLevel: 8, rewardBonus: 0.14f, onDeathType: DamageType.Cold, onDeathMultiplier: 1.15f, onDeathRadius: 3.6f);
+        AddMonsterMod(reg, "MM29", "Blight-Rupture", MonsterModScope.OnDeath, 75, [Mod("MM29_R", ModifierType.AcidResistance, ModifierMode.Added, "Acid", 20f), Mod("MM29_D", ModifierType.DamageMultiplier, ModifierMode.Increased, "Acid", 0.12f)], excludedModIds: ["MM05", "MM28"], minAreaLevel: 10, rewardBonus: 0.14f, onDeathType: DamageType.Acid, onDeathMultiplier: 1.15f, onDeathRadius: 3.6f);
         AddMonsterMod(reg, "MM30", "Gilded Relic-Bearer", MonsterModScope.Damage, 45, [Mod("MM30_H", ModifierType.Health, ModifierMode.Increased, "Health", 0.25f), Mod("MM30_D", ModifierType.DamageMultiplier, ModifierMode.Increased, "All", 0.15f)], minAreaLevel: 4, rewardBonus: 0.65f);
 
         // Spawn & Loot Tables (`16` §3.3, `18` §3.5) — dedicated per-biome ecology
@@ -271,14 +271,14 @@ internal static partial class SliceCatalogItemsAndWorld
         AddMapMod(reg, "MPD02", "Fortified", MapModifierScope.Monster, ModifierType.Health, ModifierMode.Increased, "Health", 0.40f, 100);
         AddMapMod(reg, "MPD03", "Resistant", MapModifierScope.Monster, ModifierType.AllElementalResistance, ModifierMode.Added, "All", 15f, 100);
         AddMapMod(reg, "MPD04", "Frail", MapModifierScope.Player, ModifierType.Health, ModifierMode.Reduced, "Health", 0.10f, 100);
-        AddMapMod(reg, "MPD05", "Rewarding", MapModifierScope.Loot, ModifierType.DamageMultiplier, ModifierMode.More, "Loot", 1.50f, 100);
+        AddMapMod(reg, "MPD05", "Rewarding", MapModifierScope.Loot, ModifierType.LootRarity, ModifierMode.More, "Loot", 1.50f, 100);
         AddMapMod(reg, "MPD06", "Frenzied", MapModifierScope.Monster, ModifierType.AttackSpeed, ModifierMode.Increased, "Attack", 0.20f, 95);
         AddMapMod(reg, "MPD07", "Lethal", MapModifierScope.Monster, ModifierType.CriticalChance, ModifierMode.Added, "All", 12f, 90);
         AddMapMod(reg, "MPD08", "Blighted Grounds", MapModifierScope.Monster, ModifierType.DamageOverTime, ModifierMode.Increased, "All", 0.30f, 90);
         AddMapMod(reg, "MPD09", "Exposed", MapModifierScope.Player, ModifierType.AllElementalResistance, ModifierMode.Added, "All", -12f, 85);
         AddMapMod(reg, "MPD10", "Hexed Reserves", MapModifierScope.Player, ModifierType.Mana, ModifierMode.Reduced, "Mana", 0.15f, 85);
-        AddMapMod(reg, "MPD11", "Gilded Vaults", MapModifierScope.Loot, ModifierType.DamageMultiplier, ModifierMode.More, "Loot", 1.35f, 75);
-        AddMapMod(reg, "MPD12", "Relic Surge", MapModifierScope.Loot, ModifierType.DamageMultiplier, ModifierMode.More, "Loot", 1.75f, 45);
+        AddMapMod(reg, "MPD11", "Gilded Vaults", MapModifierScope.Loot, ModifierType.LootRarity, ModifierMode.More, "Loot", 1.35f, 75);
+        AddMapMod(reg, "MPD12", "Relic Surge", MapModifierScope.Loot, ModifierType.LootRarity, ModifierMode.More, "Loot", 1.75f, 45);
 
         // 6 Environmental Hazards (`22` §6.4: HZ_01-HZ_06)
         reg.Hazards["HZ_01"] = new HazardData { Id = "HZ_01", Name = "Ember Vent", AreaIds = ["AR05", "AR06", "AR09"], WindupSeconds = 0.70f, RadiusMeters = 3.0f, DamageType = DamageType.Fire, BaseDamage = 35f, StatusId = "STE001", StatusDurationSeconds = 4.0f };
@@ -356,18 +356,18 @@ internal static partial class SliceCatalogItemsAndWorld
         Loc.Register("loc.act.act03.flavor", "Behind humming wards, the Warlord keeps watch for an enemy that never came.");
 
         // 12 Slice Achievements (`16` §7.2: ACH001-ACH012)
-        AddAch(reg, "ACH001", "First Blood", "Slay your first monster in the Ashen Reach.", AchievementCategory.Combat, false, [new("MonsterKilled", 1)]);
-        AddAch(reg, "ACH002", "Cleared Out", "Defeat 100 monsters across your expeditions.", AchievementCategory.Combat, false, [new("MonsterKilled", 100)]);
-        AddAch(reg, "ACH003", "Untouchable", "Clear Ashen Fields without taking damage.", AchievementCategory.Combat, false, [new("AreaCleared", 1, "AR01")]);
-        AddAch(reg, "ACH004", "Ascendant", "Reach Character Level 10.", AchievementCategory.Progression, false, [new("LevelReached", 10)]);
-        AddAch(reg, "ACH005", "Capstone", "Reach maximum Level 80.", AchievementCategory.Progression, false, [new("LevelReached", 80)]);
-        AddAch(reg, "ACH006", "Hoarder", "Hold 20 items in your inventory simultaneously.", AchievementCategory.Loot, false, [new("ItemFound", 20)]);
-        AddAch(reg, "ACH007", "Gilded", "Discover your first Rare item.", AchievementCategory.Loot, false, [new("ItemFound", 1, "Rare")]);
-        AddAch(reg, "ACH008", "Unique Taste", "Discover your first Unique relic.", AchievementCategory.Loot, false, [new("ItemFound", 1, "Unique")]);
-        AddAch(reg, "ACH009", "Warlord Slayer", "Defeat The Warlord at any Endgame Tier.", AchievementCategory.Endgame, false, [new("BossKilled", 1, "B01")]);
-        AddAch(reg, "ACH010", "Warlord Slayer (T4)", "Defeat The Warlord at Endgame Tier 4.", AchievementCategory.Endgame, false, [new("BossKilled", 1, "B01")]);
-        AddAch(reg, "ACH011", "Modified", "Complete an area with 5 map modifiers active.", AchievementCategory.Endgame, false, [new("AreaCleared", 1, "", 5)]);
-        AddAch(reg, "ACH012", "Specialist", "Allocate all 40 passive tree points.", AchievementCategory.Progression, false, [new("PassiveAllocated", 40)]);
+        AddAch(reg, "ACH001", "First Blood", "Slay your first monster in the Ashen Reach.", AchievementCategory.Combat, false, [new("MonsterKilled", 1)], rewardFlameDust: 25, rewardBonusXp: 50);
+        AddAch(reg, "ACH002", "Cleared Out", "Defeat 100 monsters across your expeditions.", AchievementCategory.Combat, false, [new("MonsterKilled", 100)], rewardFlameDust: 150, rewardBonusXp: 1500, grantsTitle: true);
+        AddAch(reg, "ACH003", "Untouchable", "Clear Ashen Fields without taking damage.", AchievementCategory.Combat, false, [new("AreaCleared", 1, "AR01")], rewardFlameDust: 120, rewardBonusXp: 800, grantsTitle: true);
+        AddAch(reg, "ACH004", "Ascendant", "Reach Character Level 10.", AchievementCategory.Progression, false, [new("LevelReached", 10)], rewardFlameDust: 100, rewardBonusXp: 1000);
+        AddAch(reg, "ACH005", "Capstone", "Reach maximum Level 80.", AchievementCategory.Progression, false, [new("LevelReached", 80)], rewardFlameDust: 1000, rewardBonusXp: 5000, grantsTitle: true);
+        AddAch(reg, "ACH006", "Hoarder", "Hold 20 items in your inventory simultaneously.", AchievementCategory.Loot, false, [new("ItemFound", 20)], rewardFlameDust: 60, rewardBonusXp: 300);
+        AddAch(reg, "ACH007", "Gilded", "Discover your first Rare item.", AchievementCategory.Loot, false, [new("ItemFound", 1, "Rare")], rewardFlameDust: 40, rewardBonusXp: 200);
+        AddAch(reg, "ACH008", "Unique Taste", "Discover your first Unique relic.", AchievementCategory.Loot, false, [new("ItemFound", 1, "Unique")], rewardFlameDust: 120, rewardBonusXp: 600, grantsTitle: true);
+        AddAch(reg, "ACH009", "Warlord Slayer", "Defeat The Warlord at any Endgame Tier.", AchievementCategory.Endgame, false, [new("BossKilled", 1, "B01")], rewardFlameDust: 300, rewardBonusXp: 3000, grantsTitle: true);
+        AddAch(reg, "ACH010", "Warlord Slayer (T4)", "Defeat The Warlord at Endgame Tier 4.", AchievementCategory.Endgame, false, [new("BossKilled", 1, "B01")], rewardFlameDust: 600, rewardBonusXp: 6000, grantsTitle: true);
+        AddAch(reg, "ACH011", "Modified", "Complete an area with 5 map modifiers active.", AchievementCategory.Endgame, false, [new("AreaCleared", 1, "", 5)], rewardFlameDust: 250, rewardBonusXp: 2500, grantsTitle: true);
+        AddAch(reg, "ACH012", "Specialist", "Allocate all 40 passive tree points.", AchievementCategory.Progression, false, [new("PassiveAllocated", 40)], rewardFlameDust: 400, rewardBonusXp: 4000, grantsTitle: true);
 
         // 13 Slice W0 Lore Entries (`21` §8.1-§8.5: LRE001-LRE013, 100% Loc.Key backed!)
         AddLore(reg, "LRE001", LoreKind.Area, "Ashen Fields", "AreaEntered", "AR01", 60,
@@ -396,7 +396,8 @@ internal static partial class SliceCatalogItemsAndWorld
         AddLore(reg, "LRE012", LoreKind.Faction, "The Bound", "Manual", "ACT03", 80,
             "Not a people but a pattern: the Warlord, his garrison, and the wards that outlived them, all moving to broken orders from nineteen years ago.");
         AddLore(reg, "LRE013", LoreKind.LoreFragment, "Fallglass Shards", "Manual", "SKL001", 80,
-            "When the Veil broke, its heat fused the Reach into glass — and the glass drank the planes as it cooled. Hold a shard to the light and the pattern presses into your palm: that is an invocation.");
+            "When the Veil broke, its heat fused the Reach into glass — and the glass drank the planes as it cooled. Hold a shard to the light and the pattern presses into your palm: that is an invocation.",
+            hidden: false);
 
         // Core expansion Lore Entries (LRE014-LRE034: voices V1-V5, AR04-AR14, B02-B06, SB01-SB02)
         AddLore(reg, "LRE014", LoreKind.LoreFragment, "Warden Record", "Manual", "ACT02", 95,
@@ -568,7 +569,11 @@ internal static partial class SliceCatalogItemsAndWorld
         IReadOnlyList<string>? excludedModIds = null,
         float rewardBonus = 0f,
         IReadOnlyList<string>? allowedTags = null,
-        int minAreaLevel = 1)
+        int minAreaLevel = 1,
+        DamageType? onDeathType = null,
+        float onDeathMultiplier = 0f,
+        float onDeathRadius = 0f,
+        string? onDeathHazardId = null)
     {
         string key = $"loc.mm.{id.ToLowerInvariant()}.name";
         Loc.Register(key, enName);
@@ -576,7 +581,9 @@ internal static partial class SliceCatalogItemsAndWorld
         {
             Id = id, Name = key, Scope = scope, Weight = weight, Modifiers = mods,
             AllowedTags = allowedTags ?? [],
-            ExcludedModIds = excludedModIds ?? [], RewardBonusMultiplier = rewardBonus, MinAreaLevel = minAreaLevel
+            ExcludedModIds = excludedModIds ?? [], RewardBonusMultiplier = rewardBonus, MinAreaLevel = minAreaLevel,
+            OnDeathExplosionDamageType = onDeathType, OnDeathExplosionMultiplier = onDeathMultiplier,
+            OnDeathExplosionRadiusMeters = onDeathRadius, OnDeathHazardId = onDeathHazardId
         };
     }
 
@@ -591,7 +598,9 @@ internal static partial class SliceCatalogItemsAndWorld
         };
     }
 
-    private static void AddAch(ContentRegistry reg, string id, string enName, string enDesc, AchievementCategory cat, bool hidden, IReadOnlyList<AchievementRequirement> reqs)
+    private static void AddAch(
+        ContentRegistry reg, string id, string enName, string enDesc, AchievementCategory cat, bool hidden, IReadOnlyList<AchievementRequirement> reqs,
+        long rewardFlameDust = 0, long rewardBonusXp = 0, bool grantsTitle = false)
     {
         string nKey = $"loc.ach.{id.ToLowerInvariant()}.name";
         string dKey = $"loc.ach.{id.ToLowerInvariant()}.desc";
@@ -602,11 +611,13 @@ internal static partial class SliceCatalogItemsAndWorld
         reg.Achievements[id] = new AchievementData
         {
             Id = id, NameKey = nKey, DescriptionKey = dKey, Category = cat, Hidden = hidden,
-            Requirements = reqs, RewardTextKey = rKey
+            Requirements = reqs, RewardTextKey = rKey,
+            RewardFlameDust = rewardFlameDust, RewardBonusXp = rewardBonusXp,
+            RewardTitleKey = grantsTitle ? nKey : null
         };
     }
 
-    private static void AddLore(ContentRegistry reg, string id, LoreKind kind, string enName, string unlockEvent, string refId, int maxWords, string enBody, string introLine = "")
+    private static void AddLore(ContentRegistry reg, string id, LoreKind kind, string enName, string unlockEvent, string refId, int maxWords, string enBody, string introLine = "", bool hidden = true)
     {
         string nKey = $"loc.lore.{id.ToLowerInvariant()}.name";
         string bKey = $"loc.lore.{id.ToLowerInvariant()}.body";
@@ -618,7 +629,7 @@ internal static partial class SliceCatalogItemsAndWorld
         reg.LoreEntries[id] = new LoreEntryData
         {
             Id = id, Kind = kind, Name = nKey, BodyKey = bKey, IntroKey = iKey,
-            UnlockEvent = unlockEvent, UnlockRefId = refId, MaxWords = maxWords
+            UnlockEvent = unlockEvent, UnlockRefId = refId, MaxWords = maxWords, Hidden = hidden
         };
     }
 }

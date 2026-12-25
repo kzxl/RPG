@@ -75,6 +75,18 @@ public sealed record MonsterModData
     public IReadOnlyList<string> ExcludedModIds { get; init; } = [];
     public int MinAreaLevel { get; init; } = 1;
     public float RewardBonusMultiplier { get; init; } = 0f;
+
+    /// <summary>Damage type of the on-death burst; null falls back to Fire (or Acid for Acid-tagged templates).</summary>
+    public DamageType? OnDeathExplosionDamageType { get; init; }
+
+    /// <summary>Burst damage as a multiple of the level-scaled template base damage; 0 disables the burst.</summary>
+    public float OnDeathExplosionMultiplier { get; init; }
+
+    /// <summary>Burst radius in meters; 0 disables the burst.</summary>
+    public float OnDeathExplosionRadiusMeters { get; init; }
+
+    /// <summary>Optional hazard id spawned at the death position.</summary>
+    public string? OnDeathHazardId { get; init; }
 }
 
 public sealed record MonsterData

@@ -1,22 +1,178 @@
 import type { MapTerrainSnapshot, WorldTickSnapshot } from "../api/types";
 import { selectVisibleBoss } from "./bossProximity";
-import { playAmbience, playMusic, playSfx, type AmbienceId, type MusicId } from "./soundEngine";
+import { ALL_BIOME_PROFILES, resolveBiomeProfile, type BiomeProfileKey } from "./render/biomeVisuals";
+import {
+  playAmbienceBed,
+  playMusic,
+  playSfx,
+  resolveCue,
+  type AmbienceBedConfig,
+  type MusicId,
+} from "./soundEngine";
 
-const STEP_BY_TILESET: Record<string, string> = {
-  fields: "STEP_GRASS",
-  crypt: "STEP_STONE",
-  keep: "STEP_STONE",
-  caldera: "STEP_STONE",
-  hub: "STEP_WOOD",
+export type FootstepFamily = "grass" | "stone" | "wood";
+
+export interface BiomeFootstepConfig {
+  family: FootstepFamily;
+  /** Cue key in `SFX_CUES`. */
+  cue: string;
+  /** Playback-rate multiplier applied on top of the cue's random pitch spread. */
+  rate: number;
+  /** Absolute cue gain (converted to a gain scale against the base cue gain). */
+  gain: number;
+}
+
+export interface BiomeAudioProfile {
+  biome: BiomeProfileKey;
+  footstep: BiomeFootstepConfig;
+  ambience: AmbienceBedConfig;
+}
+
+const STEP_CUE: Record<FootstepFamily, string> = {
+  grass: "STEP_GRASS",
+  stone: "STEP_STONE",
+  wood: "STEP_WOOD",
 };
 
-const AMBIENCE_BY_TILESET: Record<string, AmbienceId | null> = {
-  fields: null,
-  crypt: "dungeon",
-  keep: "dungeon",
-  caldera: "dungeon",
-  hub: "vault",
+const step = (family: FootstepFamily, rate: number, gain: number): BiomeFootstepConfig => ({
+  family,
+  cue: STEP_CUE[family],
+  rate,
+  gain,
+});
+
+/**
+ * Ten distinct biome voicings. Dedicated OGG beds only exist for `dungeon` / `vault`, so open-air biomes
+ * (wind, frost crystal wind, swamp fen, caldera rumble, abyssal chasm) layer a procedural filtered-noise bed.
+ */
+export const BIOME_AUDIO_PROFILES: Record<BiomeProfileKey, BiomeAudioProfile> = {
+  fields: {
+    biome: "fields",
+    footstep: step("grass", 1, 0.2),
+    ambience: {
+      id: "fields",
+      sample: null,
+      noise: { color: "pink", gain: 0.32, filter: { type: "lowpass", frequency: 900, q: 0.7 }, lfoHz: 0.08, lfoDepth: 0.45 },
+    },
+  },
+  glass_march: {
+    biome: "glass_march",
+    footstep: step("stone", 1.18, 0.18),
+    ambience: {
+      id: "glass_march",
+      sample: { file: "vault", playbackRate: 1.15, gain: 0.35, filter: { type: "highpass", frequency: 700, q: 0.6 } },
+      noise: { color: "white", gain: 0.12, filter: { type: "bandpass", frequency: 2400, q: 1.2 }, lfoHz: 0.11, lfoDepth: 0.5 },
+    },
+  },
+  frost: {
+    biome: "frost",
+    footstep: step("grass", 1.25, 0.17),
+    ambience: {
+      id: "frost",
+      sample: null,
+      noise: { color: "white", gain: 0.2, filter: { type: "highpass", frequency: 3200, q: 0.9 }, lfoHz: 0.15, lfoDepth: 0.6 },
+    },
+  },
+  fen: {
+    biome: "fen",
+    footstep: step("grass", 0.82, 0.22),
+    ambience: {
+      id: "fen",
+      sample: null,
+      noise: {
+        color: "brown",
+        gain: 0.4,
+        filter: { type: "lowpass", frequency: 520, q: 1.4 },
+        lfoHz: 0.05,
+        lfoDepth: 0.35,
+        droneHz: 55,
+        droneGain: 0.04,
+      },
+    },
+  },
+  chasm: {
+    biome: "chasm",
+    footstep: step("stone", 0.78, 0.2),
+    ambience: {
+      id: "chasm",
+      sample: { file: "dungeon", playbackRate: 0.7, gain: 0.45, filter: { type: "lowpass", frequency: 800, q: 0.8 } },
+      noise: {
+        color: "brown",
+        gain: 0.42,
+        filter: { type: "lowpass", frequency: 260, q: 1 },
+        lfoHz: 0.03,
+        lfoDepth: 0.4,
+        droneHz: 41,
+        droneGain: 0.06,
+      },
+    },
+  },
+  keep: {
+    biome: "keep",
+    footstep: step("stone", 1, 0.2),
+    ambience: {
+      id: "keep",
+      sample: { file: "dungeon", playbackRate: 1, gain: 0.8, filter: { type: "lowpass", frequency: 6000, q: 0.7 } },
+      noise: null,
+    },
+  },
+  caldera: {
+    biome: "caldera",
+    footstep: step("stone", 0.9, 0.22),
+    ambience: {
+      id: "caldera",
+      sample: { file: "dungeon", playbackRate: 0.85, gain: 0.55, filter: { type: "lowpass", frequency: 1400, q: 0.8 } },
+      noise: {
+        color: "brown",
+        gain: 0.38,
+        filter: { type: "lowpass", frequency: 180, q: 1.2 },
+        lfoHz: 0.07,
+        lfoDepth: 0.5,
+        droneHz: 36,
+        droneGain: 0.05,
+      },
+    },
+  },
+  crypt: {
+    biome: "crypt",
+    footstep: step("stone", 0.95, 0.19),
+    ambience: {
+      id: "crypt",
+      sample: { file: "dungeon", playbackRate: 0.92, gain: 0.75, filter: { type: "lowpass", frequency: 3200, q: 0.9 } },
+      noise: null,
+    },
+  },
+  spear_pass: {
+    biome: "spear_pass",
+    footstep: step("stone", 1.08, 0.21),
+    ambience: {
+      id: "spear_pass",
+      sample: null,
+      noise: { color: "pink", gain: 0.34, filter: { type: "bandpass", frequency: 1200, q: 0.8 }, lfoHz: 0.12, lfoDepth: 0.55 },
+    },
+  },
+  hub: {
+    biome: "hub",
+    footstep: step("wood", 1, 0.2),
+    ambience: {
+      id: "hub",
+      sample: { file: "vault", playbackRate: 1, gain: 0.6, filter: { type: "lowpass", frequency: 8000, q: 0.7 } },
+      noise: null,
+    },
+  },
 };
+
+/**
+ * Pure lookup: resolves the audio profile for a biome key / tileset, optionally refined by area id
+ * (same precedence as the visual biome resolver). Unknown input falls back to `fields`.
+ */
+export function resolveBiomeAudioProfile(biomeOrTileset?: string, areaId?: string): BiomeAudioProfile {
+  return BIOME_AUDIO_PROFILES[resolveBiomeProfile(areaId, biomeOrTileset)];
+}
+
+export function listBiomeAudioProfiles(): BiomeAudioProfile[] {
+  return ALL_BIOME_PROFILES.map((key) => BIOME_AUDIO_PROFILES[key]);
+}
 
 /** Seconds the boss-intro sting plays before the looping fight track takes over. */
 const BOSS_INTRO_SECONDS = 7;
@@ -24,6 +180,7 @@ const BOSS_INTRO_SECONDS = 7;
 interface DirectorState {
   areaSeed: number | null;
   tileset: string;
+  biome: BiomeProfileKey;
   alive: boolean;
   health: number;
   goldCount: number;
@@ -35,6 +192,7 @@ interface DirectorState {
 const state: DirectorState = {
   areaSeed: null,
   tileset: "fields",
+  biome: "fields",
   alive: true,
   health: 0,
   goldCount: 0,
@@ -59,6 +217,8 @@ export function setMusicOverride(id: MusicId | null): void {
 export function updateGameAudio(terrain: MapTerrainSnapshot, tick: WorldTickSnapshot, dt: number): void {
   const tileset = terrain.tileset || "fields";
   state.tileset = tileset;
+  const profile = resolveBiomeAudioProfile(tileset, terrain.areaId);
+  state.biome = profile.biome;
 
   state.inWorldSeconds += dt;
   if (state.areaSeed !== terrain.areaSeed) {
@@ -102,11 +262,17 @@ export function updateGameAudio(terrain: MapTerrainSnapshot, tick: WorldTickSnap
     music = tileset === "hub" ? "title" : "explore";
   }
   playMusic(music);
-  playAmbience(AMBIENCE_BY_TILESET[tileset] ?? null);
+  playAmbienceBed(profile.ambience);
 }
 
 export function playFootstep(heavy = false): void {
-  playSfx(heavy ? "BOSS_STEP" : STEP_BY_TILESET[state.tileset] ?? "STEP_STONE");
+  if (heavy) {
+    playSfx("BOSS_STEP");
+    return;
+  }
+  const { cue, rate, gain } = BIOME_AUDIO_PROFILES[state.biome].footstep;
+  const baseGain = resolveCue(cue)?.gain ?? gain;
+  playSfx(cue, baseGain > 0 ? gain / baseGain : 1, rate);
 }
 
 export function playImpact(damageType: string, crit: boolean): void {
@@ -122,5 +288,5 @@ export function enterMenuAudio(): void {
   state.areaSeed = null;
   state.inWorldSeconds = 0;
   playMusic("title");
-  playAmbience(null);
+  playAmbienceBed(null);
 }

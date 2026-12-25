@@ -323,7 +323,7 @@ public static class DamagePipeline
         foreach (var mod in mods)
         {
             if (mod.Type != ModifierType.DamageConversion || mod.Value <= 0f) continue;
-            var parts = mod.AppliesTo.Split("->", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var parts = ParseConversionPair(mod.AppliesTo);
             if (parts.Length == 2 &&
                 Enum.TryParse<DamageType>(parts[0], true, out var from) &&
                 Enum.TryParse<DamageType>(parts[1], true, out var to) &&
@@ -356,6 +356,21 @@ public static class DamagePipeline
                 channels[to] += moved;
             }
         }
+    }
+
+    /// <summary>
+    /// Parses a conversion key in either "From->To" or "FromTo" form (case-insensitive).
+    /// </summary>
+    private static string[] ParseConversionPair(string? appliesTo)
+    {
+        if (string.IsNullOrWhiteSpace(appliesTo)) return [];
+
+        var parts = appliesTo.Split("->", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2) return parts;
+
+        int idx = appliesTo.IndexOf("To", StringComparison.OrdinalIgnoreCase);
+        if (idx <= 0 || idx + 2 >= appliesTo.Length) return [];
+        return [appliesTo[..idx].Trim(), appliesTo[(idx + 2)..].Trim()];
     }
 
     private static string[] BuildCategoryTags(HitRequest request)

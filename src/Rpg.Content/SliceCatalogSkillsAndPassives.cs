@@ -322,8 +322,8 @@ internal static partial class SliceCatalogSkillsAndPassives
         {
             Id = "SUP011", Name = "loc.support.sup011.name", Description = "loc.support.sup011.desc",
             RequiredTags = ["Area"], ExcludedTags = [],
-            Modifiers = [new Modifier { Id = "MOD_SUP011_01", Type = ModifierType.DamageMultiplier, Mode = ModifierMode.Increased, AppliesTo = "Area", Value = 0.30f }]
-        }, "Increased Area of Effect", "+30% Area Radius & Area Damage on linked Area skills.");
+            Modifiers = [new Modifier { Id = "MOD_SUP011_01", Type = ModifierType.AreaOfEffect, Mode = ModifierMode.Increased, AppliesTo = "Area", Value = 0.30f }]
+        }, "Increased Area of Effect", "+30% Area Radius on linked Area skills.");
 
         AddSupport(reg, new SupportData
         {

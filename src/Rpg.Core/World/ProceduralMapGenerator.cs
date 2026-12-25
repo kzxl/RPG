@@ -225,6 +225,88 @@ public sealed class GeneratedMapInstance
         return true;
     }
 
+    /// <summary>Stable room ids (<c>"{AreaId}:ROOM_{Index:D2}"</c>) whose center cell has been revealed at least once.</summary>
+    public HashSet<string> DiscoveredRoomIds { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Centroid of all BossDoor tiles, or null when the layout has no boss gate.</summary>
+    public Vector2? BossDoorPosition
+    {
+        get
+        {
+            float sumX = 0f, sumY = 0f;
+            int count = 0;
+            for (int gx = 0; gx < Width; gx++)
+            {
+                for (int gy = 0; gy < Height; gy++)
+                {
+                    if (Tiles[gx, gy] != MapTileType.BossDoor) continue;
+                    var c = GridToWorldCenter(gx, gy);
+                    sumX += c.X;
+                    sumY += c.Y;
+                    count++;
+                }
+            }
+            return count == 0 ? null : new Vector2(sumX / count, sumY / count);
+        }
+    }
+
+    public string GetRoomId(MapRoomNode room) => $"{AreaId}:ROOM_{room.Index:D2}";
+
+    /// <summary>
+    /// Reveals fog via <see cref="RevealAround"/> and returns rooms tagged <c>"Secret"</c> whose center cell became
+    /// explored for the first time, in room-index order (deterministic). Every newly revealed room is recorded in
+    /// <see cref="DiscoveredRoomIds"/> so each room is reported at most once.
+    /// </summary>
+    public IReadOnlyList<MapRoomNode> RevealAroundAndGetNewSecretRooms(Vector2 worldPos, float radiusMeters = 13f)
+    {
+        RevealAround(worldPos, radiusMeters);
+        var newlyFoundSecrets = new List<MapRoomNode>();
+        foreach (var room in Rooms)
+        {
+            if (!IsRoomCenterExplored(room)) continue;
+            if (!DiscoveredRoomIds.Add(GetRoomId(room))) continue;
+            if (string.Equals(room.RoomTag, "Secret", StringComparison.Ordinal)) newlyFoundSecrets.Add(room);
+        }
+        return newlyFoundSecrets;
+    }
+
+    /// <summary>Enumerates explored grid cells in stable X-then-Y order.</summary>
+    public List<(int X, int Y)> GetExploredCells()
+    {
+        var cells = new List<(int X, int Y)>();
+        for (int gx = 0; gx < Width; gx++)
+            for (int gy = 0; gy < Height; gy++)
+                if (Explored[gx, gy]) cells.Add((gx, gy));
+        return cells;
+    }
+
+    /// <summary>
+    /// Marks persisted grid cells as explored (out-of-bounds cells are ignored) and silently records rooms whose
+    /// centers are now explored as discovered, so a reload does not re-announce them. Returns the newly revealed count.
+    /// </summary>
+    public int RestoreExploredCells(IEnumerable<(int X, int Y)> cells)
+    {
+        int restored = 0;
+        foreach (var (gx, gy) in cells)
+        {
+            if (!InBounds(gx, gy) || Explored[gx, gy]) continue;
+            Explored[gx, gy] = true;
+            restored++;
+        }
+        if (restored > 0) ExploredRevision++;
+        foreach (var room in Rooms)
+        {
+            if (IsRoomCenterExplored(room)) DiscoveredRoomIds.Add(GetRoomId(room));
+        }
+        return restored;
+    }
+
+    private bool IsRoomCenterExplored(MapRoomNode room)
+    {
+        var (gx, gy) = WorldToGrid(room.Center);
+        return InBounds(gx, gy) && Explored[gx, gy];
+    }
+
     public void RevealAround(Vector2 worldPos, float radiusMeters = 13f)
     {
         var (cgx, cgy) = WorldToGrid(worldPos);
@@ -1247,93 +1329,397 @@ public static class ProceduralMapGenerator
         return true;
     }
 
+    // Safe world-tile envelope for exploration pockets (keeps a perimeter wall ring inside the 100x52 grid).
+    private const int PocketMinWorldX = -10;
+    private const int PocketMaxWorldX = 85;
+    private const int PocketMinWorldY = -24;
+    private const int PocketMaxWorldY = 23;
+
+    /// <summary>ArenaSingle Boss Sanctum (X 12..72, Y -18..18) grown by one tile: exploration pockets never touch it.</summary>
+    private static readonly PocketRect ArenaSanctumExclusion = new(11, -19, 73, 19);
+
+    /// <summary>CanyonSplit HazardWater gorge (X 16..58, Y -4..4) plus a safety margin: pockets never cut into it.</summary>
+    private static readonly PocketRect CanyonGorgeExclusion = new(14, -5, 60, 5);
+
+    private static readonly int[] PocketLateralOffsets = [0, -3, 3, -6, 6];
+    private static readonly int[] PocketGaps = [1, 2, 4, 7];
+
+    private readonly record struct PocketRect(int MinX, int MinY, int MaxX, int MaxY)
+    {
+        public PocketRect Expand(int margin) => new(MinX - margin, MinY - margin, MaxX + margin, MaxY + margin);
+
+        public bool Intersects(PocketRect other)
+            => MinX <= other.MaxX && other.MinX <= MaxX && MinY <= other.MaxY && other.MinY <= MaxY;
+    }
+
+    private sealed record PocketPlan(
+        PocketRect Pocket,
+        PocketRect OuterCorridor,
+        PocketRect? StrictCorridorBand,
+        PocketRect CarveCorridor,
+        PocketRect? Seal,
+        int CenterX,
+        int CenterY,
+        Vector2 HalfExtents);
+
+    private enum PocketKind
+    {
+        SecretChamber,
+        Shrine,
+        FlameVein,
+        HealingWell
+    }
+
+    /// <summary>
+    /// Places the Devotion Shrine, sealed Secret Chamber (SecretWall + Treasure Trove), Flame Vein, and Healing Well in
+    /// pockets carved outward from the outer boundary of valid anchor rooms (Combat / SideWing / SideAlcove, or for
+    /// layouts without those tags non-boss, non-entry rooms clear of the boss sanctum). Pockets never cross the
+    /// CanyonSplit gorge, never enter the ArenaSingle sanctum, and never touch water, bridges, boss gates, or other pockets.
+    /// </summary>
     private static void AddExplorationSecrets(GeneratedMapInstance inst, MapData map, SeededRng rng)
     {
-        // 1. Devotion Shrine placed on a north or south side pocket along the middle sector
-        int shrineX = rng.NextInt(19, 32);
-        bool north = rng.NextInt(0, 2) == 0;
-        int shrineY = north ? -10 : 10;
+        var anchors = SelectSecretAnchorRooms(inst, map, out int primaryCount);
+        var placed = new List<PocketRect>();
 
-        CarveCorridorL(inst, shrineX, 0, shrineX, shrineY, 2);
-        CarveRectWorld(inst, shrineX - 3, shrineY - 3, shrineX + 3, shrineY + 3, MapTileType.Floor);
-        inst.Rooms.Add(new MapRoomNode(inst.Rooms.Count, new Vector2(shrineX, shrineY), new Vector2(3, 3), "Breather"));
+        // 1. Hidden Secret Chamber sealed by a destructible SecretWall (most constrained, placed first)
+        var secretPlan = FindPocketPlan(inst, map, rng, anchors, primaryCount, placed, PocketKind.SecretChamber);
+        if (secretPlan != null)
+        {
+            CarvePocket(inst, secretPlan, placed);
+            var seal = secretPlan.Seal!.Value;
+            for (int x = seal.MinX; x <= seal.MaxX; x++)
+                for (int y = seal.MinY; y <= seal.MaxY; y++)
+                    SetWorldTile(inst, x, y, MapTileType.SecretWall);
+            int sealX = (seal.MinX + seal.MaxX) / 2;
+            int sealY = (seal.MinY + seal.MaxY) / 2;
+            AddSecretChamberObjects(inst, map, new Vector2(sealX + 0.5f, sealY + 0.5f),
+                secretPlan.CenterX, secretPlan.CenterY, secretPlan.HalfExtents);
+        }
+        else
+        {
+            // Degenerate fallback: a breakable SecretWall pillar inside the first anchor room with the trove beside it
+            var host = ResolveFallbackRoomTile(inst, anchors);
+            SetWorldTile(inst, host.X, host.Y, MapTileType.SecretWall);
+            AddSecretChamberObjects(inst, map, new Vector2(host.X + 0.5f, host.Y + 0.5f), host.X + 2, host.Y, new Vector2(1f, 1f));
+        }
+
+        // 2. Desecrated Devotion Shrine in its own breather pocket
+        var shrineCenter = PlaceOpenPocket(inst, map, rng, anchors, primaryCount, placed, PocketKind.Shrine, addBreatherRoom: true);
         inst.Interactives.Add(new MapInteractiveObject
         {
             Id = $"{map.Id}_SHRINE",
             Kind = MapInteractiveKind.DevotionShrine,
-            Position = new Vector2(shrineX + 0.5f, shrineY + 0.5f),
+            Position = shrineCenter,
             DisplayName = "Desecrated Devotion Shrine",
             IsCorruptedShrine = true
         });
 
-        // 2. Hidden Secret Chamber sealed by a destructible SecretWall on opposite flank
-        int secretX = rng.NextInt(34, 44);
-        int doorY = north ? 7 : -7;
-        int chamberY = north ? 11 : -11;
-
-        CarveCorridorL(inst, secretX, 0, secretX, doorY, 2);
-        CarveRectWorld(inst, secretX - 3, chamberY - 2, secretX + 3, chamberY + 2, MapTileType.Floor);
-        // Place SecretWall divider between main floor and hidden chamber
-        int sealY = north ? 9 : -9;
-        for (int dx = -1; dx <= 1; dx++)
-        {
-            SetWorldTile(inst, secretX + dx, sealY, MapTileType.SecretWall);
-        }
-
-        inst.Interactives.Add(new MapInteractiveObject
-        {
-            Id = $"{map.Id}_SECRET_WALL",
-            Kind = MapInteractiveKind.SecretBarrier,
-            Position = new Vector2(secretX + 0.5f, sealY + 0.5f),
-            DisplayName = "Cracked Ruin Wall [Click to Break]"
-        });
-
-        inst.Rooms.Add(new MapRoomNode(inst.Rooms.Count, new Vector2(secretX, chamberY), new Vector2(3, 2), "Secret"));
-        inst.Interactives.Add(new MapInteractiveObject
-        {
-            Id = $"{map.Id}_TROVE",
-            Kind = MapInteractiveKind.TreasureTrove,
-            Position = new Vector2(secretX + 0.5f, chamberY + 0.5f),
-            DisplayName = "Ancient Treasure Trove [Click]"
-        });
-
-        int veinX = rng.NextInt(20, 66);
-        int veinY = rng.NextInt(0, 2) == 0 ? -19 : 19;
-        CarveCorridorL(inst, veinX, 0, veinX, veinY, 2);
-        CarveRectWorld(inst, veinX - 4, veinY - 2, veinX + 4, veinY + 2, MapTileType.Floor);
+        // 3. Flame Vein pocket
+        var veinCenter = PlaceOpenPocket(inst, map, rng, anchors, primaryCount, placed, PocketKind.FlameVein, addBreatherRoom: false);
         inst.Interactives.Add(new MapInteractiveObject
         {
             Id = $"{map.Id}_FLAME_VEIN", Kind = MapInteractiveKind.FlameVein,
-            Position = new Vector2(veinX + 0.5f, veinY + 0.5f), DisplayName = FlameVeinDisplayName
+            Position = veinCenter, DisplayName = FlameVeinDisplayName
         });
+
+        // 4. Healing Well pocket (Medium / Large maps only)
         if (map.SizePreset != MapSizePreset.Small)
         {
-            int wellX = rng.NextInt(25, 70);
-            int wellY = veinY > 0 ? -20 : 20;
-            CarveCorridorL(inst, wellX, 0, wellX, wellY, 2);
-            CarveRectWorld(inst, wellX - 4, wellY - 2, wellX + 4, wellY + 2, MapTileType.Floor);
+            var wellCenter = PlaceOpenPocket(inst, map, rng, anchors, primaryCount, placed, PocketKind.HealingWell, addBreatherRoom: false);
             inst.Interactives.Add(new MapInteractiveObject
             {
                 Id = $"{map.Id}_HEALING_WELL", Kind = MapInteractiveKind.HealingWell,
-                Position = new Vector2(wellX + 0.5f, wellY + 0.5f), DisplayName = HealingWellDisplayName
+                Position = wellCenter, DisplayName = HealingWellDisplayName
             });
         }
     }
 
+    private static void AddSecretChamberObjects(GeneratedMapInstance inst, MapData map, Vector2 barrierPos, int chamberX, int chamberY, Vector2 halfExtents)
+    {
+        inst.Interactives.Add(new MapInteractiveObject
+        {
+            Id = $"{map.Id}_SECRET_WALL",
+            Kind = MapInteractiveKind.SecretBarrier,
+            Position = barrierPos,
+            DisplayName = "Cracked Ruin Wall [Click to Break]"
+        });
+
+        inst.Rooms.Add(new MapRoomNode(inst.Rooms.Count, new Vector2(chamberX, chamberY), halfExtents, "Secret"));
+        inst.Interactives.Add(new MapInteractiveObject
+        {
+            Id = $"{map.Id}_TROVE",
+            Kind = MapInteractiveKind.TreasureTrove,
+            Position = new Vector2(chamberX + 0.5f, chamberY + 0.5f),
+            DisplayName = "Ancient Treasure Trove [Click]"
+        });
+    }
+
+    private static Vector2 PlaceOpenPocket(
+        GeneratedMapInstance inst, MapData map, SeededRng rng, List<MapRoomNode> anchors, int primaryCount,
+        List<PocketRect> placed, PocketKind kind, bool addBreatherRoom)
+    {
+        var plan = FindPocketPlan(inst, map, rng, anchors, primaryCount, placed, kind);
+        if (plan == null)
+        {
+            var host = ResolveFallbackRoomTile(inst, anchors);
+            return new Vector2(host.X + 0.5f, host.Y + 0.5f);
+        }
+
+        CarvePocket(inst, plan, placed);
+        if (addBreatherRoom)
+        {
+            inst.Rooms.Add(new MapRoomNode(inst.Rooms.Count, new Vector2(plan.CenterX, plan.CenterY), plan.HalfExtents, "Breather"));
+        }
+        return new Vector2(plan.CenterX + 0.5f, plan.CenterY + 0.5f);
+    }
+
+    private static void CarvePocket(GeneratedMapInstance inst, PocketPlan plan, List<PocketRect> placed)
+    {
+        CarveOpenRect(inst, plan.CarveCorridor);
+        CarveOpenRect(inst, plan.Pocket);
+        placed.Add(plan.Pocket);
+        placed.Add(plan.OuterCorridor);
+    }
+
+    /// <summary>Converts only Void tiles inside <paramref name="r"/> to Floor (never repaints roads, water, gates, or seals).</summary>
+    private static void CarveOpenRect(GeneratedMapInstance inst, PocketRect r)
+    {
+        for (int x = r.MinX; x <= r.MaxX; x++)
+            for (int y = r.MinY; y <= r.MaxY; y++)
+                if (GetWorldTile(inst, x, y) == MapTileType.Void)
+                    SetWorldTile(inst, x, y, MapTileType.Floor);
+    }
+
+    private static (int X, int Y) ResolveFallbackRoomTile(GeneratedMapInstance inst, List<MapRoomNode> anchors)
+    {
+        var center = anchors.Count > 0 ? anchors[0].Center : inst.EntryPortalPosition + new Vector2(6f, 0f);
+        var pos = inst.FindNearestWalkablePosition(center, 6f, bossDoorLocked: true);
+        return ((int)MathF.Floor(pos.X), (int)MathF.Floor(pos.Y));
+    }
+
+    /// <summary>
+    /// Anchor rooms for exploration pockets: Combat / SideWing / SideAlcove first (the primary block), followed by
+    /// non-boss, non-entry rooms that stay clear of the boss sanctum, ordered farthest-from-boss-gate first.
+    /// </summary>
+    private static List<MapRoomNode> SelectSecretAnchorRooms(GeneratedMapInstance inst, MapData map, out int primaryCount)
+    {
+        bool TouchesSanctum(MapRoomNode r)
+            => map.Layout == MapLayoutKey.ArenaSingle && RoomTileRect(r).Expand(1).Intersects(ArenaSanctumExclusion);
+
+        var primary = inst.Rooms
+            .Where(r => r.RoomTag is "Combat" or "SideWing" or "SideAlcove" && !TouchesSanctum(r))
+            .ToList();
+        primaryCount = primary.Count;
+
+        var bossRef = map.Layout == MapLayoutKey.ArenaSingle
+            ? new Vector2((BossDoorMinX + BossDoorMaxX + 1) * 0.5f, 0.5f)
+            : inst.Rooms.LastOrDefault(r => r.RoomTag is "Boss" or "Exit")?.Center ?? inst.ExitPortalPosition;
+        var fallback = inst.Rooms
+            .Where(r => r.RoomTag is not ("Combat" or "SideWing" or "SideAlcove" or "Boss" or "Entry" or "Exit" or "Secret" or "Hub"))
+            .Where(r => !TouchesSanctum(r))
+            .OrderByDescending(r => Vector2.DistanceSquared(r.Center, bossRef))
+            .ThenBy(r => r.Index)
+            .ToList();
+
+        var anchors = new List<MapRoomNode>(primary.Count + fallback.Count);
+        anchors.AddRange(primary);
+        anchors.AddRange(fallback);
+        if (anchors.Count == 0)
+        {
+            anchors.AddRange(inst.Rooms.Where(r => r.RoomTag is not ("Boss" or "Secret") && !TouchesSanctum(r)));
+            primaryCount = 0;
+        }
+        return anchors;
+    }
+
+    private static PocketPlan? FindPocketPlan(
+        GeneratedMapInstance inst, MapData map, SeededRng rng, List<MapRoomNode> anchors, int primaryCount,
+        List<PocketRect> placed, PocketKind kind)
+    {
+        if (anchors.Count == 0) return null;
+
+        bool sealedChamber = kind == PocketKind.SecretChamber;
+        int halfWidth = kind is PocketKind.FlameVein or PocketKind.HealingWell ? 4 : 3;
+        const int depth = 5;
+
+        int rotateBlock = primaryCount > 0 ? primaryCount : anchors.Count;
+        int anchorStart = rng.NextInt(0, rotateBlock);
+        int offsetStart = rng.NextInt(0, PocketLateralOffsets.Length);
+
+        var ordered = new List<MapRoomNode>(anchors.Count);
+        for (int i = 0; i < rotateBlock; i++) ordered.Add(anchors[(anchorStart + i) % rotateBlock]);
+        for (int i = rotateBlock; i < anchors.Count; i++) ordered.Add(anchors[i]);
+
+        foreach (bool strict in new[] { true, false })
+        {
+            foreach (var room in ordered)
+            {
+                foreach (var (dx, dy) in PocketDirections(room))
+                {
+                    foreach (int gap in PocketGaps)
+                    {
+                        for (int k = 0; k < PocketLateralOffsets.Length; k++)
+                        {
+                            int offset = PocketLateralOffsets[(offsetStart + k) % PocketLateralOffsets.Length];
+                            var plan = BuildPocketPlan(inst, room, dx, dy, offset, gap, halfWidth, depth, sealedChamber);
+                            if (plan != null && IsPocketPlanValid(inst, map, plan, placed, strict)) return plan;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Outward (away from the map centerline) vertical first, then west/east, then inward vertical.</summary>
+    private static IEnumerable<(int Dx, int Dy)> PocketDirections(MapRoomNode room)
+    {
+        if (room.Center.Y < -0.01f)
+        {
+            yield return (0, -1);
+            yield return (-1, 0);
+            yield return (1, 0);
+            yield return (0, 1);
+        }
+        else if (room.Center.Y > 0.01f)
+        {
+            yield return (0, 1);
+            yield return (-1, 0);
+            yield return (1, 0);
+            yield return (0, -1);
+        }
+        else
+        {
+            yield return (0, -1);
+            yield return (0, 1);
+            yield return (-1, 0);
+            yield return (1, 0);
+        }
+    }
+
+    /// <summary>Inward-conservative inclusive tile bounds of a room node.</summary>
+    private static PocketRect RoomTileRect(MapRoomNode room)
+        => new(
+            (int)MathF.Ceiling(room.Center.X - room.HalfExtents.X),
+            (int)MathF.Ceiling(room.Center.Y - room.HalfExtents.Y),
+            (int)MathF.Floor(room.Center.X + room.HalfExtents.X),
+            (int)MathF.Floor(room.Center.Y + room.HalfExtents.Y));
+
+    private static PocketPlan? BuildPocketPlan(
+        GeneratedMapInstance inst, MapRoomNode room, int dirX, int dirY, int offset, int gap, int halfWidth, int depth, bool sealedChamber)
+    {
+        bool vertical = dirY != 0;
+        int s = vertical ? dirY : dirX;
+        var bounds = RoomTileRect(room);
+
+        int lateralMin = vertical ? bounds.MinX + 1 : bounds.MinY + 1;
+        int lateralMax = vertical ? bounds.MaxX - 1 : bounds.MaxY - 1;
+        if (lateralMax < lateralMin) return null;
+        int lateralCenter = (int)MathF.Floor(vertical ? room.Center.X : room.Center.Y);
+        int lateral = Math.Clamp(lateralCenter + offset, lateralMin, lateralMax);
+        if (offset != 0 && lateral == Math.Clamp(lateralCenter, lateralMin, lateralMax)) return null; // offset collapsed onto the center lane
+
+        int edge = FindRoomEdge(inst, room, bounds, vertical, s, lateral);
+        int corridorStart = edge - s;
+        int corridorEnd = edge + s * gap;
+        int pocketNear = edge + s * (gap + 1);
+        int pocketFar = pocketNear + s * (depth - 1);
+        int carveEnd = sealedChamber ? corridorEnd - s : pocketNear;
+
+        PocketRect Make(int axis0, int axis1, int lat0, int lat1)
+        {
+            int aMin = Math.Min(axis0, axis1), aMax = Math.Max(axis0, axis1);
+            int lMin = Math.Min(lat0, lat1), lMax = Math.Max(lat0, lat1);
+            return vertical ? new PocketRect(lMin, aMin, lMax, aMax) : new PocketRect(aMin, lMin, aMax, lMax);
+        }
+
+        var pocket = Make(pocketNear, pocketFar, lateral - halfWidth, lateral + halfWidth);
+        var outerCorridor = Make(edge + s, corridorEnd, lateral - 1, lateral + 1);
+        PocketRect? strictBand = gap >= 2 ? Make(edge + 2 * s, corridorEnd, lateral - 2, lateral + 2) : null;
+        var carveCorridor = Make(corridorStart, carveEnd, lateral - 1, lateral + 1);
+        PocketRect? seal = sealedChamber ? Make(corridorEnd, corridorEnd, lateral - 1, lateral + 1) : null;
+
+        int centerAxis = pocketNear + s * (depth / 2);
+        var half = vertical ? new Vector2(halfWidth, depth / 2) : new Vector2(depth / 2, halfWidth);
+        return vertical
+            ? new PocketPlan(pocket, outerCorridor, strictBand, carveCorridor, seal, lateral, centerAxis, half)
+            : new PocketPlan(pocket, outerCorridor, strictBand, carveCorridor, seal, centerAxis, lateral, half);
+    }
+
+    /// <summary>Walks from the room center along the lane until the last walkable tile inside the room's footprint.</summary>
+    private static int FindRoomEdge(GeneratedMapInstance inst, MapRoomNode room, PocketRect bounds, bool vertical, int s, int lateral)
+    {
+        int conservative = vertical ? (s > 0 ? bounds.MaxY : bounds.MinY) : (s > 0 ? bounds.MaxX : bounds.MinX);
+        int axis = (int)MathF.Floor(vertical ? room.Center.Y : room.Center.X);
+        float centerAxis = vertical ? room.Center.Y : room.Center.X;
+        float halfAxis = vertical ? room.HalfExtents.Y : room.HalfExtents.X;
+
+        bool Walkable(int a) => IsWalkableTile(vertical ? GetWorldTile(inst, lateral, a) : GetWorldTile(inst, a, lateral), bossDoorLocked: true);
+
+        if (!Walkable(axis)) return conservative;
+        while (Walkable(axis + s) && MathF.Abs(axis + s - centerAxis) <= halfAxis + 1f) axis += s;
+        return axis;
+    }
+
+    private static bool IsPocketPlanValid(GeneratedMapInstance inst, MapData map, PocketPlan plan, List<PocketRect> placed, bool strict)
+    {
+        foreach (var r in new[] { plan.Pocket, plan.OuterCorridor })
+        {
+            if (r.MinX < PocketMinWorldX || r.MaxX > PocketMaxWorldX || r.MinY < PocketMinWorldY || r.MaxY > PocketMaxWorldY) return false;
+            if (map.Layout == MapLayoutKey.ArenaSingle && r.Intersects(ArenaSanctumExclusion)) return false;
+            if (map.Layout == MapLayoutKey.CanyonSplit && r.Intersects(CanyonGorgeExclusion)) return false;
+            foreach (var other in placed) if (r.Expand(1).Intersects(other)) return false;
+            foreach (var room in inst.Rooms)
+            {
+                if (room.RoomTag is "Boss" or "Exit" or "Secret" && r.Intersects(RoomTileRect(room).Expand(1))) return false;
+            }
+            if (!AreaFreeOfBlockingSpecials(inst, r.Expand(1))) return false;
+        }
+
+        if (plan.Seal is { } seal && !IsAreaVoid(inst, seal)) return false;
+
+        if (strict)
+        {
+            if (!IsAreaVoid(inst, plan.Pocket.Expand(1))) return false;
+            if (plan.StrictCorridorBand is { } band && !IsAreaVoid(inst, band)) return false;
+        }
+        return true;
+    }
+
+    private static bool AreaFreeOfBlockingSpecials(GeneratedMapInstance inst, PocketRect r)
+    {
+        for (int x = r.MinX; x <= r.MaxX; x++)
+            for (int y = r.MinY; y <= r.MaxY; y++)
+                if (GetWorldTile(inst, x, y) is MapTileType.HazardWater or MapTileType.Bridge or MapTileType.BossDoor or MapTileType.SecretWall)
+                    return false;
+        return true;
+    }
+
+    private static bool IsAreaVoid(GeneratedMapInstance inst, PocketRect r)
+    {
+        for (int x = r.MinX; x <= r.MaxX; x++)
+            for (int y = r.MinY; y <= r.MaxY; y++)
+                if (GetWorldTile(inst, x, y) != MapTileType.Void) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Guarantees every required target is reachable from the entry. Unreachable targets are linked to the NEAREST
+    /// already-reachable tile with a non-destructive connector (Void becomes Floor, HazardWater becomes Bridge,
+    /// everything else is left intact) so gorges are spanned locally instead of being bridged blindly from the entry.
+    /// </summary>
     private static void EnsureConnectivity(GeneratedMapInstance inst, MapData map)
     {
-        bool Reachable(Vector2 target)
+        bool[,] ReachableSet()
         {
-            var start = inst.WorldToGrid(inst.EntryPortalPosition);
-            var end = inst.WorldToGrid(target);
-            if (!inst.InBounds(start.Gx, start.Gy) || !inst.InBounds(end.Gx, end.Gy)) return false;
             var seen = new bool[inst.Width, inst.Height];
+            var start = inst.WorldToGrid(inst.EntryPortalPosition);
+            if (!inst.InBounds(start.Gx, start.Gy)) return seen;
             var queue = new Queue<(int X, int Y)>();
             queue.Enqueue(start); seen[start.Gx, start.Gy] = true;
             while (queue.Count > 0)
             {
                 var p = queue.Dequeue();
-                if (p == end) return true;
                 foreach (var d in new[] { (1,0), (-1,0), (0,1), (0,-1) })
                 {
                     int x = p.X + d.Item1, y = p.Y + d.Item2;
@@ -1342,17 +1728,75 @@ public static class ProceduralMapGenerator
                     seen[x,y] = true; queue.Enqueue((x,y));
                 }
             }
-            return false;
+            return seen;
+        }
+
+        bool IsReached(bool[,] seen, Vector2 target)
+        {
+            var end = inst.WorldToGrid(target);
+            return inst.InBounds(end.Gx, end.Gy) && seen[end.Gx, end.Gy];
         }
 
         var required = new List<Vector2> { inst.ExitPortalPosition };
         required.AddRange(map.Checkpoints);
         required.AddRange(inst.Interactives.Where(i => i.Kind is not (MapInteractiveKind.SecretBarrier or MapInteractiveKind.TreasureTrove)).Select(i => i.Position));
         required.AddRange(inst.SpawnAnchors);
+
+        var reach = ReachableSet();
         foreach (var target in required)
-            if (!Reachable(target)) CarveCorridorL(inst, (int)inst.EntryPortalPosition.X, (int)inst.EntryPortalPosition.Y,
-                (int)target.X, (int)target.Y, 2);
+        {
+            if (IsReached(reach, target)) continue;
+            var end = inst.WorldToGrid(target);
+            if (!inst.InBounds(end.Gx, end.Gy)) continue;
+
+            if (TryFindNearestReached(inst, reach, end.Gx, end.Gy, out int nx, out int ny))
+            {
+                PaintConnectorL(inst, nx + inst.OriginX, ny + inst.OriginY, end.Gx + inst.OriginX, end.Gy + inst.OriginY, 1);
+                reach = ReachableSet();
+                if (IsReached(reach, target)) continue;
+            }
+
+            // Last resort (legacy): destructive corridor from the entry
+            CarveCorridorL(inst, (int)inst.EntryPortalPosition.X, (int)inst.EntryPortalPosition.Y, (int)target.X, (int)target.Y, 2);
+            reach = ReachableSet();
+        }
     }
+
+    private static bool TryFindNearestReached(GeneratedMapInstance inst, bool[,] reach, int gx, int gy, out int bestX, out int bestY)
+    {
+        bestX = -1; bestY = -1;
+        int bestSq = int.MaxValue;
+        for (int x = 0; x < inst.Width; x++)
+        {
+            for (int y = 0; y < inst.Height; y++)
+            {
+                if (!reach[x, y]) continue;
+                int dSq = (x - gx) * (x - gx) + (y - gy) * (y - gy);
+                if (dSq >= bestSq) continue;
+                bestSq = dSq; bestX = x; bestY = y;
+            }
+        }
+        return bestSq != int.MaxValue;
+    }
+
+    /// <summary>L-shaped non-destructive connector: Void becomes Floor, HazardWater becomes Bridge, other tiles stay.</summary>
+    private static void PaintConnectorL(GeneratedMapInstance inst, int x0, int y0, int x1, int y1, int halfWidth)
+    {
+        void Open(int wx, int wy)
+        {
+            var tile = GetWorldTile(inst, wx, wy);
+            if (tile == MapTileType.Void) SetWorldTile(inst, wx, wy, MapTileType.Floor);
+            else if (tile == MapTileType.HazardWater) SetWorldTile(inst, wx, wy, MapTileType.Bridge);
+        }
+
+        int stepX = x1 >= x0 ? 1 : -1;
+        for (int x = x0; x != x1 + stepX; x += stepX)
+            for (int d = -halfWidth; d <= halfWidth; d++) Open(x, y0 + d);
+        int stepY = y1 >= y0 ? 1 : -1;
+        for (int y = y0; y != y1 + stepY; y += stepY)
+            for (int d = -halfWidth; d <= halfWidth; d++) Open(x1 + d, y);
+    }
+
 
     private static void PopulateBiomeProps(GeneratedMapInstance inst, MapData map, SeededRng rng)
     {

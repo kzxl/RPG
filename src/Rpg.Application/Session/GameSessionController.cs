@@ -357,7 +357,7 @@ public sealed partial class GameSessionController
         MoveTargetWorld = null;
         ClearRespawnGrace();
         if (mirrorFieldSession) HazardSystem.Clear();
-        else HazardSystem.InitializeAreaHazards(areaId, Catalog.HazardPool, Rng);
+        else HazardSystem.InitializeAreaHazards(areaId, Catalog.HazardPool, Rng, WorldMap.CurrentMapInstance);
 
         UnlockedWaypointIds.Add(areaId);
         if (isTown)

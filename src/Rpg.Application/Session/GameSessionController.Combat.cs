@@ -1063,6 +1063,7 @@ public sealed partial class GameSessionController
         {
             UnlockedLoreIds.Add(loreId);
         }
+        ProcessAchievementAndLoreRewards();
 
         if (!string.IsNullOrEmpty(reward.MonsterTemplateId))
         {
@@ -1170,13 +1171,17 @@ public sealed partial class GameSessionController
             _warBannerAuraBuffedIds.Remove(m.Combatant.Id);
             _sanctuaryAuraBuffedIds.Remove(m.Combatant.Id);
 
-            var deathModId = m.AppliedModIds.FirstOrDefault(id => id is "MM05" or "MM28" or "MM29");
-            if (m.Template.Tags.Contains("Volatile", StringComparer.OrdinalIgnoreCase) || deathModId != null)
+            var deathMod = ResolveOnDeathExplosionMod(m.AppliedModIds);
+            if (deathMod?.OnDeathHazardId is { Length: > 0 } deathHazardId && Catalog.Hazards.TryGetValue(deathHazardId, out var deathHazard))
+                HazardSystem.AddDynamicHazard(deathHazard, m.Combatant.Position);
+            if (m.Template.Tags.Contains("Volatile", StringComparer.OrdinalIgnoreCase) || deathMod != null)
             {
-                var burstType = deathModId == "MM28" ? DamageType.Cold : deathModId == "MM29" || m.Template.Tags.Contains("Acid", StringComparer.OrdinalIgnoreCase) ? DamageType.Acid : DamageType.Fire;
-                float burstDmg = m.Template.BaseDamage * MonsterEntity.ComputeLevelDmgScale(m.Combatant.Level) * 1.15f;
+                bool acidTemplate = m.Template.Tags.Contains("Acid", StringComparer.OrdinalIgnoreCase);
+                var burstType = deathMod?.OnDeathExplosionDamageType ?? (acidTemplate ? DamageType.Acid : DamageType.Fire);
+                float burstMultiplier = deathMod?.OnDeathExplosionMultiplier ?? VolatileDeathBurstMultiplier;
+                float radiusMeters = deathMod?.OnDeathExplosionRadiusMeters ?? VolatileDeathBurstRadiusMeters;
+                float burstDmg = m.Template.BaseDamage * MonsterEntity.ComputeLevelDmgScale(m.Combatant.Level) * burstMultiplier;
                 const float delaySeconds = 0.9f;
-                const float radiusMeters = 3.6f;
                 _pendingDeathBursts.Add(new PendingDeathBurst(
                     m.Combatant.Position, radiusMeters, burstDmg, burstType, delaySeconds, "VOLATILE!"));
                 VisualPings.Add(new SkillVisualPing(
@@ -1271,6 +1276,70 @@ public sealed partial class GameSessionController
                 mobRewards.Currencies, mobRewards.Components, mobRewards.UnlockedGemIds, unlockedLoreIds));
         }
         CheckAndCompleteSpireFloorIfCleared();
+        if (ExternalKillRewardSink == null) ProcessAchievementAndLoreRewards();
+    }
+
+    private const float VolatileDeathBurstMultiplier = 1.15f;
+    private const float VolatileDeathBurstRadiusMeters = 3.6f;
+
+    /// <summary>First applied monster mod (in application order) that defines a data-driven on-death burst.</summary>
+    public MonsterModData? ResolveOnDeathExplosionMod(IEnumerable<string> appliedModIds)
+    {
+        foreach (string id in appliedModIds)
+        {
+            if (Catalog.MonsterMods.TryGetValue(id, out var mod) &&
+                mod.OnDeathExplosionMultiplier > 0f &&
+                mod.OnDeathExplosionRadiusMeters > 0f)
+            {
+                return mod;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Grants unclaimed achievement rewards and Lore Codex milestone rewards. Each grant is guarded by a
+    /// StoryFlags claim flag, so repeated calls and save/reload never double-grant.
+    /// </summary>
+    public void ProcessAchievementAndLoreRewards()
+    {
+        // Bonus XP can level the player up and unlock further achievements (e.g. LevelReached),
+        // so re-evaluate until stable. Bounded: each pass claims at least one flag from a finite set.
+        bool grantedAny = false;
+        for (int pass = 0; pass < 8; pass++)
+        {
+            if (!GrantPendingAchievementAndLoreRewards()) break;
+            grantedAny = true;
+        }
+        if (grantedAny) BumpBuildVersion();
+    }
+
+    private bool GrantPendingAchievementAndLoreRewards()
+    {
+        bool granted = false;
+        var achievementGrants = AchievementRewardEvaluator.EvaluateUnclaimed(
+            Achievements.UnlockedIds.ToList(), Catalog.Achievements, StoryFlags);
+        foreach (var (achievementId, flagId, grant) in achievementGrants)
+        {
+            if (!StoryFlags.Add(flagId)) continue;
+            granted = true;
+            if (grant.FlameDust > 0) FlameDustBalance += grant.FlameDust;
+            if (grant.BonusXp > 0) GrantXpWithEventBonus(grant.BonusXp);
+            string name = Catalog.Achievements.TryGetValue(achievementId, out var def) ? Loc.Key(def.NameKey) : achievementId;
+            LastStatusToast = $"Achievement: {name} (+{grant.FlameDust} Dust, +{grant.BonusXp} XP)";
+        }
+
+        foreach (var milestone in LoreCodexRewardEvaluator.EvaluateNewMilestones(UnlockedLoreIds.Count, StoryFlags))
+        {
+            if (!StoryFlags.Add(milestone.FlagId)) continue;
+            granted = true;
+            if (milestone.FlameDust > 0) FlameDustBalance += milestone.FlameDust;
+            if (milestone.BonusXp > 0) GrantXpWithEventBonus(milestone.BonusXp);
+            if (milestone.BonusPassivePoints > 0) Progression.GrantBonusPassivePoints(milestone.BonusPassivePoints);
+            LastStatusToast = $"Lore Codex: {milestone.RequiredCount} entries (+{milestone.FlameDust} Dust, +{milestone.BonusXp} XP)";
+        }
+
+        return granted;
     }
 
     private (Dictionary<CurrencyOrbType, int> Currencies, Dictionary<string, int> Components, List<string> UnlockedGemIds) EmitResolvedDrops(

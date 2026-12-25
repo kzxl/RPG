@@ -291,7 +291,11 @@ public sealed partial class GameSessionController
         var floor = EndlessSpireEngine.GenerateFloor(SpireRun.RunSeed, SpireRun.CurrentFloor);
         string areaId = SpireAreaPool[(int)(floor.FloorSeed % (ulong)SpireAreaPool.Length)];
         int visualTier = Math.Clamp(1 + (floor.FloorNumber - 1) / 5, 1, 4);
+        // Session EnterArea(areaId, tier, forcePrivateInstance, preserveSpireRun) has no modifier-count parameter, so the
+        // floor count is handed to WorldMapManager.EnterArea(explicitModifierCount) through its one-shot pending slot.
+        WorldMap.PendingExplicitModifierCount = floor.MapModifierCount;
         EnterArea(areaId, visualTier, forcePrivateInstance: true, preserveSpireRun: true);
+        WorldMap.PendingExplicitModifierCount = null;
         ActiveSpireFloor = floor;
         IsCurrentSpireFloorCleared = false;
 

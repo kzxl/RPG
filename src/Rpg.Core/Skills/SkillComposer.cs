@@ -104,11 +104,12 @@ public static class SkillComposer
         float aoeMult = 1f;
         foreach (var mod in combinedMods)
         {
-            if (mod.AppliesTo.Equals("Area", StringComparison.OrdinalIgnoreCase) && mod.Mode == ModifierMode.Increased)
-            {
-                aoeMult += mod.Value;
-            }
+            if (mod.Type != ModifierType.AreaOfEffect) continue;
+            if (!mod.AppliesTo.Equals("Area", StringComparison.OrdinalIgnoreCase)) continue;
+            if (mod.Mode == ModifierMode.Increased) aoeMult += mod.Value;
+            else if (mod.Mode == ModifierMode.Reduced) aoeMult -= mod.Value;
         }
+        aoeMult = MathF.Max(0f, aoeMult);
         float effectiveAoe = Math.Clamp((skill.AreaOfEffect + (mutation?.AreaRadiusBonus ?? 0f)) * aoeMult, 0.5f, RuntimeConfig.MaxEffectiveAoeMeters);
         int effectiveProj = Math.Clamp(skill.ProjectileCount + (mutation?.AddedProjectiles ?? 0), 1, RuntimeConfig.MaxEffectiveProjectileCount);
         int effectivePierce = Math.Clamp(skill.PierceCount + (mutation?.AddedPierceCount ?? 0), 0, RuntimeConfig.MaxEffectivePierceCount);
@@ -117,8 +118,8 @@ public static class SkillComposer
         // Live preview DPS (`17` §6.3, Test U8)
         float previewHitDamage = CalculatePreviewHitDamage(skill, combinedMods, caster, weaponAverageDamage, effectiveDamageType);
         float cycleTime = MathF.Max(0.25f, MathF.Max(effectiveCooldown, effectiveCastTime > 0f ? effectiveCastTime : 0.6f));
-        float extraProjFactor = 1f + Math.Max(0, effectiveProj - Math.Max(1, skill.ProjectileCount)) * 0.35f;
-        float previewDps = (previewHitDamage * Math.Max(1, skill.MultihitCount) * extraProjFactor) / cycleTime;
+        // Extra projectiles expand the multi-target cap; they do not add single-target DPS.
+        float previewDps = (previewHitDamage * Math.Max(1, skill.MultihitCount)) / cycleTime;
 
         return new ComposedSkill
         {

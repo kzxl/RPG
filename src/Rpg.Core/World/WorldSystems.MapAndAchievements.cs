@@ -44,6 +44,12 @@ public sealed partial class WorldMapManager
 
     public float RareAndUniqueWeightMultiplier { get; private set; } = 1f;
 
+    /// <summary>
+    /// One-shot rolled map-modifier count consumed by the next <see cref="EnterArea"/> call that does not pass
+    /// <c>explicitModifierCount</c> (lets session-level entry flows such as the Endless Spire forward a floor count).
+    /// </summary>
+    public int? PendingExplicitModifierCount { get; set; }
+
     public List<MonsterEntity> EnterArea(
         MapData map,
         Combatant player,
@@ -56,8 +62,12 @@ public sealed partial class WorldMapManager
         EventBus events,
         int endgameTier = 1,
         IReadOnlyList<MapModifierData>? explicitModifiers = null,
-        ulong? explicitAreaSeed = null)
+        ulong? explicitAreaSeed = null,
+        int? explicitModifierCount = null)
     {
+        int? modifierCount = explicitModifierCount ?? PendingExplicitModifierCount;
+        PendingExplicitModifierCount = null;
+
         // Clear any player-side map modifiers from the previous area (`16` §4.3, Test W6)
         LeaveCurrentArea(player);
 
@@ -75,7 +85,7 @@ public sealed partial class WorldMapManager
         CurrentMapInstance = ProceduralMapGenerator.Generate(map, areaSeed);
         CurrentMapInstance.RevealAround(player.Position);
 
-        RollOrApplyMapModifiers(map, player, mapModPool, areaRng, explicitModifiers);
+        RollOrApplyMapModifiers(map, player, mapModPool, areaRng, explicitModifiers, modifierCount);
 
         var monsterModList = BuildSummedMonsterModifiers();
         var spawnTable = lootTables[map.SpawnTableId];
@@ -154,7 +164,8 @@ public sealed partial class WorldMapManager
         Combatant player,
         IReadOnlyList<MapModifierData> pool,
         SeededRng rng,
-        IReadOnlyList<MapModifierData>? explicitModifiers)
+        IReadOnlyList<MapModifierData>? explicitModifiers,
+        int? explicitModifierCount = null)
     {
         ActiveMapModifiers.Clear();
         if (!map.MapModifiersAllowed) return;
@@ -166,13 +177,16 @@ public sealed partial class WorldMapManager
         }
         else if (pool.Count > 0)
         {
-            // Slice rule `16` §4.1: fixed roll 2 on AR02, 3 on AR03
-            int rollCount = map.Id == "AR02" ? 2 : map.Id == "AR03" ? 3 : 1;
+            int rollCount = explicitModifierCount.HasValue
+                ? Math.Max(0, explicitModifierCount.Value)
+                : ResolveDefaultModifierRollCount(map, cap);
             rollCount = Math.Min(cap, Math.Min(rollCount, pool.Count));
+
+            // Weighted selection without replacement (weight floor of 1 keeps zero-weight entries rollable)
             var candidates = pool.ToList();
             for (int i = 0; i < rollCount && candidates.Count > 0; i++)
             {
-                int idx = rng.NextInt(0, candidates.Count);
+                int idx = PickWeightedModifierIndex(candidates, rng);
                 ActiveMapModifiers.Add(candidates[idx]);
                 candidates.RemoveAt(idx);
             }
@@ -199,6 +213,33 @@ public sealed partial class WorldMapManager
             lootBonus *= MathF.Max(1f, lootMod.Modifier.Value);
         }
         RareAndUniqueWeightMultiplier = lootBonus;
+    }
+
+    /// <summary>
+    /// Slice rule `16` §4.1: fixed 2 on AR02 and 3 on AR03; 2 on the AR07 / AR08 dungeon-campaign maps; endgame maps
+    /// (AR09-AR14) scale with tier as <c>min(cap, max(2, 1 + tier))</c>; everything else rolls 1.
+    /// </summary>
+    private int ResolveDefaultModifierRollCount(MapData map, int cap) => map.Id switch
+    {
+        "AR02" => 2,
+        "AR03" => 3,
+        "AR07" or "AR08" => 2,
+        _ when map.Kind == MapKind.EndgameMap => Math.Min(cap, Math.Max(2, 1 + CurrentEndgameTier)),
+        _ => 1
+    };
+
+    private static int PickWeightedModifierIndex(IReadOnlyList<MapModifierData> candidates, SeededRng rng)
+    {
+        int total = 0;
+        foreach (var c in candidates) total += Math.Max(1, c.Weight);
+        int roll = rng.NextInt(0, total);
+        int acc = 0;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            acc += Math.Max(1, candidates[i].Weight);
+            if (roll < acc) return i;
+        }
+        return candidates.Count - 1;
     }
 
     /// <summary>Sums all monster-side map modifiers of the same target type into one additive group (`16` §4.1, Test W5).</summary>

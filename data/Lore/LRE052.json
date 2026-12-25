@@ -6,6 +6,6 @@
   "introKey": "",
   "unlockEvent": "Manual",
   "unlockRefId": "AR16",
-  "hidden": false,
+  "hidden": true,
   "maxWords": 95
 }

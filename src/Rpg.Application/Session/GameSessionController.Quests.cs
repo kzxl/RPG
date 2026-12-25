@@ -139,6 +139,7 @@ public sealed partial class GameSessionController
             if (Catalog.LoreEntries.ContainsKey(id))
                 UnlockedLoreIds.Add(id);
         }
+        ProcessAchievementAndLoreRewards();
     }
 
     private void ApplyQuestRewards(QuestRewardGrant grant)
@@ -178,6 +179,7 @@ public sealed partial class GameSessionController
                 ComponentStash[cid] = ComponentStash.GetValueOrDefault(cid, 0) + count;
         }
         Quests.InitializeAndEvaluateAutoAccepts(Progression.Level);
+        ProcessAchievementAndLoreRewards();
         BumpBuildVersion();
     }
 

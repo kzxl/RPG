@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
-import { Award, BookOpen, CheckCircle2, Film, Lock, Play, Skull } from "lucide-react";
+import { Award, BookOpen, CheckCircle2, Film, Lock, Map as MapIcon, Play, Skull } from "lucide-react";
 import type { CatalogResponse, InventoryAndBuildSnapshot } from "../api/types";
 import { getImageUrlForAsset, getPortraitUrl } from "../game/assetLoader";
 import { isChapterUnlocked, STORY_CHAPTERS, type StoryChapterDef } from "../game/story/actChapters";
-import { t, tServer, type UiLang } from "../i18n/uiText";
+import { formatLoreUnlockHint, t, tServer, type UiLang } from "../i18n/uiText";
+
+export { formatLoreUnlockHint };
 
 type CodexTab = "bestiary" | "lore" | "achievements";
 type LoreFilter = "All" | "Area" | "Boss" | "Monster" | "Faction" | "LoreFragment";
@@ -13,12 +15,54 @@ interface Props {
   build: InventoryAndBuildSnapshot;
   catalog: CatalogResponse | null;
   onReplayChapter?: (chapter: StoryChapterDef) => void;
+  /** Opens the Waygate Atlas focused on an area; defaults to broadcasting `OPEN_ATLAS_AREA_EVENT`. */
+  onOpenAtlasArea?: (areaId: string) => void;
 }
 
 const LORE_FILTERS: LoreFilter[] = ["All", "Area", "Boss", "Monster", "Faction", "LoreFragment"];
 const KILL_MILESTONES = [5, 20, 50] as const;
 
-export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Props) {
+/** Lore Codex reward milestones (unlocked entry counts). */
+export const LORE_CODEX_MILESTONES = [5, 10, 20, 25, 35, 50] as const;
+
+/** Window event used when no explicit atlas callback is wired through the drawer chain. */
+export const OPEN_ATLAS_AREA_EVENT = "ashwalker:open-atlas-area";
+
+export interface LoreMilestoneProgress {
+  unlocked: number;
+  reached: number[];
+  /** Next milestone to reach, or `null` when all are reached. */
+  next: number | null;
+  /** Last reached milestone (0 when none). */
+  previous: number;
+  /** Progress from `previous` toward `next` in [0, 1]; 1 when all milestones are reached. */
+  segmentRatio: number;
+  /** Overall progress toward the final milestone in [0, 1]. */
+  overallRatio: number;
+}
+
+export function computeLoreMilestoneProgress(
+  unlockedCount: number,
+  milestones: readonly number[] = LORE_CODEX_MILESTONES
+): LoreMilestoneProgress {
+  const unlocked = Number.isFinite(unlockedCount) ? Math.max(0, Math.floor(unlockedCount)) : 0;
+  const sorted = [...milestones].sort((a, b) => a - b);
+  const reached = sorted.filter((m) => unlocked >= m);
+  const next = sorted.find((m) => unlocked < m) ?? null;
+  const previous = reached.length > 0 ? reached[reached.length - 1] : 0;
+  const final = sorted[sorted.length - 1] ?? 0;
+  const segmentRatio = next === null ? 1 : Math.max(0, Math.min(1, (unlocked - previous) / (next - previous)));
+  const overallRatio = final > 0 ? Math.min(1, unlocked / final) : 1;
+  return { unlocked, reached, next, previous, segmentRatio, overallRatio };
+}
+
+function broadcastOpenAtlasArea(areaId: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<string>(OPEN_ATLAS_AREA_EVENT, { detail: areaId }));
+}
+
+export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter, onOpenAtlasArea }: Props) {
+  const openAtlasArea = onOpenAtlasArea ?? broadcastOpenAtlasArea;
   const [subTab, setSubTab] = useState<CodexTab>("bestiary");
   const [loreFilter, setLoreFilter] = useState<LoreFilter>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -34,6 +78,7 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
 
   const unlockedLore = useMemo(() => new Set(build.unlockedLoreIds ?? []), [build.unlockedLoreIds]);
   const unlockedAch = useMemo(() => new Set(build.unlockedAchievementIds ?? []), [build.unlockedAchievementIds]);
+  const loreMilestones = useMemo(() => computeLoreMilestoneProgress(unlockedLore.size), [unlockedLore]);
 
   const q = searchQuery.trim().toLowerCase();
 
@@ -270,6 +315,39 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
             </div>
           </div>
 
+          <div className="codex-chapters-strip" aria-label={t(lang, "loreMilestones")}>
+            <div className="drawer-section-head tiny-label muted tabular">
+              <span className="inline-icon-row">
+                <Award size={12} aria-hidden="true" />
+                {t(lang, "loreMilestones")}
+              </span>
+              <span>
+                {loreMilestones.next === null
+                  ? t(lang, "loreMilestoneAllDone")
+                  : `${t(lang, "loreMilestoneNext")} ${loreMilestones.next} (${loreMilestones.unlocked}/${loreMilestones.next})`}
+              </span>
+            </div>
+            <div
+              className="char-codex-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={LORE_CODEX_MILESTONES[LORE_CODEX_MILESTONES.length - 1]}
+              aria-valuenow={loreMilestones.unlocked}
+            >
+              <div
+                className="char-codex-progress-fill"
+                style={{ transform: `scaleX(${loreMilestones.overallRatio})` }}
+              />
+            </div>
+            <div className="char-codex-milestones">
+              {LORE_CODEX_MILESTONES.map((step) => (
+                <span key={step} className={`char-codex-step ${loreMilestones.unlocked >= step ? "done" : ""}`}>
+                  {step}
+                </span>
+              ))}
+            </div>
+          </div>
+
           <div className="filter-pills">
             {LORE_FILTERS.map((f) => (
               <button
@@ -305,9 +383,21 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
                     {isUnlocked ? (
                       <p className="codex-lore-body small-label">{body}</p>
                     ) : (
-                      <p className="tiny-label muted no-margin">
-                        {t(lang, "unlockHint")}: {entry.unlockEvent} ({entry.unlockRefId})
-                      </p>
+                      <div className="drawer-section-head">
+                        <p className="tiny-label muted no-margin">
+                          {t(lang, "unlockHint")}: {formatLoreUnlockHint(lang, entry, catalog)}
+                        </p>
+                        {entry.unlockEvent === "AreaEntered" && entry.unlockRefId && (
+                          <button
+                            type="button"
+                            className="btn btn-sm inline-icon-row"
+                            onClick={() => openAtlasArea(entry.unlockRefId)}
+                          >
+                            <MapIcon size={11} aria-hidden="true" />
+                            {t(lang, "viewOnAtlas")}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );

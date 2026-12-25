@@ -344,6 +344,10 @@ public sealed partial class HazardSystem
     {
         public required HazardData Data { get; init; }
         public Vector2 Center { get; init; }
+
+        /// <summary>Unit axis of a line hazard (<see cref="HazardData.LineWidthMeters"/> &gt; 0); ignored by circular hazards.</summary>
+        public Vector2 LineAxis { get; init; } = Vector2.UnitX;
+
         public double CycleElapsed { get; set; }
         public bool IsTelegraphing => CycleElapsed < Data.WindupSeconds;
         public bool IsActive => CycleElapsed >= Data.WindupSeconds && CycleElapsed < Data.WindupSeconds + Data.ActiveSeconds;
@@ -366,23 +370,123 @@ public sealed partial class HazardSystem
         });
     }
 
-    public void InitializeAreaHazards(string areaId, IReadOnlyList<HazardData> allHazards, SeededRng rng)
+    public const float MinHazardDistanceFromEntryMeters = 6f;
+    public const float MinHazardDistanceFromBossDoorMeters = 5f;
+    private const float PreferredHazardSpacingMeters = 6f;
+
+    public void InitializeAreaHazards(string areaId, IReadOnlyList<HazardData> allHazards, SeededRng rng, GeneratedMapInstance? mapInstance = null)
     {
         _zones.Clear();
+        var candidates = mapInstance != null ? CollectHazardCandidates(mapInstance) : null;
+        var chosen = new List<Vector2>();
         int idx = 0;
         foreach (var hz in allHazards)
         {
             if (hz.AreaIds.Contains(areaId, StringComparer.OrdinalIgnoreCase))
             {
+                Vector2 center = candidates != null
+                    ? PickHazardCenter(mapInstance!, candidates, chosen, idx)
+                    : new Vector2(12f + idx * 8f, idx % 2 == 0 ? 2f : -2f);
+                chosen.Add(center);
                 _zones.Add(new ActiveHazardZone
                 {
                     Data = hz,
-                    Center = new Vector2(12f + idx * 8f, idx % 2 == 0 ? 2f : -2f),
+                    Center = center,
+                    LineAxis = idx % 2 == 0 ? Vector2.UnitX : Vector2.UnitY,
                     CycleElapsed = rng.NextRange(0f, 1.0f)
                 });
                 idx++;
             }
         }
+    }
+
+    /// <summary>
+    /// Valid hazard anchors in deterministic order: Combat / SideWing / SideAlcove / Alcove room centers, then corridor
+    /// spawn anchors (bridges included), then Bridge tile centers; every candidate is walkable, &gt;= 6 m from the entry
+    /// and spawn position, and &gt;= 5 m from the boss gate when one exists.
+    /// </summary>
+    private static List<Vector2> CollectHazardCandidates(GeneratedMapInstance map)
+    {
+        var raw = new List<Vector2>();
+        foreach (var room in map.Rooms)
+        {
+            if (room.RoomTag is "Combat" or "SideWing" or "SideAlcove" or "Alcove") raw.Add(room.Center + new Vector2(0.5f, 0.5f));
+        }
+        raw.AddRange(map.SpawnAnchors);
+        for (int gx = 0; gx < map.Width; gx++)
+        {
+            for (int gy = 0; gy < map.Height; gy++)
+            {
+                if (map.Tiles[gx, gy] == MapTileType.Bridge) raw.Add(map.GridToWorldCenter(gx, gy));
+            }
+        }
+
+        var bossDoor = map.BossDoorPosition;
+        var result = new List<Vector2>(raw.Count);
+        foreach (var p in raw)
+        {
+            if (!ProceduralMapGenerator.IsWalkableTile(map.GetTileAtWorld(p), bossDoorLocked: true)) continue;
+            if (Vector2.Distance(p, Vector2.Zero) < MinHazardDistanceFromEntryMeters) continue;
+            if (Vector2.Distance(p, map.EntryPortalPosition) < MinHazardDistanceFromEntryMeters) continue;
+            if (bossDoor.HasValue && Vector2.Distance(p, bossDoor.Value) < MinHazardDistanceFromBossDoorMeters) continue;
+            if (result.Contains(p)) continue;
+            result.Add(p);
+        }
+        return result;
+    }
+
+    private static Vector2 PickHazardCenter(GeneratedMapInstance map, List<Vector2> candidates, List<Vector2> chosen, int idx)
+    {
+        if (candidates.Count > 0)
+        {
+            // Spread zones: stride through the candidate list and prefer anchors away from already-placed hazards.
+            int start = (idx * 3) % candidates.Count;
+            for (int k = 0; k < candidates.Count; k++)
+            {
+                var c = candidates[(start + k) % candidates.Count];
+                if (chosen.All(o => Vector2.Distance(o, c) >= PreferredHazardSpacingMeters)) return c;
+            }
+            return candidates[start];
+        }
+
+        // No valid room anchor: push a point along +X until it clears the entry and boss-gate distance rules.
+        var bossDoor = map.BossDoorPosition;
+        for (float x = map.EntryPortalPosition.X + MinHazardDistanceFromEntryMeters + idx * 4f; x < map.EntryPortalPosition.X + 80f; x += 1f)
+        {
+            var p = map.FindNearestWalkablePosition(new Vector2(x, map.EntryPortalPosition.Y), 4f, bossDoorLocked: true);
+            if (!map.IsPointWalkable(p, bossDoorLocked: true)) continue;
+            if (Vector2.Distance(p, Vector2.Zero) < MinHazardDistanceFromEntryMeters) continue;
+            if (Vector2.Distance(p, map.EntryPortalPosition) < MinHazardDistanceFromEntryMeters) continue;
+            if (bossDoor.HasValue && Vector2.Distance(p, bossDoor.Value) < MinHazardDistanceFromBossDoorMeters) continue;
+            return p;
+        }
+        return map.EntryPortalPosition + new Vector2(MinHazardDistanceFromEntryMeters + 2f + idx * 4f, 0f);
+    }
+
+    /// <summary>
+    /// Hit test for a hazard zone: circular hazards use <see cref="HazardData.RadiusMeters"/>; line hazards
+    /// (<see cref="HazardData.LineWidthMeters"/> &gt; 0) use point-to-segment distance against a segment centered on
+    /// <see cref="ActiveHazardZone.Center"/> with half-length <c>RadiusMeters</c> and half-width <c>LineWidthMeters / 2</c>.
+    /// </summary>
+    public static bool IsPointInsideZone(ActiveHazardZone zone, Vector2 point)
+    {
+        if (zone.Data.LineWidthMeters > 0f)
+        {
+            var axis = zone.LineAxis.LengthSquared() > 1e-6f ? Vector2.Normalize(zone.LineAxis) : Vector2.UnitX;
+            var a = zone.Center - axis * zone.Data.RadiusMeters;
+            var b = zone.Center + axis * zone.Data.RadiusMeters;
+            return DistancePointToSegment(point, a, b) <= zone.Data.LineWidthMeters * 0.5f;
+        }
+        return Vector2.Distance(point, zone.Center) <= zone.Data.RadiusMeters;
+    }
+
+    private static float DistancePointToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        var ab = b - a;
+        float lenSq = ab.LengthSquared();
+        if (lenSq <= 1e-8f) return Vector2.Distance(p, a);
+        float t = Math.Clamp(Vector2.Dot(p - a, ab) / lenSq, 0f, 1f);
+        return Vector2.Distance(p, a + ab * t);
     }
 
     public void Tick(
@@ -412,8 +516,7 @@ public sealed partial class HazardSystem
 
             if (player.IsImmuneToDamage) continue;
 
-            float dist = Vector2.Distance(player.Position, zone.Center);
-            if (dist > zone.Data.RadiusMeters) continue;
+            if (!IsPointInsideZone(zone, player.Position)) continue;
 
             if (zone.Data.TickDpsMaxEhpFraction > 0f)
             {
