@@ -52,6 +52,7 @@ public sealed partial class GameSessionController
         RefillAllFlaskCharges();
         TownReturnAreaId = null;
         TownReturnPosition = null;
+        LastTownAreaId = null;
         UnlockedLoreIds.Clear();
         UnlockedWaypointIds.Clear();
         FlameDustBalance = 0;

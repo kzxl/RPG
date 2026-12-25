@@ -57,6 +57,7 @@ public sealed class SaveModel
     public Dictionary<string, int> ComponentCounts { get; set; } = new();
 
     public string CurrentAreaId { get; set; } = "AR01";
+    public string? LastTownAreaId { get; set; }
     public int HighestEndgameTierUnlocked { get; set; } = 4;
     public List<string> ClearedAreaIds { get; set; } = [];
     public List<string> CompletedActIds { get; set; } = [];

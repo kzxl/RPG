@@ -146,6 +146,26 @@ public sealed partial class GameSessionController
     public long BuildVersion { get; private set; }
     public string? TownReturnAreaId { get; private set; }
     public System.Numerics.Vector2? TownReturnPosition { get; private set; }
+    public string? LastTownAreaId { get; private set; }
+
+    public string? ResolveLastVisitedTownAreaId()
+    {
+        if (!string.IsNullOrWhiteSpace(LastTownAreaId) &&
+            IsTownArea(LastTownAreaId) &&
+            UnlockedWaypointIds.Contains(LastTownAreaId))
+        {
+            return LastTownAreaId;
+        }
+
+        string[] progressionTowns = ["AR16", "AR15", "AR04"];
+        foreach (string townId in progressionTowns)
+        {
+            if (UnlockedWaypointIds.Contains(townId))
+                return townId;
+        }
+
+        return UnlockedWaypointIds.FirstOrDefault(IsTownArea);
+    }
     public void BumpBuildVersion() => BuildVersion++;
     private long _audioSequence;
     private readonly IReadOnlyList<BaseItemData> _cachedBaseItems;
@@ -342,6 +362,7 @@ public sealed partial class GameSessionController
         UnlockedWaypointIds.Add(areaId);
         if (isTown)
         {
+            LastTownAreaId = areaId;
             if (areaId == "AR04") UnlockedWaypointIds.Add("AR05");
             RefillAllFlaskCharges();
         }

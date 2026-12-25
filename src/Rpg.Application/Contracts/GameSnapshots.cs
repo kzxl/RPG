@@ -368,7 +368,8 @@ public sealed record InventoryAndBuildSnapshot(
     int HighestSpireFloor = 0,
     SpireFloorDto? ActiveSpireFloor = null,
     Guid? ActiveFieldZoneId = null,
-    IReadOnlyList<ActiveFieldInstanceDto>? ActiveFieldInstances = null);
+    IReadOnlyList<ActiveFieldInstanceDto>? ActiveFieldInstances = null,
+    string? LastTownAreaId = null);
 
 public sealed record BestiaryEntryDto(
     string MonsterId,

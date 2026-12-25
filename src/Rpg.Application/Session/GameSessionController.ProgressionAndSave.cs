@@ -192,6 +192,66 @@ public sealed partial class GameSessionController
         LastStatusToast = "Respawned at area waypoint (20s protection until you move).";
     }
 
+    public (string TargetAreaId, bool MovedToTown, bool WasRevived) PrepareForWorldLogin()
+    {
+        bool wasDead = !Player.IsAlive;
+        MoveTargetWorld = null;
+        SkillExecutor.TryInterruptCast(Player, Clock.ElapsedSeconds);
+        DoTs.ClearTarget(Player.Id);
+        Player.SetStatusModifiers([]);
+        ClearRespawnGrace();
+        TownReturnAreaId = null;
+        TownReturnPosition = null;
+        TownReturnFieldZoneId = null;
+
+        string currentArea = WorldMap.CurrentArea?.Id ?? "AR01";
+        string? lastTown = ResolveLastVisitedTownAreaId();
+        string targetArea = lastTown ?? currentArea;
+        bool movedToTown = !string.IsNullOrWhiteSpace(lastTown) &&
+                           !string.Equals(currentArea, lastTown, StringComparison.OrdinalIgnoreCase);
+
+        if (!movedToTown && wasDead)
+        {
+            var checkpoint = WorldMap.ActiveCheckpoint;
+            HandlePlayerRespawnInZone(checkpoint, isFullWipe: true);
+            Player.Position = checkpoint;
+            WorldMap.CurrentMapInstance?.RevealAround(Player.Position);
+        }
+
+        Player.RestoreFullResources();
+        RefillAllFlaskCharges();
+        FlaskCooldownUntil.Clear();
+        return (targetArea, movedToTown, wasDead);
+    }
+
+    public (bool Success, string AreaId, string Message) RespawnInTown()
+    {
+        string? targetTown = ResolveLastVisitedTownAreaId();
+        if (string.IsNullOrWhiteSpace(targetTown))
+        {
+            LastStatusToast = "Reach a town sanctuary first to respawn in town.";
+            return (false, WorldMap.CurrentArea?.Id ?? "AR01", LastStatusToast);
+        }
+
+        MoveTargetWorld = null;
+        SkillExecutor.TryInterruptCast(Player, Clock.ElapsedSeconds);
+        DoTs.ClearTarget(Player.Id);
+        Player.SetStatusModifiers([]);
+        ClearRespawnGrace();
+        TownReturnAreaId = null;
+        TownReturnPosition = null;
+        TownReturnFieldZoneId = null;
+
+        EnterArea(targetTown, WorldMap.CurrentEndgameTier);
+        Player.RestoreFullResources();
+        RefillAllFlaskCharges();
+        FlaskCooldownUntil.Clear();
+
+        string townName = Catalog.Maps.TryGetValue(targetTown, out var tm) ? Rpg.Core.Common.Loc.Key(tm.Name) : targetTown;
+        LastStatusToast = $"Respawned in {townName}.";
+        return (true, targetTown, LastStatusToast);
+    }
+
     public SaveModel CaptureSaveModel()
     {
         var slots = SkillBar.Select(kv => new SavedSkillSlotDto(kv.Key, kv.Value.SkillId, kv.Value.SupportIds.ToList())).ToList();
@@ -202,6 +262,7 @@ public sealed partial class GameSessionController
             contentVersion: Catalog.ContentVersion,
             contentHash: string.IsNullOrEmpty(Catalog.ContentHash) ? Catalog.ComputeContentHash() : Catalog.ContentHash);
         model.UnlockedWaypointIds = UnlockedWaypointIds.OrderBy(x => x, StringComparer.Ordinal).ToList();
+        model.LastTownAreaId = LastTownAreaId;
         model.BestiaryKillCounts = BestiaryMastery.ExportKillCounts();
         model.MaterialMasteryXp = MaterialMastery.ExportXp();
         model.UnlockedBlueprintIds = UnlockedCraftingBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList();
@@ -259,6 +320,9 @@ public sealed partial class GameSessionController
         {
             UnlockedWaypointIds.UnionWith(model.UnlockedWaypointIds);
         }
+        LastTownAreaId = !string.IsNullOrWhiteSpace(model.LastTownAreaId) && IsTownArea(model.LastTownAreaId)
+            ? model.LastTownAreaId
+            : null;
         RestoreQuestStates(model);
         BestiaryMastery.RestoreKillCounts(model.BestiaryKillCounts);
         MaterialMastery.RestoreXp(model.MaterialMasteryXp);

@@ -498,7 +498,8 @@ public static class GameSnapshotMapper
                 .ToList(),
             UnlockedBlueprintIds: session.UnlockedCraftingBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             HighestSpireFloor: session.SpireRun.HighestFloorCleared,
-            ActiveSpireFloor: MapSpireFloor(session));
+            ActiveSpireFloor: MapSpireFloor(session),
+            LastTownAreaId: session.ResolveLastVisitedTownAreaId());
     }
 
     private static SpireFloorDto? MapSpireFloor(GameSessionController session)
