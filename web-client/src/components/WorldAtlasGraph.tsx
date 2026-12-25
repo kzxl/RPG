@@ -20,6 +20,39 @@ export interface WorldAtlasGraphProps {
   lang: UiLang;
   onSelectArea: (areaId: string) => void;
   onNodeContextMenu?: (areaId: string, clientX: number, clientY: number) => void;
+  /** Areas targeted by an active/tracked quest; each gets an indicator pin above its node. */
+  questTargetAreaIds?: readonly string[];
+}
+
+const TOWN_AREA_IDS = ["AR04", "AR15", "AR16"];
+const ACTIVE_QUEST_STATUSES = new Set(["Active", "ReadyToTurnIn"]);
+
+function isTownMap(m: AtlasMap): boolean {
+  return Boolean(m.isHub || TOWN_AREA_IDS.includes(m.id));
+}
+
+/**
+ * Target areas of in-progress quests (Active / ReadyToTurnIn) plus an optional tracked quest target,
+ * de-duplicated in first-seen order.
+ */
+export function deriveQuestPinAreaIds(
+  quests: ReadonlyArray<{ status: string; targetAreaId?: string | null }> | undefined,
+  trackedTargetAreaId?: string | null
+): string[] {
+  const out: string[] = [];
+  const add = (id: string | null | undefined) => {
+    if (id && !out.includes(id)) out.push(id);
+  };
+  add(trackedTargetAreaId);
+  for (const q of quests ?? []) if (ACTIVE_QUEST_STATUSES.has(q.status)) add(q.targetAreaId);
+  return out;
+}
+
+/** Teardrop map-pin path whose tip touches (x, tipY); the head floats above the node box. */
+export function questPinPath(x: number, tipY: number): string {
+  const r = 5;
+  const cy = tipY - 9;
+  return `M ${x} ${tipY} L ${x - r * 0.8} ${cy + r * 0.6} A ${r} ${r} 0 1 1 ${x + r * 0.8} ${cy + r * 0.6} Z`;
 }
 
 const NODE_W = 86;
@@ -176,6 +209,7 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
     lang,
     onSelectArea,
     onNodeContextMenu,
+    questTargetAreaIds,
   } = props;
 
   const centers = useMemo(() => resolveCenters(maps), [maps]);
@@ -183,6 +217,7 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
   const unlockedIds = useMemo(() => new Set(unlockedWaypointIds), [unlockedWaypointIds]);
   const clearedIds = useMemo(() => new Set(clearedAreaIds), [clearedAreaIds]);
   const partyAreas = useMemo(() => new Set(partyMembers.map((pm) => pm.areaId)), [partyMembers]);
+  const questAreas = useMemo(() => new Set(questTargetAreaIds ?? []), [questTargetAreaIds]);
 
   const regionLabels = [
     { x: 198, y: 178, label: t(lang, "regionHub") },
@@ -247,9 +282,11 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
           const online = areaPopulation[m.id] ?? 0;
           const dimmed = !matchesAtlas(m, filter, searchTerm);
           const [line1, line2] = splitNameLines(m.name);
+          const questHere = questAreas.has(m.id);
 
           const ariaLabel = [
             m.name,
+            questHere ? (lang === "vi" ? "Mục tiêu nhiệm vụ" : "Quest target") : "",
             `${t(lang, "area")} Lv.${m.recommendedLevel}`,
             isPinnacle(m) && m.bossId ? t(lang, "pinnacle") : "",
             isCurrent ? t(lang, "here") : "",
@@ -285,8 +322,8 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
                   "atlas-node-box",
                   unlocked ? "unlocked" : "",
                   isPinnacle(m) ? "pinnacle" : "",
-                  Boolean(m.isHub || ["AR04", "AR15", "AR16"].includes(m.id)) ? "town" : "",
-                  Boolean(m.isHub || ["AR04", "AR15", "AR16"].includes(m.id)) ? "town" : "",
+                  isTownMap(m) ? "town" : "",
+                  questHere ? "quest-target" : "",
                   isCurrent ? "current" : "",
                   selected ? "selected" : "",
                 ]
@@ -298,6 +335,19 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
                 height={NODE_H}
                 rx="6"
               />
+              {questHere && (
+                <g className="atlas-quest-pin" aria-hidden="true">
+                  <path
+                    d={questPinPath(c.x, c.y - NODE_H / 2)}
+                    fill="var(--text-gold)"
+                    stroke="var(--bg-canvas)"
+                    strokeWidth="1"
+                  />
+                  <text x={c.x} y={c.y - NODE_H / 2 - 7} textAnchor="middle" fontSize="7" fontWeight="800" fill="var(--bg-canvas)">
+                    !
+                  </text>
+                </g>
+              )}
               {partyHere && <circle cx={c.x - NODE_W / 2 + 7} cy={c.y - NODE_H / 2 + 7} r="3.2" fill="var(--text-gold)" />}
               {m.bossId && (
                 <circle

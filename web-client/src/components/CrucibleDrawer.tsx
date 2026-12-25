@@ -1,7 +1,13 @@
 import { useRef, useState } from "react";
 import { Flame, FlaskConical, Hammer, Lock, Sparkles, Trash2, Unlock, X } from "lucide-react";
 import { api, ApiError } from "../api/client";
-import type { CatalogResponse, CrucibleActionResponse, InventoryAndBuildSnapshot } from "../api/types";
+import type {
+  CatalogCrucibleRecipeDto,
+  CatalogResponse,
+  CrucibleActionResponse,
+  InventoryAndBuildSnapshot,
+  MaterialMasteryDto,
+} from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
@@ -39,8 +45,87 @@ const FAMILY_LABELS: Record<string, Record<UiLang, string>> = {
   VoidEssence: { en: "Void Essence", vi: "Tinh Chất Hư Không" },
 };
 
+/** Human-readable fallback for unknown material ids: `MAT_STORM_GLASS` -> `Storm Glass`. */
+export function humanizeMaterialId(id: string): string {
+  const core = id.replace(/^MAT_/i, "");
+  if (!core) return id;
+  return core
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+}
+
 function matLabel(id: string, lang: UiLang): string {
-  return MATERIAL_LABELS[id]?.[lang] ?? id;
+  return MATERIAL_LABELS[id]?.[lang] ?? humanizeMaterialId(id);
+}
+
+function familyLabel(family: string, lang: UiLang): string {
+  return FAMILY_LABELS[family]?.[lang] ?? family.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+const KNOWN_MATERIAL_ORDER: readonly string[] = MATERIAL_IDS.map((m) => m.id);
+const KNOWN_FAMILY_ORDER: readonly string[] = MATERIAL_IDS.map((m) => m.family);
+
+function orderKnownFirst(ids: Iterable<string>, known: readonly string[]): string[] {
+  const unique = [...new Set(ids)];
+  return unique.sort((a, b) => {
+    const ia = known.indexOf(a);
+    const ib = known.indexOf(b);
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? Number.MAX_SAFE_INTEGER : ia) - (ib < 0 ? Number.MAX_SAFE_INTEGER : ib);
+    return a.localeCompare(b);
+  });
+}
+
+/**
+ * Crucible-usable materials: every material referenced by a catalog recipe plus every `MAT_*` the player
+ * holds, canonical families first then alphabetical. Falls back to the four base materials when both are empty.
+ */
+export function deriveCrucibleMaterials(
+  recipes: ReadonlyArray<Pick<CatalogCrucibleRecipeDto, "requiredMaterials">>,
+  stash: Readonly<Record<string, number>>
+): string[] {
+  const ids: string[] = [];
+  for (const r of recipes) ids.push(...r.requiredMaterials);
+  for (const [id, n] of Object.entries(stash)) if (/^MAT_/i.test(id) && n > 0) ids.push(id);
+  return ids.length > 0 ? orderKnownFirst(ids, KNOWN_MATERIAL_ORDER) : [...KNOWN_MATERIAL_ORDER];
+}
+
+/** Mastery families to display: canonical four + any family seen in recipes or mastery progress. */
+export function deriveMasteryFamilies(
+  recipes: ReadonlyArray<Pick<CatalogCrucibleRecipeDto, "primaryFamily">>,
+  mastery: ReadonlyArray<Pick<MaterialMasteryDto, "family">>
+): string[] {
+  return orderKnownFirst([...KNOWN_FAMILY_ORDER, ...recipes.map((r) => r.primaryFamily).filter(Boolean), ...mastery.map((m) => m.family)], KNOWN_FAMILY_ORDER);
+}
+
+export interface DiscoveryClue {
+  key: string;
+  kind: "family" | "count" | "material" | "rank";
+  text: string;
+}
+
+/**
+ * Clue pills for a locked blueprint: always the family tag and material count; the leading material is
+ * revealed once the player's mastery in that family meets the recipe's rank requirement.
+ */
+export function buildDiscoveryClues(
+  recipe: Pick<CatalogCrucibleRecipeDto, "blueprintId" | "requiredMaterials" | "primaryFamily" | "requiredMasteryRank">,
+  familyRank: number,
+  lang: UiLang
+): DiscoveryClue[] {
+  const vi = lang === "vi";
+  const clues: DiscoveryClue[] = [
+    { key: "family", kind: "family", text: familyLabel(recipe.primaryFamily || "Unknown", lang) },
+    { key: "count", kind: "count", text: vi ? `${recipe.requiredMaterials.length} nguyên liệu` : `${recipe.requiredMaterials.length} materials` },
+  ];
+  const first = recipe.requiredMaterials[0];
+  if (first && familyRank >= recipe.requiredMasteryRank) {
+    clues.push({ key: "material", kind: "material", text: vi ? `Có: ${matLabel(first, lang)}` : `Contains: ${matLabel(first, lang)}` });
+  } else if (recipe.requiredMasteryRank > 0) {
+    clues.push({ key: "rank", kind: "rank", text: vi ? `Cần thông thạo R${recipe.requiredMasteryRank}` : `Mastery R${recipe.requiredMasteryRank} reveals more` });
+  }
+  return clues;
 }
 
 export function CrucibleDrawer({
@@ -66,6 +151,14 @@ export function CrucibleDrawer({
   const unlocked = new Set(build.unlockedBlueprintIds ?? []);
   const recipes = catalog?.crucibleRecipes ?? [];
   const compMap = new Map((catalog?.components ?? []).map((c) => [c.id, c]));
+  const materialIds = deriveCrucibleMaterials(recipes, stash);
+  const masteryFamilies = deriveMasteryFamilies(recipes, mastery);
+  const familyStash = (family: string): number => {
+    const known = MATERIAL_IDS.find((m) => m.family === family);
+    if (known) return stash[known.id] ?? 0;
+    const guess = `MAT_${family.toUpperCase()}`;
+    return stash[guess] ?? 0;
+  };
 
   const slotCounts = slots.reduce<Record<string, number>>((acc, id) => {
     acc[id] = (acc[id] ?? 0) + 1;
@@ -146,17 +239,17 @@ export function CrucibleDrawer({
           <section className="satchel-section">
             <div className="field-label no-margin">{t(lang, "materialMastery")}</div>
             <div className="crucible-mastery-grid">
-              {MATERIAL_IDS.map(({ id, family }) => {
+              {masteryFamilies.map((family) => {
                 const entry = mastery.find((m) => m.family === family);
                 const rank = entry?.rank ?? 0;
                 const xp = entry?.xp ?? 0;
                 const yieldPct = Math.round(((entry?.yieldMultiplier ?? 1) - 1) * 100);
                 const rankProgress = rank >= 5 ? 1 : (xp % 100) / 100;
-                const count = stash[id] ?? 0;
+                const count = familyStash(family);
                 return (
-                  <div key={id} className="crucible-mastery-card">
+                  <div key={family} className="crucible-mastery-card">
                     <div className="drawer-section-head">
-                      <strong className="small-label">{FAMILY_LABELS[family]?.[lang] ?? family}</strong>
+                      <strong className="small-label">{familyLabel(family, lang)}</strong>
                       <span className="badge tabular">R{rank}/5</span>
                     </div>
                     <div className="vital-track">
@@ -211,7 +304,7 @@ export function CrucibleDrawer({
             </div>
 
             <div className="crucible-picker-row">
-              {MATERIAL_IDS.map(({ id }) => {
+              {materialIds.map((id) => {
                 const remain = (stash[id] ?? 0) - (slotCounts[id] ?? 0);
                 return (
                   <button
@@ -318,7 +411,16 @@ export function CrucibleDrawer({
                         </button>
                       </>
                     ) : (
-                      <div className="tiny-label muted">{t(lang, "discoverHint")}</div>
+                      <>
+                        <div className="crucible-req-row" aria-label={lang === "vi" ? "Manh mối khám phá" : "Discovery clues"}>
+                          {buildDiscoveryClues(recipe, getFamilyRank(recipe.primaryFamily), lang).map((clue) => (
+                            <span key={clue.key} className={`badge crucible-clue-pill clue-${clue.kind}`}>
+                              {clue.text}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="tiny-label muted">{t(lang, "discoverHint")}</div>
+                      </>
                     )}
                   </div>
                 );

@@ -8,6 +8,14 @@ public enum QuestCategory
     Event
 }
 
+/// <summary>Reset cadence for repeatable quests (persisted as a string in <c>QuestDefinition.RepeatablePolicy</c>).</summary>
+public enum RepeatablePolicy
+{
+    None,
+    Daily,
+    Weekly
+}
+
 public enum QuestStatus
 {
     Locked,
@@ -70,7 +78,17 @@ public sealed record QuestDefinition(
     IReadOnlyList<QuestStepDef> Steps,
     QuestRewardDef Rewards,
     string RepeatablePolicy = "None",
-    string? LiveEventCode = null);
+    string? LiveEventCode = null,
+    string? ChoiceGroupId = null,
+    string? ChoiceOptionId = null)
+{
+    /// <summary>Option identifier recorded when this quest is chosen inside its <see cref="ChoiceGroupId"/>.</summary>
+    public string GetResolvedChoiceOptionId() => string.IsNullOrWhiteSpace(ChoiceOptionId) ? Id : ChoiceOptionId.Trim();
+
+    /// <summary>Parses the string RepeatablePolicy leniently; unknown or empty values resolve to None.</summary>
+    public RepeatablePolicy GetRepeatablePolicy()
+        => Enum.TryParse<RepeatablePolicy>(RepeatablePolicy, ignoreCase: true, out var parsed) ? parsed : Rpg.Core.World.RepeatablePolicy.None;
+}
 
 public sealed class QuestProgressState
 {

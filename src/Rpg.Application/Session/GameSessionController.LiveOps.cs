@@ -19,6 +19,33 @@ public sealed partial class GameSessionController
 
     public Func<float>? XpEventMultiplierResolver { get; set; }
     public Func<float>? ComponentDropMultiplierResolver { get; set; }
+    public Func<float>? SpireSurgeBonusResolver { get; set; }
+    public Func<float>? BossInvasionModifierResolver { get; set; }
+
+    public const float MaxSpireSurgeBonus = 2f;
+    public const float MaxBossInvasionModifier = 3f;
+    public const float InvasionBossLifetimeSeconds = 120f;
+    public const float InvasionBossRespawnCooldownSeconds = 180f;
+    public const long InvasionBossBaseFlameDust = 150;
+    private const float InvasionRoamRadiusMeters = 10f;
+    private const float InvasionRoamSpeedMeters = 1.5f;
+    private const float InvasionSpawnDistanceMeters = 14f;
+
+    /// <summary>Outcome of the last cleared Endless Spire floor, including any SpireSurge scaling.</summary>
+    public sealed record SpireFloorRewardSummary(int FloorNumber, float SurgeBonus, int ComponentCount, int IronShard, int FallglassDust, int VoidEssence);
+
+    /// <summary>SpireSurge bonus captured when the current spire floor was entered (stable for the whole floor).</summary>
+    public float ActiveSpireSurgeBonus { get; private set; }
+    /// <summary>Map-modifier count requested for the current spire floor (floor count + 1 while a surge is active).</summary>
+    public int ActiveSpireMapModifierCount { get; private set; }
+    public SpireFloorRewardSummary? LastSpireRewardSummary { get; private set; }
+
+    public MonsterEntity? ActiveInvasionBoss { get; private set; }
+    public float InvasionBossRemainingSeconds { get; private set; }
+    public long ActiveInvasionBossFlameDustReward { get; private set; }
+    public float InvasionCooldownRemainingSeconds { get; private set; }
+    private System.Numerics.Vector2 _invasionRoamAnchor;
+    private int _invasionRoamWaypoint;
 
     public BestiaryMasteryTracker BestiaryMastery { get; } = new();
     public MaterialMasteryTracker MaterialMastery { get; } = new();
@@ -50,6 +77,37 @@ public sealed partial class GameSessionController
     {
         float raw = ComponentDropMultiplierResolver?.Invoke() ?? 1f;
         return float.IsFinite(raw) ? Math.Clamp(raw, 1f, 5f) : 1f;
+    }
+
+    /// <summary>Wires every LiveEvent resolver from a server provider in one call (null detaches them).</summary>
+    public void AttachLiveEventProvider(Rpg.Application.Modules.ILiveEventModifierProvider? provider)
+    {
+        XpEventMultiplierResolver = provider is null ? null : provider.GetXpMultiplier;
+        ComponentDropMultiplierResolver = provider is null ? null : provider.GetComponentDropMultiplier;
+        SpireSurgeBonusResolver = provider is null ? null : provider.GetSpireSurgeBonus;
+        BossInvasionModifierResolver = provider is null ? null : provider.GetBossInvasionModifier;
+    }
+
+    public float GetEffectiveSpireSurgeBonus()
+    {
+        float raw = SpireSurgeBonusResolver?.Invoke() ?? 0f;
+        return float.IsFinite(raw) ? Math.Clamp(raw, 0f, MaxSpireSurgeBonus) : 0f;
+    }
+
+    public float GetEffectiveBossInvasionModifier()
+    {
+        float raw = BossInvasionModifierResolver?.Invoke() ?? 0f;
+        return float.IsFinite(raw) ? Math.Clamp(raw, 0f, MaxBossInvasionModifier) : 0f;
+    }
+
+    /// <summary>Scales a spire reward count by <c>1 + surge</c> (rounded half away from zero, never below the base count).</summary>
+    public static int ScaleSpireSurgeReward(int baseCount, float surge)
+    {
+        if (baseCount <= 0) return 0;
+        if (!float.IsFinite(surge) || surge <= 0f) return baseCount;
+        float clamped = Math.Clamp(surge, 0f, MaxSpireSurgeBonus);
+        int scaled = (int)MathF.Round(baseCount * (1f + clamped), MidpointRounding.AwayFromZero);
+        return Math.Max(baseCount, scaled);
     }
 
     public long GrantXpWithEventBonus(long baseXp)
@@ -293,10 +351,15 @@ public sealed partial class GameSessionController
         int visualTier = Math.Clamp(1 + (floor.FloorNumber - 1) / 5, 1, 4);
         // Session EnterArea(areaId, tier, forcePrivateInstance, preserveSpireRun) has no modifier-count parameter, so the
         // floor count is handed to WorldMapManager.EnterArea(explicitModifierCount) through its one-shot pending slot.
-        WorldMap.PendingExplicitModifierCount = floor.MapModifierCount;
+        // LiveEvent SpireSurge: +1 bonus map modifier for the floor while active (rewards scale at settlement).
+        float surge = GetEffectiveSpireSurgeBonus();
+        int modifierCount = floor.MapModifierCount + (surge > 0f ? 1 : 0);
+        WorldMap.PendingExplicitModifierCount = modifierCount;
         EnterArea(areaId, visualTier, forcePrivateInstance: true, preserveSpireRun: true);
         WorldMap.PendingExplicitModifierCount = null;
         ActiveSpireFloor = floor;
+        ActiveSpireSurgeBonus = surge;
+        ActiveSpireMapModifierCount = modifierCount;
         IsCurrentSpireFloorCleared = false;
 
         if (!floor.IsBossMilestone)
@@ -368,19 +431,29 @@ public sealed partial class GameSessionController
 
         IsCurrentSpireFloorCleared = true;
         SpireRun.RestoreHighestFloor(floor.FloorNumber);
-        int compRewards = ScaleComponentDropCount(floor.RewardComponentCount);
+        float surge = ActiveSpireSurgeBonus;
+        int compRewards = ScaleSpireSurgeReward(ScaleComponentDropCount(floor.RewardComponentCount), surge);
         var compKeys = Catalog.Components.Keys.ToList();
         for (int i = 0; i < compRewards && compKeys.Count > 0; i++)
         {
             string cid = compKeys[Rng.NextInt(0, compKeys.Count)];
             ComponentStash[cid] = ComponentStash.GetValueOrDefault(cid, 0) + 1;
         }
-        ComponentStash["MAT_IRONSHARD"] = ComponentStash.GetValueOrDefault("MAT_IRONSHARD", 0) + 1;
-        ComponentStash["MAT_FALLGLASSDUST"] = ComponentStash.GetValueOrDefault("MAT_FALLGLASSDUST", 0) + 1;
-        if (floor.IsBossMilestone)
+        int ironShard = ScaleSpireSurgeReward(1, surge);
+        int fallglassDust = ScaleSpireSurgeReward(1, surge);
+        int voidEssence = floor.IsBossMilestone ? ScaleSpireSurgeReward(2, surge) : 0;
+        ComponentStash["MAT_IRONSHARD"] = ComponentStash.GetValueOrDefault("MAT_IRONSHARD", 0) + ironShard;
+        ComponentStash["MAT_FALLGLASSDUST"] = ComponentStash.GetValueOrDefault("MAT_FALLGLASSDUST", 0) + fallglassDust;
+        if (voidEssence > 0)
         {
-            ComponentStash["MAT_VOIDESSENCE"] = ComponentStash.GetValueOrDefault("MAT_VOIDESSENCE", 0) + 2;
+            ComponentStash["MAT_VOIDESSENCE"] = ComponentStash.GetValueOrDefault("MAT_VOIDESSENCE", 0) + voidEssence;
         }
+        LastSpireRewardSummary = new SpireFloorRewardSummary(floor.FloorNumber, surge, compRewards, ironShard, fallglassDust, voidEssence);
+        // Spire materials feed CollectItem bounty objectives.
+        foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.CollectItem, "MAT_IRONSHARD", ironShard, playerLevel: Progression.Level))
+            ApplyQuestRewards(grant);
+        foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.CollectItem, "MAT_FALLGLASSDUST", fallglassDust, playerLevel: Progression.Level))
+            ApplyQuestRewards(grant);
         if (floor.FloorNumber >= 5)
         {
             foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.InteractProp, "SPIRE_FLOOR_5", 1, playerLevel: Progression.Level))
@@ -389,7 +462,9 @@ public sealed partial class GameSessionController
 
         BumpBuildVersion();
         RecordAudioVfx("SFX_LEVEL_UP");
-        LastStatusToast = $"Cleared Spire Floor {floor.FloorNumber}! Rewards granted ({compRewards} components).";
+        LastStatusToast = surge > 0f
+            ? $"Cleared Spire Floor {floor.FloorNumber}! Spire Surge +{surge * 100f:F0}% ({compRewards} components)."
+            : $"Cleared Spire Floor {floor.FloorNumber}! Rewards granted ({compRewards} components).";
     }
 
     public int CompleteCurrentSpireFloor()
@@ -406,6 +481,8 @@ public sealed partial class GameSessionController
         SpireRun.AbandonRun();
         ActiveSpireFloor = null;
         IsCurrentSpireFloorCleared = false;
+        ActiveSpireSurgeBonus = 0f;
+        ActiveSpireMapModifierCount = 0;
         LastStatusToast = $"Exited Endless Spire (Best: {SpireRun.HighestFloorCleared})";
     }
 
@@ -415,6 +492,163 @@ public sealed partial class GameSessionController
         string town = ResolveTownForArea(WorldMap.CurrentArea?.Id);
         if (!UnlockedWaypointIds.Contains(town)) town = "AR04";
         EnterArea(town, Math.Max(1, WorldMap.CurrentEndgameTier));
+    }
+
+    /// <summary>
+    /// LiveEvent BossInvasion: spawns one timed roaming invasion boss in the current non-town field zone when the
+    /// invasion modifier is positive. Uses an elite template (never a story boss) so story/boss-door state is untouched.
+    /// Template, spawn angle and roam path derive from the session's SeededRng stream, keeping spawns deterministic.
+    /// </summary>
+    public MonsterEntity? TrySpawnInvasionBoss()
+    {
+        float invasion = GetEffectiveBossInvasionModifier();
+        if (invasion <= 0f) return null;
+        var area = WorldMap.CurrentArea;
+        if (area == null || IsTownArea(area.Id) || ActiveSpireFloor != null) return null;
+        if (ActiveInvasionBoss != null) return null;
+
+        var combined = Catalog.GetCombinedMonsters();
+        var pool = combined.Values
+            .Where(m => m.Kind == CombatantKind.EliteMonster)
+            .OrderBy(m => m.Id, StringComparer.Ordinal)
+            .ToList();
+        if (pool.Count == 0)
+        {
+            pool = combined.Values
+                .Where(m => m.Kind == CombatantKind.NormalMonster)
+                .OrderBy(m => m.Id, StringComparer.Ordinal)
+                .ToList();
+        }
+        if (pool.Count == 0) return null;
+
+        var template = pool[Rng.NextInt(0, pool.Count)];
+        int angleStep = Rng.NextInt(0, 8);
+        float angle = angleStep * (MathF.PI / 4f);
+        var offset = new System.Numerics.Vector2(MathF.Cos(angle), MathF.Sin(angle)) * InvasionSpawnDistanceMeters;
+        var spawnPos = ResolveMapMovement(Player.Position, Player.Position + offset);
+        int level = Math.Max(1, WorldMap.EffectiveMonsterLevel) + 2;
+
+        var boss = MonsterEntity.CreateScaled(template, level, spawnPos, 9800 + angleStep, WorldMap.BuildSummedMonsterModifiers(), rarityOverride: MonsterRarity.Rare);
+        boss.Combatant.AddTemporaryModifier(new Modifier
+        {
+            Id = "LIVE_INVASION_HP",
+            Type = ModifierType.Health,
+            Mode = ModifierMode.More,
+            Value = 2f + invasion
+        });
+        boss.Combatant.RecomputeStats(preserveRatios: false);
+        boss.Combatant.RestoreFullResources();
+        boss.RewardExperienceMultiplier *= 1f + invasion;
+        ActiveMonsters.Add(boss);
+
+        ActiveInvasionBoss = boss;
+        InvasionBossRemainingSeconds = InvasionBossLifetimeSeconds;
+        ActiveInvasionBossFlameDustReward = (long)Math.Round(InvasionBossBaseFlameDust * (1f + invasion), MidpointRounding.AwayFromZero);
+        _invasionRoamAnchor = spawnPos;
+        _invasionRoamWaypoint = Rng.NextInt(0, 4);
+        RecordAudioVfx("SFX_LEVEL_UP");
+        LastStatusToast = $"Boss Invasion! {template.Name} roams {area.Id} for {InvasionBossLifetimeSeconds:F0}s (+{ActiveInvasionBossFlameDustReward} Flame Dust bounty).";
+        return boss;
+    }
+
+    /// <summary>
+    /// Advances the invasion timer, roams the boss's leash anchor, settles the Flame Dust bounty on kill, and (when
+    /// <paramref name="autoSpawn"/> is set) spawns the next invasion once the cooldown elapses.
+    /// </summary>
+    /// <returns>Flame Dust granted by this tick (0 when no kill was settled).</returns>
+    public long TickInvasionBoss(float dt, bool autoSpawn = true)
+    {
+        if (!float.IsFinite(dt) || dt < 0f) dt = 0f;
+        var boss = ActiveInvasionBoss;
+        if (boss != null)
+        {
+            if (!boss.Combatant.IsAlive) return SettleInvasionBossKill(boss);
+            if (!ActiveMonsters.Contains(boss))
+            {
+                // Zone changed or monsters were reset: the invasion silently ends.
+                ClearInvasionBoss();
+                return 0;
+            }
+
+            InvasionBossRemainingSeconds = MathF.Max(0f, InvasionBossRemainingSeconds - dt);
+            if (InvasionBossRemainingSeconds <= 0f)
+            {
+                ActiveMonsters.Remove(boss);
+                ClearInvasionBoss();
+                LastStatusToast = $"The invasion boss {boss.Template.Name} escaped.";
+                return 0;
+            }
+
+            RoamInvasionBoss(boss, dt);
+            return 0;
+        }
+
+        if (InvasionCooldownRemainingSeconds > 0f)
+        {
+            InvasionCooldownRemainingSeconds = MathF.Max(0f, InvasionCooldownRemainingSeconds - dt);
+            return 0;
+        }
+        if (autoSpawn) TrySpawnInvasionBoss();
+        return 0;
+    }
+
+    private long SettleInvasionBossKill(MonsterEntity boss)
+    {
+        long dust = ActiveInvasionBossFlameDustReward;
+        ClearInvasionBoss();
+        if (dust <= 0) return 0;
+
+        var sink = ExternalKillRewardSink;
+        if (sink != null)
+        {
+            // Shared zones: distribute the bonus to occupants. Empty template id => no duplicate kill/quest credit.
+            sink(new ExternalKillRewardEvent(
+                string.Empty, IsBoss: false, IsMiniBoss: false, [],
+                0, boss.Combatant.Level, boss.Combatant.Position,
+                new Dictionary<CurrencyOrbType, int>(), new Dictionary<string, int>(StringComparer.Ordinal), [], [],
+                FlameDust: (int)Math.Min(int.MaxValue, dust)));
+        }
+        else
+        {
+            FlameDustBalance += dust;
+            AddFloatingNumber($"+{dust} Dust", boss.Combatant.Position, isCritical: true, isDot: false, isImmune: false);
+            BumpBuildVersion();
+        }
+        RecordAudioVfx("SFX_LEVEL_UP");
+        LastStatusToast = $"Invasion boss {boss.Template.Name} defeated! +{dust} Flame Dust.";
+        return dust;
+    }
+
+    private void ClearInvasionBoss()
+    {
+        ActiveInvasionBoss = null;
+        InvasionBossRemainingSeconds = 0f;
+        ActiveInvasionBossFlameDustReward = 0;
+        InvasionCooldownRemainingSeconds = InvasionBossRespawnCooldownSeconds;
+    }
+
+    private void RoamInvasionBoss(MonsterEntity boss, float dt)
+    {
+        if (dt <= 0f) return;
+        float angle = _invasionRoamWaypoint * (MathF.PI / 2f);
+        var waypoint = _invasionRoamAnchor + new System.Numerics.Vector2(MathF.Cos(angle), MathF.Sin(angle)) * InvasionRoamRadiusMeters;
+        var current = boss.SpawnPosition;
+        var toWaypoint = waypoint - current;
+        float step = InvasionRoamSpeedMeters * dt;
+        if (toWaypoint.Length() <= step)
+        {
+            boss.SpawnPosition = ResolveMapMovement(current, waypoint);
+            _invasionRoamWaypoint = (_invasionRoamWaypoint + 1) % 4;
+            return;
+        }
+        var next = ResolveMapMovement(current, current + System.Numerics.Vector2.Normalize(toWaypoint) * step);
+        if (System.Numerics.Vector2.DistanceSquared(next, current) < 0.00001f)
+        {
+            // Blocked by terrain: skip to the next waypoint deterministically.
+            _invasionRoamWaypoint = (_invasionRoamWaypoint + 1) % 4;
+            return;
+        }
+        boss.SpawnPosition = next;
     }
 
     private void AnnounceBossAggro(MonsterEntity boss)

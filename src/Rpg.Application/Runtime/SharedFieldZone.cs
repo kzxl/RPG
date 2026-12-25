@@ -53,6 +53,16 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
     public long CompletedTicks => Interlocked.Read(ref _ticks);
     public SharedZoneStateSnapshot? LatestSnapshot { get; private set; }
 
+    /// <summary>
+    /// LiveEvent BossInvasion intensity resolver forwarded to the zone session. When it yields a positive value the zone
+    /// ticks a timed roaming invasion boss (non-town zones only); kill bonuses reach occupants through <see cref="OnZoneReward"/>.
+    /// </summary>
+    public Func<float>? BossInvasionModifierResolver
+    {
+        get => _session.BossInvasionModifierResolver;
+        set => _session.BossInvasionModifierResolver = value;
+    }
+
     public SharedFieldZoneActor(string ownerKey, Guid? partyId, Guid ownerCharacterId, string channelId, string areaId, int tier, ulong areaSeed, ContentRegistry? catalog = null)
     {
         OwnerKey = ownerKey; PartyId = partyId; OwnerCharacterId = ownerCharacterId; ChannelId = channelId; AreaId = areaId; Tier = tier; AreaSeed = areaSeed;
@@ -322,6 +332,15 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             return true;
         }, ct);
 
+    /// <summary>Attempts an immediate invasion-boss spawn inside the zone; returns the spawned monster id, or null.</summary>
+    public Task<Guid?> TrySpawnInvasionBossAsync(CancellationToken ct = default)
+        => ExecuteAsync(session =>
+        {
+            var boss = session.TrySpawnInvasionBoss();
+            CaptureUnsafe(session);
+            return boss?.Combatant.Id;
+        }, ct);
+
     public Task<T> ExecuteAsync<T>(Func<GameSessionController, T> work, CancellationToken ct = default)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -370,6 +389,8 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
                     session.Player.Health = session.Player.MaxHealth;
                     session.Player.EnergyShield = session.Player.MaxEnergyShield;
                     session.StepSimulationTicks(1);
+                    if (session.BossInvasionModifierResolver != null || session.ActiveInvasionBoss != null)
+                        session.TickInvasionBoss((float)RuntimeConfig.FixedTickDelta);
                     long tick = Interlocked.Increment(ref _ticks);
                     if (tick % 3 == 0) CaptureUnsafe(session);
                     return true;

@@ -45,7 +45,24 @@ public sealed class LiveEventService : ILiveEventModifierProvider
     public IReadOnlyList<LiveEventDto> GetActiveEventsSnapshot() => _cachedActive;
     public float GetXpMultiplier() => Multiplier("BonusXp");
     public float GetComponentDropMultiplier() => Multiplier("BonusComponentDrop");
-    private float Multiplier(string type) => Math.Clamp(_cachedActive.Where(e => e.EventType == type).Aggregate(1f, (v, e) => v * Math.Max(1f, e.ModifierValue)), 1f, 5f);
+    public float GetSpireSurgeBonus() => AdditiveBonus("SpireSurge", MaxSpireSurgeBonus);
+    public float GetBossInvasionModifier() => AdditiveBonus("BossInvasion", MaxBossInvasionModifier);
+
+    public const float MaxSpireSurgeBonus = 2f;
+    public const float MaxBossInvasionModifier = 3f;
+
+    /// <summary>Sums positive, finite modifiers of all active events of <paramref name="type"/>, clamped to [0, max].</summary>
+    private float AdditiveBonus(string type, float max)
+    {
+        float sum = 0f;
+        foreach (var e in _cachedActive)
+        {
+            if (e.EventType == type && float.IsFinite(e.ModifierValue) && e.ModifierValue > 0f) sum += e.ModifierValue;
+        }
+        return Math.Clamp(sum, 0f, max);
+    }
+
+    private float Multiplier(string type) =>Math.Clamp(_cachedActive.Where(e => e.EventType == type).Aggregate(1f, (v, e) => v * Math.Max(1f, e.ModifierValue)), 1f, 5f);
 
     public async Task<IReadOnlyList<LiveEventDto>> ListEventsAsync(bool activeOnly, CancellationToken ct)
     {

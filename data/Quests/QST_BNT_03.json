@@ -1,0 +1,44 @@
+{
+  "id": "QST_BNT_03",
+  "actId": "ACT01",
+  "category": "Bounty",
+  "titleKey": "loc.qst.qst_bnt_03.title",
+  "summaryKey": "loc.qst.qst_bnt_03.summary",
+  "minLevel": 1,
+  "prerequisiteQuestIds": [],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_ASSAYER",
+  "turnInNpcId": "NPC_ASSAYER",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_BNT_03_1",
+      "objectiveKey": "loc.qst.bnt03.step1",
+      "targetAreaId": null,
+      "objectives": [
+        {
+          "id": "OBJ_BNT_03_IRONSHARD",
+          "kind": "CollectItem",
+          "refId": "MAT_IRONSHARD",
+          "requiredCount": 5,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_bnt_03_ironshard",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 1200,
+    "flameDust": 400,
+    "dropTableId": "DRP_COMPONENT_POOL",
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": null
+  },
+  "repeatablePolicy": "Weekly",
+  "liveEventCode": null,
+  "choiceGroupId": null,
+  "choiceOptionId": null
+}

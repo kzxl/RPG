@@ -24,7 +24,26 @@ export const PALETTES: Record<string, BiomePalette> = BIOME_PALETTES;
 
 const MAX_OFFSCREEN_DIM = 6144;
 const CHUNK_TILES = 16;
-const MAX_TERRAIN_CHUNKS = 24;
+/** Large maps are 180x96 tiles = 12x6 = 72 chunks of 16; 64 keeps nearly the whole map warm without thrash. */
+export const MAX_TERRAIN_CHUNKS = 64;
+
+/** Same-spot tolerance (meters) when de-duplicating the primary exit from the multi-exit portal map. */
+const PORTAL_DEDUPE_METERS = 0.5;
+
+/**
+ * Secondary exit portals from `exitPortalPositions` (Wave 2B2), excluding the primary `exitPortalPosition`,
+ * sorted by destination id so draw order is deterministic.
+ */
+export function listSecondaryExitPortals(terrain: Pick<MapTerrainSnapshot, "exitPortalPosition" | "exitPortalPositions">): Array<{ areaId: string; position: Vec2Dto }> {
+  const portals = terrain.exitPortalPositions;
+  if (!portals) return [];
+  const primary = terrain.exitPortalPosition;
+  return Object.keys(portals)
+    .sort()
+    .map((areaId) => ({ areaId, position: portals[areaId] }))
+    .filter((p) => p.position && Number.isFinite(p.position.x) && Number.isFinite(p.position.y))
+    .filter((p) => !primary || Math.hypot(p.position.x - primary.x, p.position.y - primary.y) > PORTAL_DEDUPE_METERS);
+}
 const LANDMARK_SCENE_KINDS = [
   "AmbushCaravan",
   "WardenOutpost",
@@ -667,6 +686,7 @@ function getOrBuildTerrainChunk(
   const families: DecorFamily[] = [profile.primaryDecor, profile.primaryDecor, profile.secondaryDecor, profile.tertiaryDecor];
   const excluded: Vec2Dto[] = [terrain.activeCheckpoint];
   if (terrain.exitPortalPosition) excluded.push(terrain.exitPortalPosition);
+  for (const portal of listSecondaryExitPortals(terrain)) excluded.push(portal.position);
   for (let gy = gy0; gy < gy1; gy++) {
     for (let gx = gx0; gx < gx1; gx++) {
       if (tiles[gy * w + gx] !== 1) continue;
@@ -1149,5 +1169,29 @@ export function renderTerrainLayer(
       ? tick.isExitUnlocked ? `Exit -> ${terrain.nextExitAreaId}` : `Exit -> ${terrain.nextExitAreaId} [LOCKED]`
       : "Exit Portal";
     ctx.fillText(label, ex.x, ex.y - (portalImg ? 40 : 26) * zoom);
+  }
+
+  // Multi-exit portals (hubs / crossroads): one grounded ring + destination label per extra exit.
+  const secondary = listSecondaryExitPortals(terrain);
+  if (secondary.length > 0) {
+    const col = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
+    const portalImg = getPropImage(tick.isExitUnlocked ? "PROP_PORTAL_OPEN" : "PROP_PORTAL_LOCKED");
+    ctx.font = CANVAS_FONTS.display(12, 600);
+    ctx.textAlign = "center";
+    for (const portal of secondary) {
+      const ex = w2s(portal.position, cam);
+      const rx = 19 * zoom;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ex.x, ex.y + 8 * zoom, rx, rx * pitch, 0, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+      if (portalImg) ctx.drawImage(portalImg, ex.x - 24 * zoom, ex.y - 30 * zoom, 48 * zoom, 48 * zoom);
+      ctx.fillStyle = col;
+      ctx.fillText(tick.isExitUnlocked ? `Exit -> ${portal.areaId}` : `Exit -> ${portal.areaId} [LOCKED]`, ex.x, ex.y - (portalImg ? 36 : 22) * zoom);
+    }
   }
 }

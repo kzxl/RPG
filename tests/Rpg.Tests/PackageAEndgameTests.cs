@@ -18,7 +18,7 @@ public sealed class PackageAEndgameTests
         try
         {
             Assert.Equal(58, catalog.LoreEntries.Count);
-            Assert.Equal(16, catalog.Quests.Count);
+            Assert.Equal(19, catalog.Quests.Count);
             Assert.Equal(8, CrucibleRecipeCatalog.AllRecipes.Count);
 
             Loc.SetLocale("en");

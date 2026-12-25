@@ -56,4 +56,10 @@ public interface ILiveEventModifierProvider
     IReadOnlyList<LiveEventDto> GetActiveEventsSnapshot();
     float GetXpMultiplier();
     float GetComponentDropMultiplier();
+
+    /// <summary>Additive Endless Spire surge bonus (0 = inactive; 0.5 = +50% spire rewards and +1 map modifier).</summary>
+    float GetSpireSurgeBonus() => 0f;
+
+    /// <summary>Boss Invasion intensity (0 = inactive). Positive values spawn timed roaming invasion bosses in field zones.</summary>
+    float GetBossInvasionModifier() => 0f;
 }

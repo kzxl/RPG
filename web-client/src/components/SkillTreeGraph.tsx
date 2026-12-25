@@ -15,6 +15,110 @@ type Fishbone = CatalogResponse["fishboneNodes"][number];
 
 const SLOTS_8 = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
+// ---------------------------------------------------------------- Fishbone SVG connectors
+
+type FishboneLane = "UpperBranch" | "CenterTrunk" | "LowerBranch";
+type FishboneLayoutNode = Pick<Fishbone, "id" | "lane" | "columnIndex" | "parentNodeId" | "exclusiveWithNodeId">;
+
+export const FISHBONE_SVG = { padX: 22, colStep: 64, laneStep: 30, padY: 16, nodeR: 7 } as const;
+
+const LANE_ROW: Record<FishboneLane, number> = { UpperBranch: 0, CenterTrunk: 1, LowerBranch: 2 };
+
+/** Diagram-space center of a Fishbone node: x by column, y by lane (upper / trunk / lower). */
+export function fishboneNodePosition(node: Pick<Fishbone, "lane" | "columnIndex">): { x: number; y: number } {
+  const row = LANE_ROW[node.lane as FishboneLane] ?? 1;
+  const col = Math.max(0, node.columnIndex || 0);
+  return { x: FISHBONE_SVG.padX + col * FISHBONE_SVG.colStep, y: FISHBONE_SVG.padY + row * FISHBONE_SVG.laneStep };
+}
+
+export interface FishboneConnector {
+  kind: "parent" | "exclusive";
+  key: string;
+  fromId: string;
+  toId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** parent: both ends ranked; exclusive: one side is ranked (the other is locked out). */
+  active: boolean;
+}
+
+/**
+ * Connector lines for one core's Fishbone: solid parent→child prerequisite links and dashed
+ * mutual-exclusion links (one per unordered pair). Links to nodes outside `nodes` are skipped.
+ */
+export function buildFishboneConnectors(nodes: readonly FishboneLayoutNode[], ranks: Readonly<Record<string, number>>): FishboneConnector[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out: FishboneConnector[] = [];
+  const seenExclusive = new Set<string>();
+  const ranked = (id: string) => (ranks[id] ?? 0) > 0;
+  for (const n of nodes) {
+    const to = fishboneNodePosition(n);
+    const parent = n.parentNodeId ? byId.get(n.parentNodeId) : undefined;
+    if (parent && parent.id !== n.id) {
+      const from = fishboneNodePosition(parent);
+      out.push({ kind: "parent", key: `p:${parent.id}>${n.id}`, fromId: parent.id, toId: n.id, x1: from.x, y1: from.y, x2: to.x, y2: to.y, active: ranked(parent.id) && ranked(n.id) });
+    }
+    const other = n.exclusiveWithNodeId ? byId.get(n.exclusiveWithNodeId) : undefined;
+    if (other && other.id !== n.id) {
+      const pairKey = n.id < other.id ? `${n.id}|${other.id}` : `${other.id}|${n.id}`;
+      if (!seenExclusive.has(pairKey)) {
+        seenExclusive.add(pairKey);
+        const b = fishboneNodePosition(other);
+        out.push({ kind: "exclusive", key: `x:${pairKey}`, fromId: n.id, toId: other.id, x1: to.x, y1: to.y, x2: b.x, y2: b.y, active: ranked(n.id) !== ranked(other.id) });
+      }
+    }
+  }
+  return out;
+}
+
+function FishboneConnectorMap({ nodes, ranks, label }: { nodes: Fishbone[]; ranks: Record<string, number>; label: string }) {
+  const connectors = useMemo(() => buildFishboneConnectors(nodes, ranks), [nodes, ranks]);
+  if (nodes.length === 0) return null;
+  const maxCol = nodes.reduce((m, n) => Math.max(m, n.columnIndex || 0), 0);
+  const width = FISHBONE_SVG.padX * 2 + maxCol * FISHBONE_SVG.colStep;
+  const height = FISHBONE_SVG.padY * 2 + 2 * FISHBONE_SVG.laneStep;
+  const trunkY = FISHBONE_SVG.padY + FISHBONE_SVG.laneStep;
+  return (
+    <svg className="fishbone-connector-map" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMinYMid meet" style={{ display: "block", width: "100%", maxHeight: 96 }}>
+      <line x1={FISHBONE_SVG.padX / 2} y1={trunkY} x2={width - FISHBONE_SVG.padX / 2} y2={trunkY} stroke="var(--border-subtle)" strokeWidth="1" opacity="0.5" />
+      {connectors.map((c) => (
+        <line
+          key={c.key}
+          className={`fishbone-link ${c.kind}${c.active ? " active" : ""}`}
+          x1={c.x1}
+          y1={c.y1}
+          x2={c.x2}
+          y2={c.y2}
+          stroke={c.kind === "exclusive" ? "var(--text-danger)" : c.active ? "var(--border-gold)" : "var(--border-strong)"}
+          strokeWidth={c.kind === "exclusive" ? 1.2 : c.active ? 2.2 : 1.6}
+          strokeDasharray={c.kind === "exclusive" ? "4 3" : undefined}
+          strokeLinecap="round"
+          opacity={c.kind === "exclusive" && !c.active ? 0.6 : 1}
+        />
+      ))}
+      {nodes.map((n) => {
+        const p = fishboneNodePosition(n);
+        const rank = ranks[n.id] ?? 0;
+        return (
+          <g key={n.id}>
+            <title>{`${n.name} ${rank}/${n.maxRank}`}</title>
+            <circle
+              cx={p.x}
+              cy={p.y}
+              r={FISHBONE_SVG.nodeR}
+              fill={rank > 0 ? "var(--text-gold)" : "var(--bg-elevated)"}
+              stroke={rank >= n.maxRank ? "var(--interactable-gold)" : "var(--border-gold)"}
+              strokeWidth="1.4"
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function sameStringSet(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   const setA = new Set(a);
@@ -115,6 +219,8 @@ export function FishboneTreeGraph({
           );
         })}
       </div>
+
+      <FishboneConnectorMap nodes={visible} ranks={ranks} label={getSkillDisplayName(activeCore ?? "", catalog)} />
 
       <div className="fishbone-lanes">
         {(["UpperBranch", "CenterTrunk", "LowerBranch"] as const).map((lane) => {

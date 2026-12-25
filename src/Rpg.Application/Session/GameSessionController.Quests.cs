@@ -123,6 +123,72 @@ public sealed partial class GameSessionController
         return (true, LastStatusToast);
     }
 
+    /// <summary>Story-flag prefixes that persist the last applied bounty rollover periods through StoryFlags save/load.</summary>
+    public const string DailyBountyPeriodFlagPrefix = "BOUNTY_DAILY_PERIOD=";
+    public const string WeeklyBountyPeriodFlagPrefix = "BOUNTY_WEEKLY_PERIOD=";
+
+    /// <summary>Returns the chosen option for a branching quest choice group, or null when still open.</summary>
+    public string? GetChosenQuestOption(string choiceGroupId) => Quests.GetChosenOption(choiceGroupId);
+
+    /// <summary>Resets completed repeatable Bounty quests of the given cadence so they can be accepted again.</summary>
+    public IReadOnlyList<string> ResetRepeatableBounties(RepeatablePolicy policy)
+    {
+        var reset = Quests.ResetRepeatableBounties(QuestCategory.Bounty, policy, Progression.Level);
+        if (reset.Count > 0)
+        {
+            BumpBuildVersion();
+            LastStatusToast = $"{policy} bounties refreshed ({reset.Count}).";
+        }
+        return reset;
+    }
+
+    /// <summary>
+    /// Deterministic UTC rollover: resets Daily bounties once per UTC day and Weekly bounties once per UTC week
+    /// (weeks start Monday 00:00 UTC). Applied periods are stored in StoryFlags so reloading a save never double-resets.
+    /// </summary>
+    public (IReadOnlyList<string> DailyReset, IReadOnlyList<string> WeeklyReset) RolloverRepeatableBounties(DateTimeOffset nowUtc)
+    {
+        long dayIndex = (long)Math.Floor((nowUtc.UtcDateTime - DateTime.UnixEpoch).TotalDays);
+        // 1970-01-01 was a Thursday; shift by 3 days so week boundaries fall on Monday.
+        long weekIndex = (long)Math.Floor((dayIndex + 3) / 7.0);
+
+        IReadOnlyList<string> daily = [];
+        IReadOnlyList<string> weekly = [];
+        if (TryAdvanceBountyPeriod(DailyBountyPeriodFlagPrefix, dayIndex))
+            daily = ResetRepeatableBounties(RepeatablePolicy.Daily);
+        if (TryAdvanceBountyPeriod(WeeklyBountyPeriodFlagPrefix, weekIndex))
+            weekly = ResetRepeatableBounties(RepeatablePolicy.Weekly);
+        return (daily, weekly);
+    }
+
+    private bool TryAdvanceBountyPeriod(string prefix, long period)
+    {
+        long? last = null;
+        foreach (string flag in StoryFlags)
+        {
+            if (flag.StartsWith(prefix, StringComparison.Ordinal) &&
+                long.TryParse(flag.AsSpan(prefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long parsed))
+            {
+                last = last.HasValue ? Math.Max(last.Value, parsed) : parsed;
+            }
+        }
+        if (last.HasValue && period <= last.Value) return false;
+        StoryFlags.RemoveWhere(f => f.StartsWith(prefix, StringComparison.Ordinal));
+        StoryFlags.Add(prefix + period.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // The very first observation only anchors the period; it never wipes an in-progress bounty.
+        return last.HasValue;
+    }
+
+    /// <summary>Advances CollectItem quest objectives (bounties) for an item/material picked up or granted to the player.</summary>
+    public void RecordQuestItemCollected(string itemOrMaterialId, int count = 1)
+    {
+        if (string.IsNullOrWhiteSpace(itemOrMaterialId) || count <= 0) return;
+        var completed = Quests.RecordProgress(QuestObjectiveKind.CollectItem, itemOrMaterialId, count, playerLevel: Progression.Level);
+        foreach (var grant in completed)
+            ApplyQuestRewards(grant);
+        BumpBuildVersion();
+    }
+
     public void RecordPartyKillQuestCredit(string monsterTemplateId, bool isBoss)
     {
         if (string.IsNullOrWhiteSpace(monsterTemplateId)) return;
