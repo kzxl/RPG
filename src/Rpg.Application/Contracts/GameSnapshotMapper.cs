@@ -80,7 +80,10 @@ public static class GameSnapshotMapper
             ChannelId: channelId,
             ChannelName: channelName,
             IsPrivateInstance: session.IsPrivateMapInstance,
-            IsTown: isTown);
+            IsTown: isTown,
+            ExitPortalPositions: inst is { ExitPortalPositions.Count: > 0 }
+                ? inst.ExitPortalPositions.ToDictionary(kv => kv.Key, kv => ToDto(kv.Value), StringComparer.Ordinal)
+                : null);
     }
 
     public static WorldTickSnapshot BuildWorldTick(
@@ -198,6 +201,7 @@ public static class GameSnapshotMapper
             bool isBoss = m.Template.Kind == CombatantKind.Boss;
             session.ActiveRarePacks.TryGetValue(m.Combatant.Id, out var rarePack);
             var choreo = isBoss ? session.ActiveBossChoreographer : null;
+            bool hasTelegraph = m.PendingSkill != null && m.State == Rpg.Core.AI.MonsterAiState.Windup;
 
             monsters.Add(new MonsterTickDto(
                 Id: m.Combatant.Id,
@@ -228,7 +232,14 @@ public static class GameSnapshotMapper
                 BossChoreographyState: choreo?.State.ToString(),
                 BossIsVulnerable: choreo?.IsVulnerable ?? false,
                 BossIsEnraged: choreo?.IsEnraged ?? false,
-                Rarity: m.Rarity.ToString()));
+                Rarity: m.Rarity.ToString(),
+                TelegraphShape: hasTelegraph ? m.TelegraphShape.ToString() : null,
+                TelegraphOrigin: hasTelegraph ? ToDto(m.HasDirectionalTelegraph ? m.CommittedOrigin : m.Combatant.Position) : null,
+                TelegraphDirection: hasTelegraph ? ToDto(m.CommittedDirection) : null,
+                TelegraphTargetPosition: hasTelegraph ? ToDto(m.CommittedTargetPos) : null,
+                TelegraphRadius: hasTelegraph ? m.TelegraphRadius : 0f,
+                TelegraphWidth: hasTelegraph ? m.TelegraphWidth : 0f,
+                BossVulnerableRemainingSeconds: choreo?.VulnerableRemainingSeconds ?? 0f));
         }
 
         var loot = session.GroundLoot
@@ -265,7 +276,13 @@ public static class GameSnapshotMapper
                     z.Data.DamageType.ToString(),
                     z.IsTelegraphing,
                     z.IsActive,
-                    MathF.Max(0f, (float)phaseRem));
+                    MathF.Max(0f, (float)phaseRem),
+                    TotalSeconds: (float)(z.IsTelegraphing
+                        ? z.Data.WindupSeconds
+                        : z.IsActive ? z.Data.ActiveSeconds : z.Data.CooldownSeconds),
+                    Shape: "Circle",
+                    Direction: null,
+                    Width: z.Data.RadiusMeters * 2f);
             })
             .ToList();
 

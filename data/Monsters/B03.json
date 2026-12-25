@@ -33,10 +33,45 @@
       "damageType": "Physical",
       "executeTargetHpBelow": 1,
       "unlockPhase": 1
+    },
+    {
+      "skillId": "SKL004",
+      "weight": 1.6,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 8,
+      "idealRangeMeters": 5.5,
+      "windupMs": 800,
+      "recoveryMs": 500,
+      "cooldownSeconds": 4.5,
+      "damageScale": 1.2,
+      "damageType": "Chaos",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 2,
+      "shape": "Line",
+      "telegraphRadiusMeters": 9,
+      "telegraphWidth": 1.4
+    },
+    {
+      "skillId": "MS_RIFT_REAP",
+      "weight": 1.9,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 3.4,
+      "idealRangeMeters": 2,
+      "windupMs": 700,
+      "recoveryMs": 450,
+      "cooldownSeconds": 4,
+      "damageScale": 1.45,
+      "damageType": "Chaos",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 3,
+      "shape": "Cone",
+      "telegraphRadiusMeters": 4,
+      "telegraphWidth": 100
     }
   ],
   "phaseThresholds": [
-    0.5
+    0.5,
+    0.25
   ],
   "tags": [],
   "dropTableIds": []

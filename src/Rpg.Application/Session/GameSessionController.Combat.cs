@@ -574,6 +574,10 @@ public sealed partial class GameSessionController
                 }
             }
 
+            // Unified boss FSM: a choreographed vulnerable window pauses the Phase 3 immune cycle (no overlap).
+            if (WorldMap.CurrentBossController is { } bossCtrl)
+                bossCtrl.IsExternalVulnerableActive = activeBoss != null && ActiveBossChoreographer?.IsVulnerable == true;
+
             var intents = EnemyAi.Tick(
                 dt,
                 Clock,
@@ -696,22 +700,36 @@ public sealed partial class GameSessionController
                 if (Player.IsImmuneToDamage) continue;
 
                 // Gap-closer lunge/charge skills advance the monster physically toward the player before striking.
+                bool committedDirectional = attacker.HasDirectionalTelegraph && ReferenceEquals(attacker.CommittedSkill, intent.Skill);
                 if (intent.Skill.SkillId is "MS_HOUND_LUNGE" or "MS_SHARD_EXECUTE" or "MS_PHALANX_CHARGE")
                 {
-                    var delta = Player.Position - attacker.Combatant.Position;
-                    float curDist = delta.Length();
-                    if (curDist > 1.2f)
+                    if (committedDirectional)
                     {
-                        float stepDist = MathF.Min(3.5f, curDist - 1.1f);
-                        var lungeTarget = attacker.Combatant.Position + (delta / curDist) * stepDist;
-                        attacker.Combatant.Position = ResolveMapMovement(attacker.Combatant.Position, lungeTarget);
+                        // Committed charges travel along the snapshotted direction, never homing onto the target.
+                        float along = Math.Clamp(System.Numerics.Vector2.Dot(Player.Position - attacker.CommittedOrigin, attacker.CommittedDirection), 0f, attacker.TelegraphRadius);
+                        float stepDist = MathF.Min(3.5f, MathF.Max(0f, along - 1.1f));
+                        if (stepDist > 0.01f)
+                            attacker.Combatant.Position = ResolveMapMovement(attacker.Combatant.Position, attacker.CommittedOrigin + attacker.CommittedDirection * stepDist);
+                    }
+                    else
+                    {
+                        var delta = Player.Position - attacker.Combatant.Position;
+                        float curDist = delta.Length();
+                        if (curDist > 1.2f)
+                        {
+                            float stepDist = MathF.Min(3.5f, curDist - 1.1f);
+                            var lungeTarget = attacker.Combatant.Position + (delta / curDist) * stepDist;
+                            attacker.Combatant.Position = ResolveMapMovement(attacker.Combatant.Position, lungeTarget);
+                        }
                     }
                 }
 
-                // Belt-and-suspenders distance & line-of-sight gate at impact resolution.
-                float impactDist = System.Numerics.Vector2.Distance(attacker.Combatant.Position, Player.Position);
-                if (impactDist > EnemyAiSystem.ComputeHitReachMeters(intent.Skill) ||
-                    !HasMapLineOfSight(attacker.Combatant.Position, Player.Position))
+                // Belt-and-suspenders geometry & line-of-sight gate at impact resolution.
+                bool insideGeometry = committedDirectional
+                    ? attacker.IsInsideCommittedTelegraph(Player.Position)
+                    : System.Numerics.Vector2.Distance(attacker.Combatant.Position, Player.Position) <= EnemyAiSystem.ComputeHitReachMeters(intent.Skill);
+                var losOrigin = committedDirectional ? attacker.CommittedOrigin : attacker.Combatant.Position;
+                if (!insideGeometry || !HasMapLineOfSight(losOrigin, Player.Position))
                 {
                     continue;
                 }
@@ -1214,7 +1232,7 @@ public sealed partial class GameSessionController
                 bool firstKill = !WorldMap.KilledBossIds.Contains(m.Template.Id);
                 WorldMap.CurrentBossController?.Tick(m, 0f, Events);
                 WorldMap.OnBossKilled(m.Template.Id, Player);
-                ApplyBossEncounterOnKillEffects(m.Template.Id);
+                var bonusDropTables = ApplyBossEncounterOnKillEffects(m.Template.Id);
                 if (ExternalKillRewardSink == null)
                 {
                     foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.KillBoss, m.Template.Id, 1, m.Template.Tags, Progression.Level))
@@ -1226,6 +1244,7 @@ public sealed partial class GameSessionController
                     ComponentDropMultiplier: GetEffectiveComponentDropMultiplier());
                 var bossDrop = DropTableResolver.ResolveTable(Rpg.Content.DropTableCatalogFactory.IdMonsterBoss, Catalog.DropTables, bossCtx, Rng);
                 var bossRewards = EmitResolvedDrops(m.Template.Id, m.Combatant.Position, bossDrop, _cachedBaseItems, _cachedAffixes, _cachedUniques, _cachedGemPool, areaLevel, minIlvl, guaranteedBossRelic: true);
+                EmitBossBonusDropTables(bonusDropTables, m, bossCtx, areaLevel, minIlvl, bossRewards.Currencies, bossRewards.Components, bossRewards.UnlockedGemIds);
                 ExternalKillRewardSink?.Invoke(new ExternalKillRewardEvent(
                     m.Template.Id, IsBoss: true, IsMiniBoss: false, m.Template.Tags,
                     xpReward, m.Combatant.Level, m.Combatant.Position,
@@ -1513,11 +1532,27 @@ public sealed partial class GameSessionController
         GroundLoot.Add(new GroundLootEntry(rolled, pos));
     }
 
-    private void ApplyBossEncounterOnKillEffects(string bossMonsterId)
+    /// <summary>
+    /// Applies progression on-kill effects and returns the distinct bonus drop table ids granted by
+    /// <see cref="BossOnKillEffectKind.GrantDropTable"/> effects plus the encounter's <c>BonusDropTableId</c>.
+    /// Only tables present in the catalog are returned; the caller resolves and emits them.
+    /// </summary>
+    private IReadOnlyList<string> ApplyBossEncounterOnKillEffects(string bossMonsterId)
     {
         var encounter = Catalog.BossEncounters.Values.FirstOrDefault(e =>
             e.BossMonsterId.Equals(bossMonsterId, StringComparison.OrdinalIgnoreCase));
-        if (encounter == null) return;
+        if (encounter == null) return [];
+
+        var grantedTables = new List<string>();
+        void Grant(string? tableId)
+        {
+            if (!string.IsNullOrEmpty(tableId) &&
+                Catalog.DropTables.ContainsKey(tableId) &&
+                !grantedTables.Contains(tableId, StringComparer.Ordinal))
+            {
+                grantedTables.Add(tableId);
+            }
+        }
 
         foreach (var eff in encounter.OnKillEffects)
         {
@@ -1535,7 +1570,35 @@ public sealed partial class GameSessionController
                 case BossOnKillEffectKind.SetStoryFlag when !string.IsNullOrEmpty(eff.RefId):
                     StoryFlags.Add(eff.RefId);
                     break;
+                case BossOnKillEffectKind.GrantDropTable:
+                    Grant(eff.RefId);
+                    if (eff.RefIds is { Count: > 0 })
+                        foreach (string refId in eff.RefIds) Grant(refId);
+                    break;
             }
+        }
+
+        Grant(encounter.BonusDropTableId);
+        return grantedTables;
+    }
+
+    private void EmitBossBonusDropTables(
+        IReadOnlyList<string> tableIds,
+        MonsterEntity boss,
+        ResolvedDropContext ctx,
+        int areaLevel,
+        int minIlvl,
+        Dictionary<CurrencyOrbType, int> currencies,
+        Dictionary<string, int> components,
+        List<string> gemIds)
+    {
+        foreach (string tableId in tableIds)
+        {
+            var bonusDrop = DropTableResolver.ResolveTable(tableId, Catalog.DropTables, ctx, Rng);
+            var bonus = EmitResolvedDrops(boss.Template.Id, boss.Combatant.Position, bonusDrop, _cachedBaseItems, _cachedAffixes, _cachedUniques, _cachedGemPool, areaLevel, minIlvl, guaranteedBossRelic: false);
+            foreach (var (orb, count) in bonus.Currencies) currencies[orb] = currencies.GetValueOrDefault(orb) + count;
+            foreach (var (cid, count) in bonus.Components) components[cid] = components.GetValueOrDefault(cid) + count;
+            gemIds.AddRange(bonus.UnlockedGemIds);
         }
     }
 

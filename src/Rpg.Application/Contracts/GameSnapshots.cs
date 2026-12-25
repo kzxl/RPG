@@ -44,7 +44,8 @@ public sealed record MapTerrainSnapshot(
     string? BiomeProfile = null,
     bool IsTown = false,
     Guid? FieldZoneId = null,
-    int? InstanceTtlSeconds = null);
+    int? InstanceTtlSeconds = null,
+    Dictionary<string, Vec2Dto>? ExitPortalPositions = null);
 
 public sealed record ActiveFieldInstanceDto(Guid ZoneId, string AreaId, int Tier, int OccupantCount, bool IsDormant, int RemainingTtlSeconds, bool IsPartyZone);
 
@@ -80,7 +81,11 @@ public sealed record ActiveHazardDto(
     string DamageType,
     bool IsTelegraphing,
     bool IsActive,
-    float PhaseRemainingSeconds);
+    float PhaseRemainingSeconds,
+    float TotalSeconds = 0f,
+    string Shape = "Circle",
+    Vec2Dto? Direction = null,
+    float Width = 0f);
 
 public sealed record TrackedQuestSummaryDto(
     string QuestId,
@@ -157,7 +162,14 @@ public sealed record MonsterTickDto(
     string? BossChoreographyState = null,
     bool BossIsVulnerable = false,
     bool BossIsEnraged = false,
-    string Rarity = "Normal");
+    string Rarity = "Normal",
+    string? TelegraphShape = null,
+    Vec2Dto? TelegraphOrigin = null,
+    Vec2Dto? TelegraphDirection = null,
+    Vec2Dto? TelegraphTargetPosition = null,
+    float TelegraphRadius = 0f,
+    float TelegraphWidth = 0f,
+    float BossVulnerableRemainingSeconds = 0f);
 
 public sealed record GroundLootDto(
     Guid ItemInstanceId,

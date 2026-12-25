@@ -207,6 +207,7 @@ public sealed partial class EnemyAiSystem
                     if (selectedSkill != null)
                     {
                         monster.PendingSkill = selectedSkill;
+                        monster.CommitTelegraph(selectedSkill, player.Position);
                         monster.StateRemainingSeconds = Math.Max(0.01f, selectedSkill.WindupMs / 1000f);
                         TransitionState(monster, MonsterAiState.Windup, intents);
                     }
@@ -224,6 +225,7 @@ public sealed partial class EnemyAiSystem
                             DamageType = DamageType.Physical
                         };
                         monster.PendingSkill = basicSkill;
+                        monster.CommitTelegraph(basicSkill, player.Position);
                         monster.StateRemainingSeconds = basicSkill.WindupMs / 1000f;
                         TransitionState(monster, MonsterAiState.Windup, intents);
                     }
@@ -275,7 +277,10 @@ public sealed partial class EnemyAiSystem
                             }
 
                             bool isSelfOrSupport = castSkill.DamageScale <= 0f;
-                            bool inReach = distToPlayer <= ComputeHitReachMeters(castSkill);
+                            // Committed ground geometry (`Circle` = responsive caster reach; `Cone`/`Line` = dodgeable snapshot).
+                            if (!ReferenceEquals(monster.CommittedSkill, castSkill))
+                                monster.CommitTelegraph(castSkill, player.Position);
+                            bool inReach = monster.IsInsideCommittedTelegraph(player.Position);
                             bool hasLos = hasLineOfSight == null || hasLineOfSight(monster.Combatant.Position, player.Position);
                             if (isSelfOrSupport || (inReach && hasLos))
                             {

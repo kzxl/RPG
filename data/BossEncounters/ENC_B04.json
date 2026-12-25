@@ -18,7 +18,7 @@
       "phase": 3,
       "hpThreshold": 0.33,
       "telegraphSeconds": 2,
-      "hazardId": "HZ_01",
+      "hazardId": "HZ_03",
       "addMonsterId": "MON005",
       "addCount": 2,
       "transitionMaxSeconds": 9,
@@ -44,5 +44,5 @@
       "value": 0
     }
   ],
-  "bonusDropTableId": null
+  "bonusDropTableId": "DRP_CURRENCY_POOL"
 }

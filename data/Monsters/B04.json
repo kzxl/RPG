@@ -33,6 +33,40 @@
       "damageType": "Physical",
       "executeTargetHpBelow": 1,
       "unlockPhase": 1
+    },
+    {
+      "skillId": "MS_GLACIER_SLAM",
+      "weight": 1.7,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 3.8,
+      "idealRangeMeters": 2.4,
+      "windupMs": 800,
+      "recoveryMs": 550,
+      "cooldownSeconds": 4.5,
+      "damageScale": 1.4,
+      "damageType": "Cold",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 2,
+      "shape": "Cone",
+      "telegraphRadiusMeters": 4.5,
+      "telegraphWidth": 120
+    },
+    {
+      "skillId": "SKL006",
+      "weight": 1.9,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 9,
+      "idealRangeMeters": 6,
+      "windupMs": 900,
+      "recoveryMs": 550,
+      "cooldownSeconds": 5.5,
+      "damageScale": 1.35,
+      "damageType": "Lightning",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 3,
+      "shape": "Line",
+      "telegraphRadiusMeters": 10,
+      "telegraphWidth": 1.8
     }
   ],
   "phaseThresholds": [
