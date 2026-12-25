@@ -19,7 +19,7 @@ interface Props {
   onLogout: () => void;
 }
 
-const APPEARANCES = ["ASHWALKER_MALE", "ASHWALKER_FEMALE"] as const;
+const APPEARANCES = ["ASHWALKER_MALE", "ASHWALKER_FEMALE", "VANGUARD", "ASSASSIN", "ARCANIST"] as const;
 
 export function CharacterSelectScreen({
   user,

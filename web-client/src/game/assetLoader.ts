@@ -1,3 +1,5 @@
+import { getAllRegisteredSheetUrls, getSheetEntry, getVfxSheetEntry } from "./render/spriteSheetRegistry";
+
 type ImageEntry = {
   img: HTMLImageElement;
   loaded: boolean;
@@ -290,12 +292,24 @@ export function getHeroSpriteImage(archetype: string): HTMLImageElement | null {
   return getCombatantImage("HERO_ASHWALKER");
 }
 
+export function getEntitySheetImage(entityId: string): HTMLImageElement | null {
+  const entry = getSheetEntry(entityId);
+  if (!entry) return null;
+  return getOrLoadImage(entry.url);
+}
+
+export function getVfxSheetImage(sheetId: string): HTMLImageElement | null {
+  const entry = getVfxSheetEntry(sheetId);
+  if (!entry) return null;
+  return getOrLoadImage(entry.url);
+}
+
 export function getHeroSheetImage(archetype: string): HTMLImageElement | null {
   const key = (archetype ?? "").toUpperCase();
+  const entry = getSheetEntry(key);
+  if (entry) return getOrLoadImage(entry.url);
   const spriteId = HERO_SPRITE_BY_ARCHETYPE[key] ?? "HERO_ASHWALKER_MALE";
-  const img = getOrLoadImage(`/assets/sprites/sheets/${spriteId}_SHEET.png`);
-  if (img) return img;
-  return spriteId.startsWith("HERO_ASHWALKER")
-    ? getOrLoadImage("/assets/sprites/sheets/HERO_ASSASSIN_SHEET.png")
-    : null;
+  return getOrLoadImage(`/assets/sprites/sheets/${spriteId}_SHEET.png`);
 }
+
+export { getAllRegisteredSheetUrls };

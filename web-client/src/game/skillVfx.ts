@@ -1,7 +1,34 @@
 import type { Vec2Dto, VisualPingDto } from "../api/types";
+import { getVfxSheetImage } from "./assetLoader";
 import { playImpact } from "./gameAudio";
 import { pixelFx } from "./render/pixelFx";
+import { getVfxSheetEntry } from "./render/spriteSheetRegistry";
 import { DAMAGE_LIGHT_COLORS, VFX_ACCENTS, VFX_ARCANE_PALETTE, VFX_PALETTES, type VfxPalette } from "./render/themeTokens";
+
+/** Draws one additive flipbook frame from `VFX_COMBAT_SHEET` if loaded; returns true when rendered. */
+function drawVfxFlipbook(
+  ctx: CanvasRenderingContext2D,
+  clipName: string,
+  at: P,
+  sizePx: number,
+  progress01: number,
+  alpha = 0.9,
+): boolean {
+  const entry = getVfxSheetEntry("VFX_COMBAT");
+  const clip = entry?.clips[clipName];
+  if (!entry || !clip) return false;
+  const img = getVfxSheetImage("VFX_COMBAT");
+  if (!img) return false;
+  const col = Math.max(0, Math.min(clip.frames - 1, Math.floor(clamp01(progress01) * clip.frames)));
+  const fw = entry.frameWidth;
+  const fh = entry.frameHeight;
+  ctx.save();
+  ctx.globalCompositeOperation = entry.blendMode;
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.drawImage(img, col * fw, clip.row * fh, fw, fh, at.x - sizePx / 2, at.y - sizePx / 2, sizePx, sizePx);
+  ctx.restore();
+  return true;
+}
 
 // Mirrors ISO_HALF_W / ISO_HALF_H in isoRenderer (kept local to avoid a circular import).
 const HW = 32;
@@ -323,6 +350,7 @@ class Fireball extends Effect {
     drawGlow(ctx, pal.mid, c, 130 * pw, 0.55 * (1 - clamp01(this.impactAge / 0.45)));
     const t = clamp01(this.impactAge / 0.32);
     if (t < 1) {
+      drawVfxFlipbook(ctx, "fire_burst", { x: c.x, y: c.y - 10 }, 118 * pw, t, 0.9);
       const e = easeOut(t);
       drawRing(ctx, c, (0.35 + 1.8 * e) * pw, pal.mid, 6 - 5 * t, 1 - t);
       drawRing(ctx, c, (0.2 + 1.2 * e) * pw, pal.core, 2, 0.6 * (1 - t));
@@ -359,6 +387,7 @@ class IceNova extends Effect {
     drawGlow(ctx, pal.mid, c, this.r * ISO_RX * 1.2, 0.3 * (1 - this.phase(0, 0.5)));
     const t = this.phase(0, 0.28);
     if (t < 1) {
+      drawVfxFlipbook(ctx, "frost_shatter", c, this.r * ISO_RX * 1.45, t, 0.85);
       const e = easeOut(t);
       drawRing(ctx, c, this.r * e, pal.core, 9 - 7 * t, 1 - t);
       drawRing(ctx, c, this.r * e * 0.82, pal.mid, 3, 0.7 * (1 - t));
@@ -802,6 +831,63 @@ class BasicSlash extends Effect {
       pts.push({ x: c.x + Math.cos(a) * 30, y: c.y + Math.sin(a) * 15 });
     }
     drawGlowLine(ctx, pts, this.pal, 3.2 * this.cast.power, fade);
+    drawVfxFlipbook(ctx, "slash_arc", c, 78 * this.cast.power, this.phase(0, 0.28), fade * 0.85);
+  }
+}
+
+/** SKL011 Iron Cleave: wide 100-degree steel & crimson cone slash that applies Bleed. */
+class IronCleave extends Effect {
+  readonly lifetime = 0.48;
+  private hit = false;
+  update() {
+    if (this.hit || this.age < Math.max(0.06, this.cast.delay * 0.6)) return;
+    this.hit = true;
+    burst(this.sys, this.cast, this.cast.center, 0.9 * this.cast.power, 22);
+    this.sys.emit(10, { at: this.cast.center, colors: ["#f87171", "#dc2626", "#7f1d1d"], speed: [60, 150], life: [0.25, 0.5], size: [2, 3.5], gravity: 240, streak: true });
+    this.sys.impact(this.cast, 1);
+  }
+  draw(ctx: CanvasRenderingContext2D) {
+    const o = { x: this.cast.origin.x, y: this.cast.origin.y - 16 };
+    const c = { x: this.cast.center.x, y: this.cast.center.y - 16 };
+    const facing = Math.atan2(c.y - o.y, c.x - o.x);
+    const sweep = easeOut(this.phase(0, 0.14));
+    const fade = 1 - this.phase(0.14, 0.34);
+    const rMeters = Math.max(2.2, this.cast.radius);
+    const arc = (100 * Math.PI) / 180;
+    const start = facing - arc / 2;
+    const pts: P[] = [];
+    for (let i = 0; i <= 16 * sweep; i++) {
+      const a = start + (arc * i) / 16;
+      pts.push({ x: o.x + Math.cos(a) * rMeters * 28, y: o.y + Math.sin(a) * rMeters * 14 });
+    }
+    drawGlowLine(ctx, pts, { core: "#fff1f2", mid: "#dc2626", dark: "#7f1d1d" }, 5.2 * this.cast.power, fade);
+    drawVfxFlipbook(ctx, "slash_arc", lerpP(o, c, 0.6), rMeters * 46, this.phase(0, 0.38), fade * 0.95);
+  }
+}
+
+/** SKL012 Sundering Strike: heavy overhead impact with cracked shockwave and stun ring. */
+class SunderingStrike extends Effect {
+  readonly lifetime = 0.72;
+  private hit = false;
+  update() {
+    if (this.hit || this.age < Math.max(0.08, this.cast.delay)) return;
+    this.hit = true;
+    burst(this.sys, this.cast, this.cast.center, 1.3 * this.cast.power, 32);
+    this.sys.emit(16, { at: this.cast.center, colors: ["#f2c464", "#d97706", "#78350f"], speed: [80, 190], flat: true, life: [0.35, 0.65], size: [2.5, 4.5], gravity: 280, streak: true });
+    this.sys.impact(this.cast, 1.25);
+  }
+  draw(ctx: CanvasRenderingContext2D) {
+    const c = this.cast.center;
+    const t = this.phase(Math.max(0.06, this.cast.delay * 0.8), 0.52);
+    if (!this.hit) {
+      drawGlow(ctx, "#f2c464", { x: c.x, y: c.y - 24 }, 28 * this.cast.power, 0.7);
+      return;
+    }
+    const e = easeOut(t);
+    const fade = 1 - t;
+    drawRing(ctx, c, (0.4 + 1.9 * e) * this.cast.power, "#e8c36a", 6 - 4.5 * t, fade);
+    drawRing(ctx, c, (0.25 + 1.15 * e) * this.cast.power, "#dc2626", 3 - 2 * t, fade * 0.85);
+    drawVfxFlipbook(ctx, "crit_impact", { x: c.x, y: c.y - 10 }, 108 * this.cast.power, t, fade);
   }
 }
 
@@ -875,6 +961,8 @@ const SKILL_EFFECTS: Record<string, EffectCtor> = {
   SKL008: AcidSpray,
   SKL009: ChaosWave,
   SKL010: EnergyVortex,
+  SKL011: IronCleave,
+  SKL012: SunderingStrike,
   BASIC_MELEE: BasicSlash,
   BASIC_ARROW: class extends BasicShot {
     constructor(sys: SkillVfxSystem, cast: CastInfo) {
@@ -996,8 +1084,8 @@ export class SkillVfxSystem {
         for (const w of cast.hitW.slice(0, 3)) pixelFx.crit(w, w.x - w.y >= cast.originW.x - cast.originW.y);
       }
       for (const id of cast.hitIds) this.flashes.set(id, 0.12);
-      if (cast.hitIds.length > 0) this.hitStop = Math.max(this.hitStop, cast.crit ? 0.09 : 0.05);
-      this.trauma = Math.min(1, this.trauma + (cast.hitIds.length > 0 ? (cast.crit ? 0.6 : 0.35) : 0.15));
+      if (cast.hitIds.length > 0) this.hitStop = Math.max(this.hitStop, cast.crit ? 0.055 : intensity >= 1.2 ? 0.07 : 0.032);
+      this.trauma = Math.min(1, this.trauma + (cast.hitIds.length > 0 ? (cast.crit ? 0.55 : intensity >= 1.2 ? 0.45 : 0.28) : 0.12));
     } else {
       this.trauma = Math.min(1, this.trauma + 0.25 * intensity);
     }
