@@ -5,6 +5,318 @@
     "version": "v1"
   },
   "paths": {
+    "/api/v1/admin/economy/audit": {
+      "get": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "actionType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EconomyAuditLogDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/instances/{instanceId}/save": {
+      "post": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActionResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/instances/{instanceId}/drain": {
+      "post": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActionResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminUserSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{userId}/role": {
+      "patch": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpdateUserRoleRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActionResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{userId}/kick": {
+      "post": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActionResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/economy/listings": {
+      "get": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminMarketListingDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/economy/listings/{listingId}/cancel": {
+      "post": {
+        "tags": [
+          "AdminOpsModule"
+        ],
+        "parameters": [
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActionResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
@@ -211,6 +523,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "Not Modified"
           }
         }
       }
@@ -242,6 +557,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "Not Modified"
           }
         }
       }
@@ -469,6 +787,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StatusMessageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/status": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerStatusDto"
                 }
               }
             }
@@ -1027,6 +1364,62 @@
         }
       }
     },
+    "/api/v1/instances/{instanceId}/progression/refund-passive": {
+      "post": {
+        "tags": [
+          "Instances"
+        ],
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocateNodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/instances/{instanceId}/progression/undo-passive": {
+      "post": {
+        "tags": [
+          "Instances"
+        ],
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/instances/{instanceId}/progression/allocate-fishbone": {
       "post": {
         "tags": [
@@ -1126,6 +1519,39 @@
         }
       }
     },
+    "/api/v1/instances/{instanceId}/world/field-instances": {
+      "get": {
+        "tags": [
+          "Instances"
+        ],
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActiveFieldInstanceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/instances/{instanceId}/world/waypoint": {
       "post": {
         "tags": [
@@ -1193,6 +1619,29 @@
       }
     },
     "/api/v1/instances/{instanceId}/world/respawn": {
+      "post": {
+        "tags": [
+          "Instances"
+        ],
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/instances/{instanceId}/world/respawn-town": {
       "post": {
         "tags": [
           "Instances"
@@ -1656,6 +2105,39 @@
         }
       }
     },
+    "/api/v1/party/{partyId}/loot-mode": {
+      "put": {
+        "tags": [
+          "Party"
+        ],
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyLootModeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/party/warp-to-leader": {
       "post": {
         "tags": [
@@ -1888,20 +2370,67 @@
         }
       }
     },
-    "/api/v1/admin/economy/audit": {
+    "/api/v1/admin/server/status": {
       "get": {
         "tags": [
           "Rpg.Api"
         ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerStatusDto"
+                }
+              }
             }
           }
+        }
+      }
+    },
+    "/api/v1/admin/server/start": {
+      "post": {
+        "tags": [
+          "Rpg.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerControlActionResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/server/stop": {
+      "post": {
+        "tags": [
+          "Rpg.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerControlActionResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/instances": {
+      "get": {
+        "tags": [
+          "Rpg.Api"
         ],
         "responses": {
           "200": {
@@ -1911,8 +2440,27 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/EconomyAuditLogDto"
+                    "$ref": "#/components/schemas/AdminInstanceDetailDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/catalog/overview": {
+      "get": {
+        "tags": [
+          "Rpg.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogOverviewDto"
                 }
               }
             }
@@ -2055,6 +2603,38 @@
         },
         "additionalProperties": false
       },
+      "ActiveFieldInstanceDto": {
+        "type": "object",
+        "properties": {
+          "zoneId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "areaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "tier": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "occupantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDormant": {
+            "type": "boolean"
+          },
+          "remainingTtlSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isPartyZone": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "ActiveHazardDto": {
         "type": "object",
         "properties": {
@@ -2084,6 +2664,21 @@
             "type": "boolean"
           },
           "phaseRemainingSeconds": {
+            "type": "number",
+            "format": "float"
+          },
+          "totalSeconds": {
+            "type": "number",
+            "format": "float"
+          },
+          "shape": {
+            "type": "string",
+            "nullable": true
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "width": {
             "type": "number",
             "format": "float"
           }
@@ -2128,6 +2723,234 @@
         },
         "additionalProperties": false
       },
+      "AdminActionResultDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminAffixSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "slot": {
+            "type": "string",
+            "nullable": true
+          },
+          "scope": {
+            "type": "string",
+            "nullable": true
+          },
+          "statGroup": {
+            "type": "string",
+            "nullable": true
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "tierSummary": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminCatalogCountsDto": {
+        "type": "object",
+        "properties": {
+          "monsters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "monsterMods": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rarePacks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "affixes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mapModifiers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "baseItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uniqueItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skills": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supports": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "npcs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "loreEntries": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminCatalogOverviewDto": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "contentVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "contentHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "dataSource": {
+            "type": "string",
+            "nullable": true
+          },
+          "isFrozen": {
+            "type": "boolean"
+          },
+          "validationPassed": {
+            "type": "boolean"
+          },
+          "validationErrorCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validationWarningCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validationWarnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AdminCatalogCountsDto"
+          },
+          "monsterMods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminMonsterModSummaryDto"
+            },
+            "nullable": true
+          },
+          "rarePacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRarePackSummaryDto"
+            },
+            "nullable": true
+          },
+          "mapModifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminMapModifierSummaryDto"
+            },
+            "nullable": true
+          },
+          "affixes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAffixSummaryDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminCharacterSummaryDto": {
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "archetype": {
+            "type": "string",
+            "nullable": true
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentAreaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "highestEndgameTier": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "highestSpireFloor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "playtimeSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminHubMetricsDto": {
         "type": "object",
         "properties": {
@@ -2142,6 +2965,75 @@
           "rejectedInvalidPayloads": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminInstanceDetailDto": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "characterName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "archetype": {
+            "type": "string",
+            "nullable": true
+          },
+          "playerLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "areaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "areaName": {
+            "type": "string",
+            "nullable": true
+          },
+          "channelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "connectedClients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeMonsters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastTickDurationMs": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxTickDurationMs": {
+            "type": "number",
+            "format": "double"
+          },
+          "droppedBroadcasts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "isDirty": {
+            "type": "boolean"
+          },
+          "lastActivityUtc": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -2168,6 +3060,230 @@
           "totalDroppedBroadcasts": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminMapModifierSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "scope": {
+            "type": "string",
+            "nullable": true
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "modifierSummary": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminMarketListingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sellerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sellerCharacterName": {
+            "type": "string",
+            "nullable": true
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseItemId": {
+            "type": "string",
+            "nullable": true
+          },
+          "slot": {
+            "type": "string",
+            "nullable": true
+          },
+          "rarity": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priceOrbType": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceAmount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "soldAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminMonsterModSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "scope": {
+            "type": "string",
+            "nullable": true
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minAreaLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rewardBonusMultiplier": {
+            "type": "number",
+            "format": "float"
+          },
+          "allowedTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "excludedModIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "modifierSummary": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminRarePackSummaryDto": {
+        "type": "object",
+        "properties": {
+          "packId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "telegraphColorHex": {
+            "type": "string",
+            "nullable": true
+          },
+          "counterplayHint": {
+            "type": "string",
+            "nullable": true
+          },
+          "maxEhpMultiplierCap": {
+            "type": "number",
+            "format": "float"
+          },
+          "preferredScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "auraSummary": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUpdateUserRoleRequestDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUserSummaryDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "characterCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeInstances": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isOnline": {
+            "type": "boolean"
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCharacterSummaryDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -2830,6 +3946,10 @@
               "$ref": "#/components/schemas/CatalogCrucibleRecipeDto"
             },
             "nullable": true
+          },
+          "contentHash": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3363,6 +4483,90 @@
             "format": "float"
           },
           "resistances": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "float"
+            },
+            "nullable": true
+          },
+          "blockEffectiveness": {
+            "type": "number",
+            "format": "float"
+          },
+          "critAvoidance": {
+            "type": "number",
+            "format": "float"
+          },
+          "attackSpeedMultiplier": {
+            "type": "number",
+            "format": "float"
+          },
+          "spellSpeedMultiplier": {
+            "type": "number",
+            "format": "float"
+          },
+          "cooldownReductionPercent": {
+            "type": "number",
+            "format": "float"
+          },
+          "resourceCostMultiplier": {
+            "type": "number",
+            "format": "float"
+          },
+          "estimatedPhysicalReduction": {
+            "type": "number",
+            "format": "float"
+          },
+          "estimatedHitChance": {
+            "type": "number",
+            "format": "float"
+          },
+          "estimatedEvadeChance": {
+            "type": "number",
+            "format": "float"
+          },
+          "healthRegenInCombat": {
+            "type": "number",
+            "format": "float"
+          },
+          "healthRegenOutOfCombat": {
+            "type": "number",
+            "format": "float"
+          },
+          "manaRegenInCombat": {
+            "type": "number",
+            "format": "float"
+          },
+          "manaRegenOutOfCombat": {
+            "type": "number",
+            "format": "float"
+          },
+          "energyShieldRechargePerSecond": {
+            "type": "number",
+            "format": "float"
+          },
+          "baseStrength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "baseDexterity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "baseIntelligence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rawResistances": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "float"
+            },
+            "nullable": true
+          },
+          "penetrations": {
             "type": "object",
             "additionalProperties": {
               "type": "number",
@@ -3925,6 +5129,22 @@
           },
           "activeSpireFloor": {
             "$ref": "#/components/schemas/SpireFloorDto"
+          },
+          "activeFieldZoneId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activeFieldInstances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveFieldInstanceDto"
+            },
+            "nullable": true
+          },
+          "lastTownAreaId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4050,6 +5270,26 @@
         },
         "additionalProperties": false
       },
+      "MapBreakableDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "breakableType": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "isBroken": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "MapInteractiveDto": {
         "type": "object",
         "properties": {
@@ -4075,6 +5315,73 @@
             "type": "boolean"
           },
           "guardingWaveSpawned": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MapPropDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "propType": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "scale": {
+            "type": "number",
+            "format": "float"
+          },
+          "blocksMovement": {
+            "type": "boolean"
+          },
+          "collisionRadius": {
+            "type": "number",
+            "format": "float"
+          },
+          "variant": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MapSceneDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "sceneKind": {
+            "type": "string",
+            "nullable": true
+          },
+          "center": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "radiusMeters": {
+            "type": "number",
+            "format": "float"
+          },
+          "biomeProfile": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasAmbush": {
+            "type": "boolean"
+          },
+          "ambushTriggered": {
             "type": "boolean"
           }
         },
@@ -4172,6 +5479,48 @@
           },
           "isPrivateInstance": {
             "type": "boolean"
+          },
+          "props": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapPropDto"
+            },
+            "nullable": true
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapSceneDto"
+            },
+            "nullable": true
+          },
+          "biomeProfile": {
+            "type": "string",
+            "nullable": true
+          },
+          "isTown": {
+            "type": "boolean"
+          },
+          "fieldZoneId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "instanceTtlSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "exitPortalPositions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Vec2Dto"
+            },
+            "nullable": true
+          },
+          "elevationBase64": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4316,6 +5665,35 @@
           },
           "bossIsEnraged": {
             "type": "boolean"
+          },
+          "rarity": {
+            "type": "string",
+            "nullable": true
+          },
+          "telegraphShape": {
+            "type": "string",
+            "nullable": true
+          },
+          "telegraphOrigin": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "telegraphDirection": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "telegraphTargetPosition": {
+            "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "telegraphRadius": {
+            "type": "number",
+            "format": "float"
+          },
+          "telegraphWidth": {
+            "type": "number",
+            "format": "float"
+          },
+          "bossVulnerableRemainingSeconds": {
+            "type": "number",
+            "format": "float"
           }
         },
         "additionalProperties": false
@@ -4485,6 +5863,9 @@
               "$ref": "#/components/schemas/PartyMemberDto"
             },
             "nullable": true
+          },
+          "lootMode": {
+            "$ref": "#/components/schemas/PartyLootMode"
           }
         },
         "additionalProperties": false
@@ -4557,6 +5938,27 @@
           "targetCharacterId": {
             "type": "string",
             "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartyLootMode": {
+        "enum": [
+          "FreeForAll",
+          "RoundRobin",
+          "Instanced"
+        ],
+        "type": "string"
+      },
+      "PartyLootModeRequest": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lootMode": {
+            "$ref": "#/components/schemas/PartyLootMode"
           }
         },
         "additionalProperties": false
@@ -4778,6 +6180,10 @@
           "townReturnAreaId": {
             "type": "string",
             "nullable": true
+          },
+          "basicAttackRangeMeters": {
+            "type": "number",
+            "format": "float"
           }
         },
         "additionalProperties": false
@@ -4928,6 +6334,53 @@
           "itemInstanceId": {
             "type": "string",
             "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ServerControlActionResponseDto": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "$ref": "#/components/schemas/ServerStatusDto"
+          },
+          "drainedInstances": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ServerStatusDto": {
+        "type": "object",
+        "properties": {
+          "isAcceptingPlayers": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "activeInstances": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -5167,6 +6620,34 @@
           "modeLabel": {
             "type": "string",
             "nullable": true
+          },
+          "section": {
+            "type": "string",
+            "nullable": true
+          },
+          "affixSlot": {
+            "type": "string",
+            "nullable": true
+          },
+          "affixName": {
+            "type": "string",
+            "nullable": true
+          },
+          "tier": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "scope": {
+            "type": "string",
+            "nullable": true
+          },
+          "rollRange": {
+            "type": "string",
+            "nullable": true
+          },
+          "isAugmented": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -5458,6 +6939,13 @@
           },
           "spireFloor": {
             "$ref": "#/components/schemas/SpireFloorDto"
+          },
+          "breakables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapBreakableDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
