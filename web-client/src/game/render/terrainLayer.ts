@@ -128,7 +128,12 @@ function hashFloat(u: number, v: number, seed: number): number {
 
 export function resolveInteractivePropId(id: string, kind: string, displayName: string): string {
   const token = `${id} ${kind} ${displayName}`;
-  if (/flame.?vein/i.test(token)) return "PROP_FLAME_VEIN";
+  if (/rare.?resource|heartstone|flame.?vein|vein/i.test(token)) return "PROP_FLAME_VEIN";
+  if (/resource.?node/i.test(token)) {
+    if (/herb/i.test(token)) return "PROP_SHRINE";
+    if (/relic/i.test(token)) return "PROP_RESONANCE_DIAL";
+    return "PROP_FLAME_VEIN";
+  }
   if (/healing.?well|wellspring/i.test(token)) return "PROP_WELLSPRING";
   if (/well/i.test(token)) return "PROP_WELLSPRING";
   if (/vault|stash/i.test(token)) return "PROP_STASH_CHEST";
@@ -138,7 +143,6 @@ export function resolveInteractivePropId(id: string, kind: string, displayName: 
   if (/waypoint/i.test(token)) return "PROP_WAYPOINT";
   if (/resonance|dial/i.test(token)) return "PROP_RESONANCE_DIAL";
   if (/ambush|beacon/i.test(token)) return "PROP_EMBER_BRAZIER";
-  if (/vein/i.test(token)) return "PROP_FLAME_VEIN";
   return "PROP_TREASURE";
 }
 

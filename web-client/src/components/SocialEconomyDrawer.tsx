@@ -24,6 +24,7 @@ import { getArchetypeLabel, getAreaDisplayName, getRarityLabel, getSlotLabel } f
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
 import { ConfirmModal } from "./hud/ConfirmModal";
+import { TownTradeAndCommissionsTab } from "./TownTradeAndCommissionsTab";
 import {
   ItemTooltipCard,
   readStoredTooltipDetails,
@@ -31,7 +32,7 @@ import {
   type ItemTooltipData,
 } from "./hud/ItemTooltipCard";
 
-type TabKey = "leaderboard" | "stash" | "market";
+type TabKey = "leaderboard" | "stash" | "market" | "trade";
 
 interface Props {
   instanceId: string;
@@ -245,7 +246,20 @@ export function SocialEconomyDrawer({
               <Store size={14} /> {t(lang, "playerMarket")}
               {payouts.length > 0 && <span className="badge tabular">{payouts.length}</span>}
             </button>
+            <button type="button" role="tab" aria-selected={tab === "trade"} className={`drawer-tab ${tab === "trade" ? "active" : ""}`} onClick={() => setTab("trade")}>
+              <Coins size={14} /> {lang === "vi" ? "Giao thương & Ủy thác" : "Trade & Commissions"}
+            </button>
           </div>
+
+          {tab === "trade" && (
+            <TownTradeAndCommissionsTab
+              instanceId={instanceId}
+              myUserId={myUserId}
+              build={build}
+              lang={lang}
+              onBuildUpdated={onBuildUpdated}
+            />
+          )}
 
           {error && (
             <div className="error-banner drawer-section-head" role="alert">

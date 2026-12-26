@@ -414,6 +414,48 @@ export const api = {
     }),
   claimMarketPayouts: (instanceId: string) =>
     request<EconomyActionResult>(`/api/v1/instances/${instanceId}/market/claim-payouts`, { method: "POST" }),
+  createStackableMarketListing: (instanceId: string, materialId: string, quantity: number, currencyId: string, priceAmount: number) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/market/list-stackable`, {
+      method: "POST",
+      body: JSON.stringify({ materialId, quantity, currencyId, priceAmount }),
+    }),
+  getTownTradeBoard: (townAreaId: string) =>
+    request<import("./types").TownTradeBoardDto>(`/api/v1/world-economy/town-trade/${encodeURIComponent(townAreaId)}`),
+  executeTownTrade: (instanceId: string, townAreaId: string, materialId: string, quantity: number, isBuy: boolean) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/world-economy/town-trade`, {
+      method: "POST",
+      body: JSON.stringify({ townAreaId, materialId, quantity, isBuy }),
+    }),
+  craftWorldRecipe: (instanceId: string, recipeId: string) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/world-economy/craft-recipe`, {
+      method: "POST",
+      body: JSON.stringify({ recipeId }),
+    }),
+  useElixir: (instanceId: string, elixirId: string) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/world-economy/use-elixir`, {
+      method: "POST",
+      body: JSON.stringify({ elixirId }),
+    }),
+  listCommissions: (townAreaId?: string, status = "Open") => {
+    const qs = new URLSearchParams({ status });
+    if (townAreaId && townAreaId !== "All") qs.set("townAreaId", townAreaId);
+    return request<import("./types").CommissionOrderDto[]>(`/api/v1/commissions?${qs.toString()}`);
+  },
+  postCommission: (instanceId: string, townAreaId: string, materialId: string, quantity: number, rewardDust: number) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/commissions/post`, {
+      method: "POST",
+      body: JSON.stringify({ townAreaId, materialId, quantity, rewardDust }),
+    }),
+  fulfillCommission: (instanceId: string, commissionId: string) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/commissions/${encodeURIComponent(commissionId)}/fulfill`, {
+      method: "POST",
+    }),
+  cancelCommission: (instanceId: string, commissionId: string) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/commissions/${encodeURIComponent(commissionId)}/cancel`, {
+      method: "POST",
+    }),
+  claimCommissionDeliveries: (instanceId: string) =>
+    request<EconomyActionResult>(`/api/v1/instances/${instanceId}/commissions/claim-deliveries`, { method: "POST" }),
 
   getActiveEvents: () => request<LiveEventDto[]>("/api/v1/events/active"),
   listAdminEvents: (activeOnly = false) => request<LiveEventDto[]>(`/api/v1/admin/events?activeOnly=${activeOnly}`),

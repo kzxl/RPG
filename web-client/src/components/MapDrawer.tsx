@@ -12,6 +12,7 @@ import type {
 } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
 import { getAreaDisplayName } from "../game/displayNames";
+import { classifyAreaPillar } from "../game/worldPillar";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
@@ -569,6 +570,28 @@ export function MapDrawer({
                           <span className="badge">{kindLabel(selectedMap)}</span>
                         </div>
                       </div>
+
+                      {(() => {
+                        const meta = classifyAreaPillar(selectedMap.id, selectedMap.kind, selectedMap.kind === "Campaign" && ["AR04", "AR15", "AR16"].includes(selectedMap.id));
+                        return (
+                          <div className="crucible-req-row">
+                            <span className={`badge ${meta.pillar === "WorldEconomy" ? "badge-warn" : ""}`}>
+                              {meta.pillar === "WorldEconomy"
+                                ? (lang === "vi" ? "Phân hệ 2: Thế giới & Kinh tế" : "Pillar 2: World Economy")
+                                : (lang === "vi" ? "Phân hệ 1: Tiền tuyến" : "Pillar 1: Frontline")}
+                            </span>
+                            {meta.isTradeTown && (
+                              <span className="badge">{lang === "vi" ? "Thành thị giao thương" : "Trade Town"}</span>
+                            )}
+                            {meta.supportsRenew && (
+                              <span className="badge">{lang === "vi" ? "Hỗ trợ Renew" : "Renewable"}</span>
+                            )}
+                            {meta.hasRareGuardian && (
+                              <span className="badge">{lang === "vi" ? "Boss giữ mỏ hiếm" : "Rare Vein Guardian"}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       <div className="atlas-meta-grid tabular">
                         <div className="stat-cell">

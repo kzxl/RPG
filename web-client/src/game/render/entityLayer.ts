@@ -864,10 +864,14 @@ export function renderEntityLayer(
           const posX = slot.screenX;
           const posY = slot.screenY;
           const propId = resolveInteractivePropId(obj.id, obj.kind, obj.displayName);
-          const col = /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
-            : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
-              : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
-                : theme.interactableGold;
+          const isRareVein = obj.kind === "RareResourceVein" || Boolean(obj.isRareNode);
+          const isResNode = obj.kind === "ResourceNode";
+          const col = isRareVein ? (obj.guardianActive ? theme.telegraphDanger : theme.rarityUnique)
+            : isResNode ? (obj.resourceCategory === "Herbalism" ? theme.beneficialTeal : obj.resourceCategory === "Relic" ? theme.allyCyan : theme.flameCrystal)
+              : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
+                : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
+                  : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
+                    : theme.interactableGold;
           const isHovered = state.hoveredInteractiveId === obj.id;
           const footY = posY + 8 * zoom;
 
@@ -1487,17 +1491,22 @@ function drawWorldOverlays(
         const obj = tick.interactives?.[s.index];
         if (!obj || obj.isActivated) break;
         const propId = resolveInteractivePropId(obj.id, obj.kind, obj.displayName);
-        const col = /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
-          : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
-            : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
-              : theme.interactableGold;
+        const isRareVein = obj.kind === "RareResourceVein" || Boolean(obj.isRareNode);
+        const isResNode = obj.kind === "ResourceNode";
+        const col = isRareVein ? (obj.guardianActive ? theme.telegraphDanger : theme.rarityUnique)
+          : isResNode ? (obj.resourceCategory === "Herbalism" ? theme.beneficialTeal : obj.resourceCategory === "Relic" ? theme.allyCyan : theme.flameCrystal)
+            : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
+              : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
+                : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
+                  : theme.interactableGold;
+        const labelText = isRareVein && obj.guardianActive ? `${obj.displayName} [Guardian]` : obj.displayName;
         const isHovered = s.flag;
         const hasSprite = s.r > 0;
         const labelY = s.y - (hasSprite ? 31 : 19) * zoom;
         ctx.font = isHovered ? OVERLAY_FONTS.interactiveLabelHover : OVERLAY_FONTS.interactiveLabel;
         ctx.textAlign = "center";
         if (isHovered) {
-          const boxW = Math.max(52, Math.ceil(ctx.measureText(obj.displayName).width) + 12);
+          const boxW = Math.max(52, Math.ceil(ctx.measureText(labelText).width) + 12);
           ctx.fillStyle = "rgba(28,22,14,0.9)";
           ctx.fillRect(s.x - boxW / 2, labelY - 12, boxW, 17);
           ctx.strokeStyle = col;
@@ -1505,9 +1514,9 @@ function drawWorldOverlays(
           ctx.strokeRect(s.x - boxW / 2, labelY - 12, boxW, 17);
         }
         ctx.fillStyle = theme.shadowInk;
-        ctx.fillText(obj.displayName, s.x + 1, labelY + 1);
+        ctx.fillText(labelText, s.x + 1, labelY + 1);
         ctx.fillStyle = isHovered ? theme.textHighlight : col;
-        ctx.fillText(obj.displayName, s.x, labelY);
+        ctx.fillText(labelText, s.x, labelY);
         break;
       }
       case "monster": {

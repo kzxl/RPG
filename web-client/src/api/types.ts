@@ -43,6 +43,10 @@ export interface MapInteractiveDto {
   isActivated: boolean;
   isCorruptedShrine: boolean;
   guardingWaveSpawned: boolean;
+  resourceCategory?: string | null;
+  resourceTier?: number;
+  isRareNode?: boolean;
+  guardianActive?: boolean;
 }
 
 export interface MapSceneDto { id: string; sceneKind: string; center: Vec2Dto; radiusMeters: number; biomeProfile: string; label: string; hasAmbush: boolean; ambushTriggered?: boolean; }
@@ -432,6 +436,19 @@ export interface InventoryAndBuildSnapshot {
   highestSpireFloor?: number;
   activeSpireFloor?: SpireFloorDto | null;
   lastTownAreaId?: string | null;
+  vigor?: number;
+  maxVigor?: number;
+  gatheringMastery?: Record<string, number>;
+  activeElixirs?: Record<string, number>;
+  familyMasteries?: FamilyMasteryDto[];
+}
+
+export interface FamilyMasteryDto {
+  family: string;
+  totalKills: number;
+  tier: number;
+  damageBonusPercent: number;
+  nextTierKills: number;
 }
 
 export interface BestiaryEntryDto {
@@ -724,6 +741,40 @@ export interface StashItemDto {
   attachedComponentId?: string | null;
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[];
+  stackMaterialId?: string | null;
+  stackQuantity?: number;
+}
+
+export interface TownTradeQuoteDto {
+  townAreaId: string;
+  materialId: string;
+  displayName: string;
+  tag: "Surplus" | "HighDemand" | "Standard" | string;
+  buyPriceDust: number;
+  sellPriceDust: number;
+  cycleBucket: number;
+}
+
+export interface TownTradeBoardDto {
+  townAreaId: string;
+  cycleBucket: number;
+  quotes: TownTradeQuoteDto[];
+}
+
+export interface CommissionOrderDto {
+  id: string;
+  posterUserId: string;
+  posterCharacterName: string;
+  townAreaId: string;
+  materialId: string;
+  materialDisplayName: string;
+  quantity: number;
+  escrowDustAmount: number;
+  status: string;
+  fulfillerCharacterName?: string | null;
+  deliveryClaimed: boolean;
+  createdAtUtc: string;
+  completedAtUtc?: string | null;
 }
 
 export interface MarketListingDto {
@@ -746,6 +797,40 @@ export interface MarketListingDto {
   attachedComponentId?: string | null;
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[];
+  stackMaterialId?: string | null;
+  stackQuantity?: number;
+}
+
+export interface TownTradeQuoteDto {
+  townAreaId: string;
+  materialId: string;
+  displayName: string;
+  tag: "Surplus" | "HighDemand" | "Standard" | string;
+  buyPriceDust: number;
+  sellPriceDust: number;
+  cycleBucket: number;
+}
+
+export interface TownTradeBoardDto {
+  townAreaId: string;
+  cycleBucket: number;
+  quotes: TownTradeQuoteDto[];
+}
+
+export interface CommissionOrderDto {
+  id: string;
+  posterUserId: string;
+  posterCharacterName: string;
+  townAreaId: string;
+  materialId: string;
+  materialDisplayName: string;
+  quantity: number;
+  escrowDustAmount: number;
+  status: string;
+  fulfillerCharacterName?: string | null;
+  deliveryClaimed: boolean;
+  createdAtUtc: string;
+  completedAtUtc?: string | null;
 }
 
 export interface PendingPayoutDto {
