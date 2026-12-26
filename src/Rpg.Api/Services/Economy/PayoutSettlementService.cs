@@ -61,7 +61,9 @@ internal sealed class PayoutSettlementService
         {
             foreach (var p in pending)
             {
-                if (CurrencyAliasResolver.TryResolveLegacyOrb(p.OrbType, out var orb))
+                if (string.Equals(p.OrbType, FlameCrystalEconomy.IdFlameCrystal, StringComparison.OrdinalIgnoreCase))
+                    s.CreditFlameDust(p.Amount * FlameCrystalEconomy.CrystalSubunit);
+                else if (CurrencyAliasResolver.TryResolveLegacyOrb(p.OrbType, out var orb))
                     s.CurrencyStash[orb] = s.CurrencyStash.GetValueOrDefault(orb, 0) + p.Amount;
             }
             actor.MarkDirty();
@@ -111,7 +113,9 @@ internal sealed class PayoutSettlementService
         {
             foreach (var p in payouts)
             {
-                if (CurrencyAliasResolver.TryResolveLegacyOrb(p.OrbType, out var orb))
+                if (string.Equals(p.OrbType, FlameCrystalEconomy.IdFlameCrystal, StringComparison.OrdinalIgnoreCase))
+                    s.TryDebitFlameDust(p.Amount * FlameCrystalEconomy.CrystalSubunit);
+                else if (CurrencyAliasResolver.TryResolveLegacyOrb(p.OrbType, out var orb))
                     s.CurrencyStash[orb] = Math.Max(0, s.CurrencyStash.GetValueOrDefault(orb, 0) - p.Amount);
             }
             actor.MarkDirty();

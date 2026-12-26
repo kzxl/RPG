@@ -9,6 +9,7 @@ import type {
   MaterialMasteryDto,
 } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
+import { ELIXIR_UI_META, WORLD_RECIPES } from "../game/worldPillar";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { t, type UiLang } from "../i18n/uiText";
 
@@ -422,6 +423,93 @@ export function CrucibleDrawer({
                         <div className="tiny-label muted">{t(lang, "discoverHint")}</div>
                       </>
                     )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="satchel-section">
+            <div className="drawer-section-head">
+              <div className="field-label no-margin inline-icon-row">
+                <FlaskConical size={14} />
+                {lang === "vi" ? "Lò Nung & Giả Kim (Phân hệ Thế giới)" : "Smelting & Alchemy (World Economy)"}
+              </div>
+              <span className="badge tabular">
+                {lang === "vi" ? "Hoạt lực" : "Vigor"}: {build.vigor ?? 200}/{build.maxVigor ?? 200}
+              </span>
+            </div>
+
+            <div className="crucible-req-row">
+              {Object.entries(build.gatheringMastery ?? { Mining: 0, Herbalism: 0, RelicSalvaging: 0 }).map(([prof, rank]) => (
+                <span key={prof} className="badge tabular">{prof} R{rank}</span>
+              ))}
+            </div>
+
+            <div className="crucible-recipe-grid">
+              {WORLD_RECIPES.map((rec) => {
+                const canAfford = Object.entries(rec.inputs).every(([id, need]) => (stash[id] ?? 0) >= need);
+                return (
+                  <div key={rec.recipeId} className="node-card crucible-recipe-card">
+                    <div className="slot-item-name">{rec.name}</div>
+                    <div className="tiny-label muted tabular">{rec.category} · {rec.dustCost} Dust</div>
+                    <div className="crucible-req-row">
+                      {Object.entries(rec.inputs).map(([id, need]) => {
+                        const have = stash[id] ?? 0;
+                        return (
+                          <span key={id} className={`badge tabular ${have >= need ? "" : "badge-warn"}`}>
+                            {matLabel(id, lang)} {have}/{need}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={busy || !canAfford}
+                      onClick={() => {
+                        setBusy(true);
+                        setError(null);
+                        void api.craftWorldRecipe(instanceId, rec.recipeId)
+                          .then((res) => { if (res.build) onBuildUpdated(res.build, res.message); })
+                          .catch((err) => setError(err instanceof ApiError ? err.message : "Craft failed."))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      <Hammer size={13} /> {t(lang, "craftAction")}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="crucible-recipe-grid">
+              {ELIXIR_UI_META.map((elx) => {
+                const owned = stash[elx.id] ?? 0;
+                const activeSec = build.activeElixirs?.[elx.id] ?? 0;
+                return (
+                  <div key={elx.id} className="node-card crucible-recipe-card">
+                    <div className="slot-item-name">{elx.name}</div>
+                    <div className="tiny-label muted">{lang === "vi" ? elx.summaryVi : elx.summaryEn}</div>
+                    <div className="drawer-section-head">
+                      <span className="badge tabular">{lang === "vi" ? "Kho" : "Owned"}: {owned}</span>
+                      {activeSec > 0 && <span className="badge badge-warn tabular">{Math.ceil(activeSec)}s</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy || owned <= 0}
+                      onClick={() => {
+                        setBusy(true);
+                        setError(null);
+                        void api.useElixir(instanceId, elx.id)
+                          .then((res) => { if (res.build) onBuildUpdated(res.build, res.message); })
+                          .catch((err) => setError(err instanceof ApiError ? err.message : "Activation failed."))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      <FlaskConical size={13} /> {lang === "vi" ? "Uống" : "Drink"}
+                    </button>
                   </div>
                 );
               })}

@@ -386,6 +386,10 @@ public sealed partial class GameSessionController
             LastStatusToast = "Ambush cleared! Claimed cache and Flame Dust.";
             return true;
         }
+        if (obj.Kind == MapInteractiveKind.ResourceNode)
+            return TryInteractResourceNode(obj);
+        if (obj.Kind == MapInteractiveKind.RareResourceVein)
+            return TryInteractRareResourceVein(obj);
         if (obj.Kind == MapInteractiveKind.FlameVein)
         {
             obj.IsActivated = true;

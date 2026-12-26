@@ -154,6 +154,13 @@ public class Combatant : ICombatant
         RecomputeStats();
     }
 
+    public void SetTemporaryModifiersByPrefix(string prefix, IEnumerable<Modifier> mods)
+    {
+        _tempModifiers.RemoveAll(m => m.Id.StartsWith(prefix, StringComparison.Ordinal));
+        _tempModifiers.AddRange(mods);
+        RecomputeStats(preserveRatios: true);
+    }
+
     public void RecomputeStats(bool preserveRatios = false)
     {
         float prevMaxHp = Derived?.MaxHealth ?? 1f;

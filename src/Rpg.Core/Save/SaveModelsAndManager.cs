@@ -79,6 +79,9 @@ public sealed class SaveModel
     public Dictionary<string, int> BestiaryKillCounts { get; set; } = new();
     public List<string> UnlockedBlueprintIds { get; set; } = [];
     public Dictionary<string, int> MaterialMasteryXp { get; set; } = new();
+    public int Vigor { get; set; } = 200;
+    public Dictionary<string, int> GatheringMasteryXp { get; set; } = new();
+    public Dictionary<string, float> ActiveElixirs { get; set; } = new();
     public int HighestSpireFloor { get; set; }
     public Dictionary<string, List<string>> ExploredZoneFog { get; set; } = new();
     public List<string> StoryFlags { get; set; } = [];

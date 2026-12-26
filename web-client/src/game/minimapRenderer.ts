@@ -248,8 +248,27 @@ export function renderMinimap(
     if (!isVisibleMarker(obj.position.x, obj.position.y)) continue;
     if (obj.isActivated) continue;
     const ip = toMini(obj.position.x, obj.position.y);
-    ctx.fillStyle = obj.isCorruptedShrine ? theme.dotViolet : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.kind === "Wellspring" ? theme.resEs : theme.interactableGold;
-    ctx.fillRect(ip.x - 1.8, ip.y - 1.8, 3.6, 3.6);
+    if (obj.kind === "RareResourceVein" || obj.isRareNode) {
+      ctx.fillStyle = obj.guardianActive ? theme.telegraphDanger : theme.rarityUnique;
+      ctx.beginPath();
+      ctx.arc(ip.x, ip.y, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = theme.interactableGold;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (obj.kind === "ResourceNode") {
+      ctx.fillStyle = obj.resourceCategory === "Herbalism" ? theme.beneficialTeal : obj.resourceCategory === "Relic" ? theme.allyCyan : theme.flameCrystal;
+      ctx.beginPath();
+      ctx.moveTo(ip.x, ip.y - 2.6);
+      ctx.lineTo(ip.x + 2.6, ip.y);
+      ctx.lineTo(ip.x, ip.y + 2.6);
+      ctx.lineTo(ip.x - 2.6, ip.y);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = obj.isCorruptedShrine ? theme.dotViolet : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.kind === "Wellspring" ? theme.resEs : theme.interactableGold;
+      ctx.fillRect(ip.x - 1.8, ip.y - 1.8, 3.6, 3.6);
+    }
   }
 
   // High-tier ground loot blips

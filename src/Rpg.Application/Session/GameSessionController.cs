@@ -380,6 +380,7 @@ public sealed partial class GameSessionController
         _hymnBuffedIds.Clear();
         _warBannerAuraBuffedIds.Clear();
         _sanctuaryAuraBuffedIds.Clear();
+        _rareVeinGuardianIds.Clear();
         _pendingDeathBursts.Clear();
         bool mirrorFieldSession = IsMirroredFieldSession && !isTown;
         if (!mirrorFieldSession)

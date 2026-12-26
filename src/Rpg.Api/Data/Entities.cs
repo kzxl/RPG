@@ -91,8 +91,27 @@ public sealed class MarketListingEntity
     public int PriceAmount { get; set; }
     [MaxLength(24)] public string Status { get; set; } = "Active";
     public Guid? BuyerUserId { get; set; }
+    [MaxLength(64)] public string? StackMaterialId { get; set; }
+    public int StackQuantity { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? SoldAtUtc { get; set; }
+}
+
+public sealed class CommissionOrderEntity
+{
+    public Guid Id { get; set; }
+    public Guid PosterUserId { get; set; }
+    [MaxLength(32)] public string PosterCharacterName { get; set; } = string.Empty;
+    [MaxLength(16)] public string TownAreaId { get; set; } = "AR04";
+    [MaxLength(64)] public string MaterialId { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public long EscrowDustAmount { get; set; }
+    [MaxLength(24)] public string Status { get; set; } = "Open";
+    public Guid? FulfillerUserId { get; set; }
+    [MaxLength(32)] public string? FulfillerCharacterName { get; set; }
+    public bool DeliveryClaimed { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? CompletedAtUtc { get; set; }
 }
 
 public sealed class PendingCurrencyPayoutEntity

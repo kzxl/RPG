@@ -271,6 +271,9 @@ public sealed partial class GameSessionController
         model.LastTownAreaId = LastTownAreaId;
         model.BestiaryKillCounts = BestiaryMastery.ExportKillCounts();
         model.MaterialMasteryXp = MaterialMastery.ExportXp();
+        model.Vigor = Vigor;
+        model.GatheringMasteryXp = GatheringMastery.ExportXp();
+        model.ActiveElixirs = new Dictionary<string, float>(ActiveElixirs, StringComparer.Ordinal);
         model.UnlockedBlueprintIds = UnlockedCraftingBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList();
         model.HighestSpireFloor = Math.Max(model.HighestSpireFloor, SpireRun.HighestFloorCleared);
         return model;
@@ -332,6 +335,18 @@ public sealed partial class GameSessionController
         RestoreQuestStates(model);
         BestiaryMastery.RestoreKillCounts(model.BestiaryKillCounts);
         MaterialMastery.RestoreXp(model.MaterialMasteryXp);
+        SetVigorForRestore(model.Vigor <= 0 && model.PlaytimeSeconds <= 0.1 ? VigorConstants.MaxVigor : model.Vigor);
+        GatheringMastery.RestoreXp(model.GatheringMasteryXp);
+        ActiveElixirs.Clear();
+        if (model.ActiveElixirs != null)
+        {
+            foreach (var (elxId, rem) in model.ActiveElixirs)
+            {
+                if (rem > 0f && ElixirCatalog.Get(elxId) != null)
+                    ActiveElixirs[elxId] = rem;
+            }
+        }
+        SyncElixirModifiers();
         UnlockedCraftingBlueprints.Clear();
         if (model.UnlockedBlueprintIds is { Count: > 0 })
             UnlockedCraftingBlueprints.UnionWith(model.UnlockedBlueprintIds);

@@ -24,7 +24,9 @@ public enum MapInteractiveKind
     SecretBarrier,
     FlameVein,
     HealingWell,
-    AmbushBeacon
+    AmbushBeacon,
+    ResourceNode,
+    RareResourceVein
 }
 
 public sealed class MapInteractiveObject
@@ -36,6 +38,11 @@ public sealed class MapInteractiveObject
     public bool IsActivated { get; set; }
     public bool IsCorruptedShrine { get; init; }
     public bool GuardingWaveSpawned { get; set; }
+    public string ResourceCategory { get; init; } = string.Empty;
+    public int ResourceTier { get; init; } = 1;
+    public bool IsRareNode { get; init; }
+    public string? GuardianDisplayName { get; init; }
+    public string? GuardianTemplateId { get; init; }
 }
 
 public sealed record MapRoomNode(
@@ -605,8 +612,168 @@ public static class ProceduralMapGenerator
         }
 
         ApplyPerimeterWalls(instance);
+        if (map.Layout != MapLayoutKey.Hub)
+        {
+            // Isolated derived RNG keeps base terrain, spawns, and PerfProbe fingerprints bit-for-bit identical.
+            AddWorldEconomyResourceNodes(instance, map);
+        }
         instance.RevealAround(entry, 12f);
         return instance;
+    }
+
+    private static void AddWorldEconomyResourceNodes(GeneratedMapInstance inst, MapData map)
+    {
+        var profile = WorldPillarClassifier.Classify(map);
+        if (!profile.HasGatheringNodes) return;
+
+        var resRng = new SeededRng(inst.Seed ^ 0x5245534F55524345UL);
+        int tier = map.RecommendedLevel >= 25 ? 3 : map.RecommendedLevel >= 12 ? 2 : 1;
+        string[] categories = ["Mining", "Herbalism", "Relic"];
+        int targetCount = profile.PrimaryPillar == WorldPillar.WorldEconomy ? 3 : 2;
+
+        var candidates = new List<Vector2>();
+        candidates.AddRange(inst.SpawnAnchors);
+        candidates.AddRange(inst.Rooms
+            .Where(r => !string.Equals(r.RoomTag, "Entry", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(r.RoomTag, "Boss", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(r.RoomTag, "Hub", StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.Center));
+
+        var startGrid = inst.WorldToGrid(inst.EntryPortalPosition);
+        var reachable = new HashSet<(int X, int Y)>();
+        var bfsQueue = new Queue<(int X, int Y)>();
+        if (inst.InBounds(startGrid.Gx, startGrid.Gy))
+        {
+            reachable.Add((startGrid.Gx, startGrid.Gy));
+            bfsQueue.Enqueue((startGrid.Gx, startGrid.Gy));
+        }
+        ReadOnlySpan<(int Dx, int Dy)> dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        while (bfsQueue.Count > 0)
+        {
+            var cur = bfsQueue.Dequeue();
+            foreach (var (dx, dy) in dirs)
+            {
+                int nx = cur.X + dx;
+                int ny = cur.Y + dy;
+                if (!inst.InBounds(nx, ny) || !IsWalkableTile(inst.GetTileGrid(nx, ny))) continue;
+                if (reachable.Add((nx, ny))) bfsQueue.Enqueue((nx, ny));
+            }
+        }
+
+        bool IsReachable(Vector2 p)
+        {
+            var (gx, gy) = inst.WorldToGrid(p);
+            return reachable.Contains((gx, gy));
+        }
+
+        static bool HasPropClearance(GeneratedMapInstance mapInst, Vector2 candidatePos) =>
+            mapInst.Props.All(p => Vector2.Distance(p.Position, candidatePos) >= (p.BlocksMovement ? 4.0f : 2.5f));
+
+        var placed = inst.Interactives.Select(i => i.Position).ToList();
+        int spawned = 0;
+
+        for (int attempt = 0; attempt < candidates.Count * 6 && spawned < targetCount; attempt++)
+        {
+            var basePos = candidates[(attempt + resRng.NextInt(0, Math.Max(1, candidates.Count))) % Math.Max(1, candidates.Count)];
+            var offset = new Vector2(resRng.NextRange(-4.5f, 4.5f), resRng.NextRange(-4.5f, 4.5f));
+            var pos = inst.FindNearestWalkablePosition(basePos + offset, 5f);
+            if (!inst.IsPointWalkable(pos)) continue;
+            if (!IsReachable(pos)) continue;
+            if (Vector2.Distance(pos, inst.EntryPortalPosition) < 10f) continue;
+            if (Vector2.Distance(pos, inst.ExitPortalPosition) < 6f) continue;
+            if (placed.Any(p => Vector2.Distance(p, pos) < 5f)) continue;
+            if (!HasPropClearance(inst, pos)) continue;
+
+            string category = categories[(spawned + resRng.NextInt(0, categories.Length)) % categories.Length];
+            string displayName = category switch
+            {
+                "Herbalism" => $"Ember Herb Cluster (T{tier})",
+                "Relic" => $"Fallglass Relic Seam (T{tier})",
+                _ => $"Ash Iron Vein (T{tier})"
+            };
+
+            inst.Interactives.Add(new MapInteractiveObject
+            {
+                Id = $"{map.Id}_RES_{spawned + 1}",
+                Kind = MapInteractiveKind.ResourceNode,
+                Position = pos,
+                DisplayName = displayName,
+                ResourceCategory = category,
+                ResourceTier = tier,
+                IsRareNode = false
+            });
+            placed.Add(pos);
+            spawned++;
+        }
+
+        if (!profile.HasRareResourceGuardian) return;
+
+        var bossRoom = inst.Rooms.LastOrDefault(r => string.Equals(r.RoomTag, "Boss", StringComparison.OrdinalIgnoreCase));
+        var rareCandidates = candidates
+            .Where(c => Vector2.Distance(c, inst.EntryPortalPosition) >= 16f &&
+                        (bossRoom == null || Vector2.Distance(c, bossRoom.Center) >= 8f))
+            .OrderByDescending(c => Vector2.Distance(c, inst.EntryPortalPosition))
+            .ToList();
+        if (rareCandidates.Count == 0)
+        {
+            rareCandidates = candidates
+                .OrderByDescending(c => Vector2.Distance(c, inst.EntryPortalPosition))
+                .ToList();
+        }
+        if (rareCandidates.Count == 0) return;
+
+        Vector2[] rareOffsets =
+        [
+            Vector2.Zero,
+            new Vector2(3.5f, 2.5f),
+            new Vector2(-3.5f, 2.5f),
+            new Vector2(3.5f, -2.5f),
+            new Vector2(-3.5f, -2.5f),
+            new Vector2(5.0f, 0f),
+            new Vector2(-5.0f, 0f),
+            new Vector2(0f, 5.0f),
+            new Vector2(0f, -5.0f)
+        ];
+
+        Vector2? chosenRarePos = null;
+        foreach (var candidate in rareCandidates.Concat(candidates))
+        {
+            foreach (var off in rareOffsets)
+            {
+                var testPos = inst.FindNearestWalkablePosition(candidate + off, 6f);
+                if (!inst.IsPointWalkable(testPos)) continue;
+                if (!IsReachable(testPos)) continue;
+                if (Vector2.Distance(testPos, inst.EntryPortalPosition) < 10f) continue;
+                if (Vector2.Distance(testPos, inst.ExitPortalPosition) < 6f) continue;
+                if (placed.Any(p => Vector2.Distance(p, testPos) < 3f)) continue;
+                if (!HasPropClearance(inst, testPos)) continue;
+                chosenRarePos = testPos;
+                break;
+            }
+            if (chosenRarePos.HasValue) break;
+        }
+        if (!chosenRarePos.HasValue) return;
+        var rarePos = chosenRarePos.Value;
+
+        string biome = map.Tileset ?? string.Empty;
+        var (guardianTemplate, guardianName, rareCategory, veinName) = biome.Contains("frost", StringComparison.OrdinalIgnoreCase)
+            ? ("MON013", "Rimevein Sentinel", "Relic", "Heartstone Frost Seam")
+            : biome.Contains("caldera", StringComparison.OrdinalIgnoreCase) || biome.Contains("fire", StringComparison.OrdinalIgnoreCase)
+                ? ("MON005", "Cinderhoard Ravager", "Mining", "Molten Heartstone Vein")
+                : ("MON004", "Veinwarden Colossus", "Mining", "Sovereign Heartstone Vein");
+
+        inst.Interactives.Add(new MapInteractiveObject
+        {
+            Id = $"{map.Id}_RARE_VEIN",
+            Kind = MapInteractiveKind.RareResourceVein,
+            Position = rarePos,
+            DisplayName = $"{veinName} (T{tier})",
+            ResourceCategory = rareCategory,
+            ResourceTier = tier,
+            IsRareNode = true,
+            GuardianDisplayName = guardianName,
+            GuardianTemplateId = guardianTemplate
+        });
     }
 
     // Perimeter hub prop slots kept >= 2 m from hub stations (0,0), (9,0), (-2.2,3.8), (-0.8,-5.2), (2.4,-5.4),

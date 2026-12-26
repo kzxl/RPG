@@ -517,7 +517,15 @@ public static class GameSnapshotMapper
             UnlockedBlueprintIds: session.UnlockedCraftingBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             HighestSpireFloor: session.SpireRun.HighestFloorCleared,
             ActiveSpireFloor: MapSpireFloor(session),
-            LastTownAreaId: session.ResolveLastVisitedTownAreaId());
+            LastTownAreaId: session.ResolveLastVisitedTownAreaId(),
+            Vigor: session.Vigor,
+            MaxVigor: VigorConstants.MaxVigor,
+            GatheringMastery: Enum.GetValues<GatheringProfession>()
+                .ToDictionary(p => p.ToString(), p => session.GatheringMastery.GetRank(p), StringComparer.Ordinal),
+            ActiveElixirs: new Dictionary<string, float>(session.ActiveElixirs, StringComparer.Ordinal),
+            FamilyMasteries: session.BestiaryMastery.GetFamilyMasterySummary()
+                .Select(f => new FamilyMasteryDto(f.Family.ToString(), f.TotalKills, f.Tier, f.DamageBonusPercent, f.NextTierKills))
+                .ToList());
     }
 
     private static SpireFloorDto? MapSpireFloor(GameSessionController session)
@@ -605,7 +613,11 @@ public static class GameSnapshotMapper
                     obj.DisplayName,
                     obj.IsActivated,
                     obj.IsCorruptedShrine,
-                    obj.GuardingWaveSpawned));
+                    obj.GuardingWaveSpawned,
+                    string.IsNullOrEmpty(obj.ResourceCategory) ? null : obj.ResourceCategory,
+                    obj.ResourceTier,
+                    obj.IsRareNode,
+                    obj.Kind == MapInteractiveKind.RareResourceVein && session.IsRareVeinGuardianActive(obj.Id)));
             }
         }
         return list;
