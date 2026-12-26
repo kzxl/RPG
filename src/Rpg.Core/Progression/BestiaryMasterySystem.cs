@@ -6,6 +6,10 @@ namespace Rpg.Core.Progression;
 
 public enum BestiaryIntelLevel { None = 0, WeaknessesRevealed = 1, TacticsRevealed = 2, Mastered = 3 }
 
+public enum MonsterFamily { Undead = 0, Cultist = 1, Beast = 2, Construct = 3, Abyssal = 4 }
+
+public sealed record FamilyMasteryEntry(MonsterFamily Family, int TotalKills, int Tier, float DamageBonusPercent, int NextTierKills);
+
 public sealed record BestiaryFamilyEntry(string MonsterId, int KillCount, BestiaryIntelLevel IntelLevel, bool WeaknessIntelUnlocked, bool TacticalIntelUnlocked);
 
 public sealed class BestiaryMasteryTracker
@@ -67,6 +71,54 @@ public sealed class BestiaryMasteryTracker
     }
 
     public Dictionary<string, int> ExportKillCounts() => new(_killCounts, StringComparer.Ordinal);
+
+    public static MonsterFamily ResolveFamily(string monsterId)
+    {
+        if (string.IsNullOrWhiteSpace(monsterId)) return MonsterFamily.Undead;
+        return monsterId.ToUpperInvariant() switch
+        {
+            "MON001" or "MON004" or "MON008" or "MON012" or "SB02" or "B03" => MonsterFamily.Undead,
+            "MON002" or "MON009" or "MON015" or "B02" => MonsterFamily.Cultist,
+            "MON003" or "MON006" or "MON011" or "MON014" or "B05" => MonsterFamily.Beast,
+            "MON007" or "MON010" or "MON013" or "MON016" or "SB01" or "B01" => MonsterFamily.Construct,
+            _ => MonsterFamily.Abyssal
+        };
+    }
+
+    public IReadOnlyList<FamilyMasteryEntry> GetFamilyMasterySummary()
+    {
+        var totals = new Dictionary<MonsterFamily, int>();
+        foreach (var fam in Enum.GetValues<MonsterFamily>()) totals[fam] = 0;
+        foreach (var (id, count) in _killCounts)
+        {
+            var fam = ResolveFamily(id);
+            totals[fam] = totals[fam] + Math.Max(0, count);
+        }
+
+        return Enum.GetValues<MonsterFamily>().Select(fam =>
+        {
+            int kills = totals[fam];
+            int tier = kills >= 250 ? 3 : kills >= 100 ? 2 : kills >= 25 ? 1 : 0;
+            float bonus = tier switch { 3 => 0.10f, 2 => 0.06f, 1 => 0.03f, _ => 0f };
+            int next = tier switch { 0 => 25, 1 => 100, 2 => 250, _ => 250 };
+            return new FamilyMasteryEntry(fam, kills, tier, bonus, next);
+        }).ToArray();
+    }
+
+    public IReadOnlyList<Modifier> GetFamilyModifiersAgainst(string monsterId)
+    {
+        var fam = ResolveFamily(monsterId);
+        var entry = GetFamilyMasterySummary().FirstOrDefault(e => e.Family == fam);
+        if (entry == null || entry.DamageBonusPercent <= 0f) return Array.Empty<Modifier>();
+        return [new Modifier
+        {
+            Id = $"family-mastery-{fam.ToString().ToLowerInvariant()}",
+            Type = ModifierType.DamageMultiplier,
+            Mode = ModifierMode.Increased,
+            AppliesTo = monsterId,
+            Value = entry.DamageBonusPercent
+        }];
+    }
 
     public void RestoreKillCounts(IReadOnlyDictionary<string, int>? counts)
     {
