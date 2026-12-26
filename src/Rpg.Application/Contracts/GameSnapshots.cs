@@ -14,7 +14,11 @@ public sealed record MapInteractiveDto(
     string DisplayName,
     bool IsActivated,
     bool IsCorruptedShrine,
-    bool GuardingWaveSpawned);
+    bool GuardingWaveSpawned,
+    string? ResourceCategory = null,
+    int ResourceTier = 0,
+    bool IsRareNode = false,
+    bool GuardianActive = false);
 
 public sealed record MapTerrainSnapshot(
     string AreaId,
@@ -382,7 +386,19 @@ public sealed record InventoryAndBuildSnapshot(
     SpireFloorDto? ActiveSpireFloor = null,
     Guid? ActiveFieldZoneId = null,
     IReadOnlyList<ActiveFieldInstanceDto>? ActiveFieldInstances = null,
-    string? LastTownAreaId = null);
+    string? LastTownAreaId = null,
+    int Vigor = 200,
+    int MaxVigor = 200,
+    IReadOnlyDictionary<string, int>? GatheringMastery = null,
+    IReadOnlyDictionary<string, float>? ActiveElixirs = null,
+    IReadOnlyList<FamilyMasteryDto>? FamilyMasteries = null);
+
+public sealed record FamilyMasteryDto(
+    string Family,
+    int TotalKills,
+    int Tier,
+    float DamageBonusPercent,
+    int NextTierKills);
 
 public sealed record BestiaryEntryDto(
     string MonsterId,

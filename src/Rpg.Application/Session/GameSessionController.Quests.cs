@@ -246,6 +246,7 @@ public sealed partial class GameSessionController
         }
         Quests.InitializeAndEvaluateAutoAccepts(Progression.Level);
         ProcessAchievementAndLoreRewards();
+        RestoreVigor(Rpg.Core.Items.VigorConstants.QuestCompleteRecharge);
         BumpBuildVersion();
     }
 

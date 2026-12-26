@@ -306,7 +306,9 @@ public sealed partial class GameSessionController
                 {
                     if (targetMonster.Template.Kind == CombatantKind.Boss && ActiveBossChoreographer?.IsVulnerable == true)
                         bonusFactor *= 1.25f;
-                    var bestiaryMods = BestiaryMastery.GetModifiersAgainst(targetMonster.Template.Id);
+                    var bestiaryMods = BestiaryMastery.GetModifiersAgainst(targetMonster.Template.Id)
+                        .Concat(BestiaryMastery.GetFamilyModifiersAgainst(targetMonster.Template.Id))
+                        .ToList();
                     if (bestiaryMods.Count > 0)
                     {
                         float inc = bestiaryMods.Where(x => x.Mode == ModifierMode.Increased).Sum(x => x.Value);
@@ -493,11 +495,13 @@ public sealed partial class GameSessionController
             {
                 Player.TickRegeneration(Clock.ElapsedSeconds, dt);
                 DoTs.Tick(dt, combatantMap, Events);
+                TickWorldEconomy(dt);
                 AdvanceTransientVisuals(dt);
                 continue;
             }
 
             Player.TickRegeneration(Clock.ElapsedSeconds, dt);
+            TickWorldEconomy(dt);
             foreach (var m in ActiveMonsters)
             {
                 if (m.Combatant.IsAlive) m.Combatant.TickRegeneration(Clock.ElapsedSeconds, dt);
@@ -1090,6 +1094,7 @@ public sealed partial class GameSessionController
                 _flaskChargeKillCounter = 0;
                 GrantFlaskCharge(1);
             }
+            RestoreVigor(reward.IsBoss ? VigorConstants.KillBossRecharge : reward.IsMiniBoss ? VigorConstants.KillEliteRecharge : VigorConstants.KillMonsterRecharge);
 
             if (reward.IsBoss)
             {
@@ -1225,6 +1230,7 @@ public sealed partial class GameSessionController
                     _flaskChargeKillCounter = 0;
                     GrantFlaskCharge(1);
                 }
+                RestoreVigor(m.Template.Kind == CombatantKind.Boss ? VigorConstants.KillBossRecharge : m.Template.Kind == CombatantKind.EliteMonster ? VigorConstants.KillEliteRecharge : VigorConstants.KillMonsterRecharge);
             }
 
             if (m.Template.Kind == CombatantKind.Boss)

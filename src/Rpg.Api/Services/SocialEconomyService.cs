@@ -34,7 +34,9 @@ public sealed record StashItemDto(
     int RequiredLevel = 1,
     string? AttachedComponentId = null,
     string? MonsterInfrequentId = null,
-    IReadOnlyList<TooltipLineDto>? AffixLines = null);
+    IReadOnlyList<TooltipLineDto>? AffixLines = null,
+    string? StackMaterialId = null,
+    int StackQuantity = 0);
 
 public sealed record MarketListingDto(
     Guid Id,
@@ -55,7 +57,9 @@ public sealed record MarketListingDto(
     int RequiredLevel = 1,
     string? AttachedComponentId = null,
     string? MonsterInfrequentId = null,
-    IReadOnlyList<TooltipLineDto>? AffixLines = null);
+    IReadOnlyList<TooltipLineDto>? AffixLines = null,
+    string? StackMaterialId = null,
+    int StackQuantity = 0);
 
 public sealed record PendingPayoutDto(
     Guid Id,
@@ -160,6 +164,9 @@ public sealed class SocialEconomyService
 
     public Task<EconomyActionResult> ListOnMarketAsync(Guid userId, Guid instanceId, Guid itemInstanceId, string orbType, int priceAmount, CancellationToken ct = default)
         => _market.ListOnMarketAsync(userId, instanceId, itemInstanceId, orbType, priceAmount, ct);
+
+    public Task<EconomyActionResult> ListStackableOnMarketAsync(Guid userId, Guid instanceId, string materialId, int quantity, string currencyId, int priceAmount, CancellationToken ct = default)
+        => _market.ListStackableOnMarketAsync(userId, instanceId, materialId, quantity, currencyId, priceAmount, ct);
 
     public Task<EconomyActionResult> BuyMarketListingAsync(Guid userId, Guid instanceId, Guid listingId, CancellationToken ct = default)
         => _market.BuyMarketListingAsync(userId, instanceId, listingId, ct);
