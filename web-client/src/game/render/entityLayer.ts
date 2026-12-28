@@ -1,4 +1,4 @@
-import { chooseActorFrame, FOOT_OFFSET, type ActorFrameInput } from "./actorFrames";
+import { chooseActorFrame, FOOT_OFFSET, LONG_ACTION_SHEETS, type ActorFrameInput } from "./actorFrames";
 import type { ActiveHazardDto, MapTerrainSnapshot, MonsterTickDto, NpcDto, TelegraphShapeKind, Vec2Dto, WorldTickSnapshot } from "../../api/types";
 import {
   getAnimationFrame,
@@ -218,6 +218,7 @@ const actorFrameScratch: ActorFrameInput = {
   hitAge: 0,
   windup: false,
   attackAge: -1,
+  attackSeconds: undefined,
   castProgress: null,
   basicCast: undefined,
   skillRelease: false,
@@ -226,6 +227,7 @@ const actorFrameScratch: ActorFrameInput = {
   size: 0,
   elapsed: 0,
   phase: 0,
+  longAction: false,
 };
 
 /** Per-frame context captured by renderEntityLayer for the (possibly deferred) World-UI flush. */
@@ -557,6 +559,7 @@ function animatedSprite(
   actorFrameScratch.hitAge = (1 - anim.hitT) * 0.24;
   actorFrameScratch.windup = anim.windup;
   actorFrameScratch.attackAge = anim.attackT > 0 ? (1 - anim.attackT) * anim.attackSeconds : -1;
+  actorFrameScratch.attackSeconds = anim.attackSeconds;
   actorFrameScratch.castProgress = cast ? cast.elapsedSeconds / Math.max(0.01, cast.totalSeconds) : null;
   actorFrameScratch.basicCast = cast?.skillId.startsWith("BASIC_");
   actorFrameScratch.skillRelease = anim.skillRelease;
@@ -567,6 +570,7 @@ function animatedSprite(
   actorFrameScratch.phase = anim.seed;
   actorFrameScratch.telegraphProgress = telegraphProgress;
   actorFrameScratch.isFrozen = isFrozen;
+  actorFrameScratch.longAction = LONG_ACTION_SHEETS.has(id);
   const selected = chooseActorFrame(actorFrameScratch);
   return getAnimationFrame(id, hero, size * zoom / 0.72 * dpr, selected.row, selected.frame);
 }
@@ -1208,7 +1212,7 @@ export function renderEntityLayer(
             ? computeTelegraphProgress(m.telegraphRemainingSeconds, m.telegraphTotalSeconds)
             : null;
           const sheet = animatedSprite(m.templateId, false, anim, r * 2 / zoom, zoom, spriteDpr, elapsed, true, null, mTeleProgress, Boolean(m.isFrozen));
-          const pose = sheet ? sheetPose(anim, elapsed, zoom) : computePose(anim, elapsed, zoom, isBoss ? 1.4 : isElite ? 1.15 : 1);
+          const pose = sheet ? sheetPose(anim, elapsed, zoom, LONG_ACTION_SHEETS.has(m.templateId)) : computePose(anim, elapsed, zoom, isBoss ? 1.4 : isElite ? 1.15 : 1);
           if (state.anim.takeFootfall(anim)) {
             if (particles) state.motionFx.footstep(mp, anim.facing, isBoss ? 2.2 : isElite ? 1.4 : 0.85, DUST_RGB);
             if (isBoss) playFootstep(true);
@@ -1354,7 +1358,7 @@ export function renderEntityLayer(
           if (otherCast && o.isAlive) state.anim.startAttack(oAnim, op, otherCast, PLAYER_ATTACK_SECONDS);
           const otherId = heroAnimationId(o.archetype);
           const otherSheet = animatedSprite(otherId, true, oAnim, 52, zoom, spriteDpr, elapsed, o.isAlive);
-          const oPose = otherSheet ? sheetPose(oAnim, elapsed, zoom) : o.isAlive ? computePose(oAnim, elapsed, zoom, 0.7) : deathPose(oAnim.deadSeconds, oAnim.facing, zoom);
+          const oPose = otherSheet ? sheetPose(oAnim, elapsed, zoom, LONG_ACTION_SHEETS.has(otherId)) : o.isAlive ? computePose(oAnim, elapsed, zoom, 0.7) : deathPose(oAnim.deadSeconds, oAnim.facing, zoom);
           if (particles && o.isAlive && state.anim.takeFootfall(oAnim)) state.motionFx.footstep(op, oAnim.facing, 0.8, DUST_RGB);
           if (otherSheet) {
             ctx.save();
@@ -1466,7 +1470,7 @@ export function renderEntityLayer(
           if (castTarget && alive) state.anim.startAttack(pAnim, smoothPlayer, castTarget, PLAYER_ATTACK_SECONDS);
           const heroId = heroAnimationId(tick.player.archetype);
           const heroSheet = animatedSprite(heroId, true, pAnim, 52, zoom, spriteDpr, elapsed, alive, tick.player.activeCast, null, Boolean(tick.player.isFrozen));
-          const pPose: Pose = heroSheet ? sheetPose(pAnim, elapsed, zoom) : alive ? computePose(pAnim, elapsed, zoom, 0.7) : deathPose(pAnim.deadSeconds, pAnim.facing, zoom);
+          const pPose: Pose = heroSheet ? sheetPose(pAnim, elapsed, zoom, LONG_ACTION_SHEETS.has(heroId)) : alive ? computePose(pAnim, elapsed, zoom, 0.7) : deathPose(pAnim.deadSeconds, pAnim.facing, zoom);
           const pFacing = pAnim.facing;
           if (alive && state.anim.takeFootfall(pAnim)) {
             if (particles) state.motionFx.footstep(smoothPlayer, pAnim.facing, 1, DUST_RGB);

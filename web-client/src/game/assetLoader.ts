@@ -308,7 +308,8 @@ export function getAnimationFrame(id: string, hero: boolean, targetPx: number, r
   if (!levels) { levels = new Map(); sheetMips.set(img, levels); }
   let frames = levels.get(level);
   if (!frames) {
-    const cols = hero ? 8 : 4, rows = hero ? 5 : 4;
+    const cols = img.naturalWidth >= 256 ? Math.floor(img.naturalWidth / 256) : (hero ? 8 : 4);
+    const rows = img.naturalHeight >= 256 ? Math.floor(img.naturalHeight / 256) : (hero ? 5 : 4);
     let source: CanvasImageSource = img;
     if (level < 256 && typeof document !== "undefined") {
       const canvas = document.createElement("canvas");
@@ -324,7 +325,8 @@ export function getAnimationFrame(id: string, hero: boolean, targetPx: number, r
     })));
     levels.set(level, frames);
   }
-  return frames[row][frame];
+  const safeRow = frames[Math.max(0, Math.min(frames.length - 1, row))];
+  return safeRow[Math.max(0, Math.min(safeRow.length - 1, frame))] ?? null;
 }
 export function heroAnimationId(archetype: string): string {
   return HERO_SPRITE_BY_ARCHETYPE[(archetype ?? "").toUpperCase()] ?? "HERO_ASHWALKER_MALE";

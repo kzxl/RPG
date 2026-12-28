@@ -448,11 +448,11 @@ export function drawPosedSprite(
   ctx.restore();
 }
 
-export function sheetPose(a: ActorAnim, elapsed: number, zoom: number): Pose {
+export function sheetPose(a: ActorAnim, elapsed: number, zoom: number, longAction = false): Pose {
   const p = neutralPose();
   p.rot = Math.max(-0.04, Math.min(0.04, a.lean));
-  if (a.windup) p.dx = Math.sin(elapsed * 45) * 0.6 * zoom;
-  if (a.attackT > 0) {
+  if (a.windup && !longAction) p.dx = Math.sin(elapsed * 45) * 0.6 * zoom;
+  if (a.attackT > 0 && !longAction) {
     const k = Math.sin((1 - a.attackT) * Math.PI) * 5 * zoom;
     p.dx += a.attackDir.x * k; p.dy += a.attackDir.y * k;
   }

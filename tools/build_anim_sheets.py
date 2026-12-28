@@ -49,6 +49,10 @@ RUN_SCALE_OVERRIDES: dict[str, float] = {
     "HERO_VANGUARD": 0.64,
     "HERO_ARCANIST": 0.72,
 }
+# Optional per-ID attack/cast-to-combat scale overrides (multiply combat scale)
+# when visual overlay against idle frame 0 differs by more than 2%.
+ATTACK_SCALE_OVERRIDES: dict[str, float] = {}
+CAST_SCALE_OVERRIDES: dict[str, float] = {}
 
 
 def opacity_threshold(alpha: Image.Image):
@@ -167,6 +171,23 @@ def key_image(image: Image.Image) -> Image.Image:
     matte[distance <= 15] = 0
     result[..., 3] = np.rint(matte*original_alpha*255)
     result = np.clip(result, 0, 255).astype(np.uint8)
+    # Thick bright magenta-mixed halos (e.g. glowing cast crystals) become a
+    # clean soft cyan-white glow; MinFilter(7) leaves normal AA edges untouched.
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    halo_cand = (r > 150) & (b > 175) & ((r + b) * .5 - g > 12) & (result[..., 3] > 0)
+    halo_core = np.asarray(Image.fromarray(halo_cand.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(7))) > 0
+    if halo_core.any():
+        zone = np.asarray(Image.fromarray(halo_core.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(41))) > 0
+        kr, kg, kb = result[..., 0].astype(np.float32), result[..., 1].astype(np.float32), result[..., 2].astype(np.float32)
+        kmag = (kr + kb) * .5 - kg
+        halo = (halo_cand & zone) | (zone & (kmag > 10) & (result[..., 3] < 245))
+        glow_a = np.rint((np.clip((g - 25) / 230, 0, 1) ** 1.5) * 175).astype(np.uint8)
+        result[halo, :3] = (175, 245, 255)
+        result[halo, 3] = np.minimum(result[halo, 3], glow_a[halo])
+        near_halo = np.asarray(Image.fromarray(halo.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))) > 0
+        fringe = near_halo & ~halo & (result[..., 3] > 0) & (kmag > 8) & (kr > kg + 5)
+        if fringe.any():
+            result[fringe, 0] = np.minimum(result[fringe, 0], result[fringe, 1])
     result[result[..., 3] == 0, :3] = 0
     return Image.fromarray(result)
 
@@ -360,6 +381,64 @@ def reference_size(path: Path):
         return (norm_w + norm_h) / 2, box
 
 
+def body_height(frame):
+    """Crown-to-sole height in the central body strip, ignoring side weapons/capes."""
+    alpha = np.asarray(frame["body_alpha"])
+    threshold = opacity_threshold(frame["body_alpha"])
+    box = alpha_box(frame["body_alpha"])
+    half = (box[3] - box[1]) * .20
+    x0 = max(0, int(round(frame["centre"] - half)))
+    x1 = min(alpha.shape[1], int(round(frame["centre"] + half)))
+    ys = np.nonzero(alpha[:, x0:x1] >= threshold)[0]
+    return int(ys.max()) - int(ys.min()) + 1 if len(ys) else box[3] - box[1]
+
+
+def stance_geometry(frame):
+    """Midpoint and sole y of the planted legs, ignoring weapons and capes."""
+    alpha = np.asarray(frame["body_alpha"])
+    threshold = opacity_threshold(frame["body_alpha"])
+    solid = Image.fromarray(np.uint8(alpha >= threshold) * 255)
+    eroded = np.asarray(solid.filter(ImageFilter.MinFilter(5))) > 0
+    box = alpha_box(frame["body_alpha"])
+    y0, y1 = box[1], box[3]
+    h = y1 - y0
+    band = eroded[y1 - round(h * .28):y1, :]
+    touches_ground = eroded[y1 - round(h * .10):y1, :].any(axis=0)
+    col_sum = band.sum(axis=0)
+    leg_cols = (col_sum >= band.shape[0] * .45) & touches_ground
+    if not leg_cols.any():
+        leg_cols = (col_sum >= band.shape[0] * .25) & touches_ground
+    changes = np.diff(np.pad(leg_cols.astype(np.int8), (1, 1)))
+    starts, ends = np.flatnonzero(changes == 1), np.flatnonzero(changes == -1)
+    segs = [(int(s), int(e), (s + e - 1) / 2.0) for s, e in zip(starts, ends) if e - s >= 5]
+    if not segs:
+        return frame["centre"], frame["foot"]
+    cx = frame["centre"]
+    left = [s for s in segs if s[2] <= cx]
+    right = [s for s in segs if s[2] > cx]
+    if left and right:
+        chosen = [max(left, key=lambda s: s[2]), min(right, key=lambda s: s[2])]
+    else:
+        chosen = sorted(segs, key=lambda s: abs(s[2] - cx))[:2]
+    mid = (chosen[0][2] + chosen[-1][2]) / 2.0
+    foot_cols = np.zeros(alpha.shape[1], dtype=bool)
+    for s, e, _ in chosen:
+        foot_cols[max(0, s - 16):min(alpha.shape[1], e + 24)] = True
+    ys = np.nonzero((alpha >= threshold) & foot_cols[None, :])[0]
+    foot = int(ys.max()) if len(ys) else frame["foot"]
+    return mid, foot
+
+
+def anchor_action_row(frames):
+    """Anchor an 8-frame attack/cast row by planted stance so guard matches idle."""
+    f0_mid, _ = stance_geometry(frames[0])
+    offset = frames[0]["centre"] - f0_mid
+    for frame in frames:
+        mid, foot = stance_geometry(frame)
+        frame["centre"] = mid + offset
+        frame["foot"] = foot
+
+
 def placement(frame, scale, ground, allow_shift=False):
     image = frame["image"]
     width, height = max(1, round(image.width * scale)), max(1, round(image.height * scale))
@@ -368,15 +447,19 @@ def placement(frame, scale, ground, allow_shift=False):
     resized = image.resize((width, height), Image.Resampling.LANCZOS)
     body_alpha = frame["body_alpha"].resize((width, height), Image.Resampling.LANCZOS)
     body_box = alpha_box(body_alpha)
+    src_body_foot = alpha_box(frame["body_alpha"])[3] - 1
+    foot_offset = round((src_body_foot - frame["foot"]) * sy) if frame["foot"] != src_body_foot else 0
     # Anchor the resampled silhouette, avoiding a one-pixel rounding drift.
     lift = round((ground - frame["origin"][1] - frame["foot"]) * sy)
-    y = FOOT - (body_box[3] - 1) - lift
+    y = FOOT - (body_box[3] - 1) + foot_offset - lift
     # Discard almost invisible resampling ringing; retain all visible soft alpha.
     arr = np.array(resized)
     arr[arr[..., 3] < 4] = 0
     resized = Image.fromarray(arr)
     box = resized.getbbox()
     bounds = (x + box[0], y + box[1], x + box[2], y + box[3])
+    raw_overflow = (max(0, 1 - bounds[0]), max(0, 1 - bounds[1]),
+                    max(0, bounds[2] - 255), max(0, bounds[3] - 255))
     shift_x = 0
     if allow_shift and (bounds[0] < 1 or bounds[2] > 255) and (box[2] - box[0]) <= 254:
         shift_x = (1 - bounds[0]) if bounds[0] < 1 else (255 - bounds[2])
@@ -384,7 +467,7 @@ def placement(frame, scale, ground, allow_shift=False):
         bounds = (x + box[0], y + box[1], x + box[2], y + box[3])
     overflow = (max(0, 1 - bounds[0]), max(0, 1 - bounds[1]),
                 max(0, bounds[2] - 255), max(0, bounds[3] - 255))
-    return resized, x, y, overflow, FOOT - lift, shift_x
+    return resized, x, y, overflow, FOOT - lift, shift_x, raw_overflow
 
 
 def build_character(character, sources, args):
@@ -392,6 +475,8 @@ def build_character(character, sources, args):
     combat_key = "combat" if hero else "all"
     if combat_key not in sources or (hero and "run" not in sources):
         raise ValueError(f"{character}: need {'both _combat.png and _run.png' if hero else '_all.png'}; incomplete atlas will not be written")
+    if not hero and "cast" in sources:
+        raise ValueError(f"{character}: _cast sheet is only supported for heroes")
     combat = split_image(sources[combat_key], 4)
     still = args.still_dir / f"{character}.png"
     mean_size, still_box = reference_size(still)
@@ -401,6 +486,7 @@ def build_character(character, sources, args):
     target_idle_mean = mean_size * .72 * hero_factor
     combat_scale = target_idle_mean / idle_mean
     scales = {combat_key: combat_scale}
+    row_groups = [combat_key] * (5 if hero else 4)
     if hero:
         run = split_image(sources["run"], 2)
         # Median over idle and run poses rejects a single raised arm/weapon.
@@ -408,27 +494,39 @@ def build_character(character, sources, args):
                       np.median([f["shoulder"] for f in run]))
         scales["run"] = combat_scale * RUN_SCALE_OVERRIDES.get(character, ratio)
         rows = [combat[:4], run, combat[4:8], combat[8:12], combat[12:16]]
+        row_groups[1] = "run"
     else:
         rows = [combat[i:i+4] for i in range(0, 16, 4)]
+    for kind, row_idx, overrides in (("attack", 2, ATTACK_SCALE_OVERRIDES),
+                                     ("cast", 3, CAST_SCALE_OVERRIDES)):
+        if kind in sources:
+            frames = split_image(sources[kind], 2)
+            ratio = body_height(combat[0]) / body_height(frames[0])
+            scales[kind] = combat_scale * overrides.get(character, ratio)
+            anchor_action_row(frames)
+            rows[row_idx] = frames
+            row_groups[row_idx] = kind
     entries = []
     for row, frames in enumerate(rows):
         if row == len(rows) - 1:
             for frame in frames:
                 frame["body_alpha"] = frame["image"].getchannel("A")
                 frame["foot"] = opaque_box(frame["image"])[3] - 1
+        group = row_groups[row]
         for col, frame in enumerate(frames):
             # Run's two source rows become one eight-frame output row. Each
             # source row has its own coordinate origin and ground reference.
             peers = [f for f in frames if f["row"] == frame["row"]]
             ground = max(f["origin"][1] + f["foot"] for f in peers)
-            group = "run" if hero and row == 1 else combat_key
             own_ground = frame["origin"][1] + frame["foot"]
-            entries.append((row, col, frame, group, own_ground if row == len(rows)-1 else ground))
+            use_own = row == len(rows) - 1 or group in ("attack", "cast")
+            entries.append((row, col, frame, group, own_ground if use_own else ground))
     shrink = 1.0
     while True:
         failures = []
         for row, col, frame, group, ground in entries:
-            result = placement(frame, scales[group] * shrink, ground, allow_shift=hero)
+            allow_shift = hero or group in ("attack", "cast")
+            result = placement(frame, scales[group] * shrink, ground, allow_shift=allow_shift)
             if any(result[3]):
                 failures.append((frame["source"], row, col, result[3]))
         if not failures:
@@ -438,19 +536,23 @@ def build_character(character, sources, args):
             raise ValueError(f"{source}: output row {row+1}, column {col+1} overflows "
                              f"left/top/right/bottom by {overflow} pixels. Use --allow-shrink to record a smaller character scale.")
         shrink *= .985
-    sheet = Image.new("RGBA", (CELL * (8 if hero else 4), CELL * len(rows)))
+    cols = max(len(row) for row in rows)
+    sheet = Image.new("RGBA", (CELL * cols, CELL * len(rows)))
     records, shifted = [], []
     row_names = HERO_ROWS if hero else MONSTER_ROWS
     for row, col, frame, group, ground in entries:
-        resized, x, y, _, foot, shift_x = placement(frame, scales[group] * shrink, ground, allow_shift=hero)
+        allow_shift = hero or group in ("attack", "cast")
+        resized, x, y, _, foot, shift_x, raw_overflow = placement(frame, scales[group] * shrink, ground, allow_shift=allow_shift)
         cell = Image.new("RGBA", (CELL, CELL))
         cell.alpha_composite(resized, (x, y))
         sheet.paste(cell, (col * CELL, row * CELL))
-        if shift_x:
-            shifted.append({"row": row, "row_name": row_names[row], "column": col, "shift_x": shift_x})
+        if shift_x or any(raw_overflow):
+            shifted.append({"row": row, "row_name": row_names[row], "column": col,
+                            "shift_x": shift_x, "raw_overflow": list(raw_overflow)})
         records.append({"row": row, "column": col, "source": frame["source"],
                         "source_row": frame["row"], "source_column": frame["col"],
                         "foot_y": foot, "opaque_box": opaque_box(cell), "shift_x": shift_x,
+                        "raw_overflow": list(raw_overflow),
                         "body_centre_x": round(x + frame["centre"] * resized.width / frame["image"].width, 3)})
     out = args.output / f"{character}.webp"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -528,14 +630,28 @@ def check_sheet(path: Path, meta=None, preview=None):
     with Image.open(path) as opened:
         sheet = opened.convert("RGBA")
     hero = path.stem.startswith("HERO_")
-    expected_size = (2048, 1280) if hero else (1024, 1024)
-    expected_counts = [4, 8, 4, 4, 4] if hero else [4, 4, 4, 4]
+    valid_sizes = ((2048, 1280),) if hero else ((1024, 1024), (2048, 1024))
+    cols = sheet.width // CELL
+    if hero:
+        valid_counts = ([4, 8, a, c, 4] for a in (4, 8) for c in (4, 8))
+        valid_counts = list(valid_counts)
+    else:
+        valid_counts = [[4, 4, 8, 4]] if sheet.size == (2048, 1024) else [[4, 4, 4, 4]]
+    if meta and meta.get("expected_counts") in valid_counts:
+        expected_counts = meta["expected_counts"]
+    elif hero:
+        def row_count(r):
+            tail = sheet.crop((4 * CELL, r * CELL, 8 * CELL, (r + 1) * CELL)).getchannel("A")
+            return 8 if tail.getbbox() else 4
+        expected_counts = [4, 8, row_count(2), row_count(3), 4]
+    else:
+        expected_counts = valid_counts[0]
     errors, magenta, occupied, centre_error = [], 0, 0, 0
-    if sheet.size != expected_size or (meta and meta["expected_counts"] != expected_counts):
+    if sheet.size not in valid_sizes or (meta and meta["expected_counts"] not in valid_counts):
         errors.append("wrong atlas dimensions or expected frame counts")
     records = {(f["row"], f["column"]): f for f in meta["frames"]} if meta else {}
     for row, count in enumerate(expected_counts):
-        for col in range(expected_size[0] // CELL):
+        for col in range(cols):
             cell = sheet.crop((col*CELL, row*CELL, (col+1)*CELL, (row+1)*CELL))
             arr = np.asarray(cell)
             alpha = arr[..., 3]
@@ -646,7 +762,7 @@ def main(argv=None):
         for path in sorted(directory.iterdir()):
             if re.search(r"_try\d+", path.stem, re.I):
                 continue
-            match = re.fullmatch(r"(.+)_(all|combat|run)\.(png|jpe?g|webp)", path.name, re.I)
+            match = re.fullmatch(r"(.+)_(all|combat|run|attack|cast)\.(png|jpe?g|webp)", path.name, re.I)
             if not match:
                 continue
             character, kind = match[1], match[2].lower()
