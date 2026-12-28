@@ -183,7 +183,7 @@
 
 .atlas-search { max-width: 190px; padding: 4px 8px; }
 .quieter-channel-bar { padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.atlas-inspector-title { font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.03em; color: var(--text-gold); text-shadow: var(--text-shadow-hud); }
+.atlas-inspector-title { font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.03em; color: var(--text-gold); text-shadow: var(--text-shadow-hud); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .boss-cleared-copy { color: var(--text-success); }
 .boss-active-copy { color: var(--text-danger); }
 .tier-select { width: 104px; padding: 4px 8px; }

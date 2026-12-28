@@ -5,7 +5,7 @@
 
 .inv-orb-bar {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 6px;
   padding: 6px 8px;
   background: var(--bg-elevated);
@@ -32,7 +32,17 @@
   min-width: 0;
 }
 
+.inv-orb-cell .inline-icon-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.inv-orb-cell .inline-currency-icon {
+  flex-shrink: 0;
+}
+
 .inv-orb-cell span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

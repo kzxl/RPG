@@ -2,6 +2,15 @@ import { useMemo, useState } from "react";
 import { Award, BookOpen, CheckCircle2, Film, Lock, Play, Skull } from "lucide-react";
 import type { CatalogResponse, InventoryAndBuildSnapshot } from "../api/types";
 import { getImageUrlForAsset, getPortraitUrl } from "../game/assetLoader";
+import {
+  getAchievementCategoryLabel,
+  getDamageTypeLabel,
+  getIntelBonusLabel,
+  getIntelLevelLabel,
+  getLoreKindLabel,
+  getLoreUnlockHint,
+  getMonsterKindLabel,
+} from "../game/displayNames";
 import { isChapterUnlocked, STORY_CHAPTERS, type StoryChapterDef } from "../game/story/actChapters";
 import { t, tServer, type UiLang } from "../i18n/uiText";
 
@@ -42,7 +51,12 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
     if (!q) return allMonsters;
     return allMonsters.filter((mon) => {
       const name = tServer(lang, mon.nameKey, mon.name).toLowerCase();
-      return name.includes(q) || mon.kind.toLowerCase().includes(q) || mon.id.toLowerCase().includes(q);
+      return (
+        name.includes(q) ||
+        mon.name.toLowerCase().includes(q) ||
+        mon.kind.toLowerCase().includes(q) ||
+        mon.id.toLowerCase().includes(q)
+      );
     });
   }, [allMonsters, lang, q]);
 
@@ -80,9 +94,7 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
   }
 
   function intelBonusText(intelLevel: string): string {
-    if (intelLevel === "Mastered") return "+5% inc / +2% more";
-    if (intelLevel === "TacticsRevealed") return "+3% inc";
-    return t(lang, "noBonusYet");
+    return getIntelBonusLabel(intelLevel, lang);
   }
 
   function nextThreshold(kills: number): number {
@@ -189,13 +201,15 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
                         }}
                       />
                       <div>
-                        <div className="slot-item-name">{localizedName}</div>
+                        <div className="slot-item-name" title={localizedName}>{localizedName}</div>
                         <div className="tiny-label muted tabular">
-                          {mon.kind} · {kills} {t(lang, "killsLabel")}
+                          {getMonsterKindLabel(mon.kind, lang)} · {kills} {t(lang, "killsLabel")}
                         </div>
                       </div>
                     </div>
-                    <span className={`badge ${intel !== "None" ? "codex-intel-badge" : ""}`}>{intel}</span>
+                    <span className={`badge ${intel !== "None" ? "codex-intel-badge" : ""}`}>
+                      {getIntelLevelLabel(intel, lang)}
+                    </span>
                   </div>
 
                   <div className="char-codex-progress-track">
@@ -217,7 +231,7 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
                     <div className="filter-pills">
                       {resists.map(([dt, val]) => (
                         <span key={dt} className="target-chip resist tabular">
-                          {dt} {Math.round(val)}%
+                          {getDamageTypeLabel(dt, lang)} {Math.round(val)}%
                         </span>
                       ))}
                     </div>
@@ -270,6 +284,38 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
             </div>
           </div>
 
+          {catalog.acts && catalog.acts.length > 0 && (
+            <div className="codex-chapters-strip">
+              <div className="drawer-section-head">
+                <span className="tiny-label muted inline-icon-row">
+                  <BookOpen size={12} aria-hidden="true" />
+                  {t(lang, "actsSectionTitle")}
+                </span>
+              </div>
+              <div className="codex-chapters-grid">
+                {catalog.acts.map((act) => {
+                  const actCompleted = (build.completedActIds ?? []).includes(act.id);
+                  const actTitle = tServer(lang, act.titleKey, act.title);
+                  const actFlavor = tServer(lang, act.flavorKey, act.flavor);
+                  return (
+                    <div
+                      key={act.id}
+                      className={`codex-chapter-card ${actCompleted ? "unlocked" : ""}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="small-label codex-chapter-title">{actTitle}</div>
+                        <div className="tiny-label muted">{actFlavor}</div>
+                      </div>
+                      {actCompleted && (
+                        <CheckCircle2 size={14} className="quest-obj-done" aria-hidden="true" />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="filter-pills">
             {LORE_FILTERS.map((f) => (
               <button
@@ -278,7 +324,7 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
                 className={`filter-pill ${loreFilter === f ? "active" : ""}`}
                 onClick={() => setLoreFilter(f)}
               >
-                {f}
+                {getLoreKindLabel(f, lang)}
               </button>
             ))}
           </div>
@@ -296,17 +342,17 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
                 return (
                   <div key={entry.id} className={`node-card codex-lore-card ${isUnlocked ? "unlocked" : "locked"}`}>
                     <div className="drawer-section-head">
-                      <strong className="small-label">{isUnlocked ? title : entry.id}</strong>
+                      <strong className="small-label">{isUnlocked ? title : t(lang, "loreUndiscovered")}</strong>
                       <span className="badge inline-icon-row">
                         {isUnlocked ? <BookOpen size={11} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
-                        {entry.kind}
+                        {getLoreKindLabel(entry.kind, lang)}
                       </span>
                     </div>
                     {isUnlocked ? (
                       <p className="codex-lore-body small-label">{body}</p>
                     ) : (
                       <p className="tiny-label muted no-margin">
-                        {t(lang, "unlockHint")}: {entry.unlockEvent} ({entry.unlockRefId})
+                        {t(lang, "unlockHint")}: {getLoreUnlockHint(entry.unlockEvent, entry.unlockRefId, catalog, lang)}
                       </p>
                     )}
                   </div>
@@ -329,6 +375,9 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
               const isUnlocked = unlockedAch.has(ach.id);
               const title = tServer(lang, ach.nameKey, ach.name);
               const desc = tServer(lang, ach.descriptionKey, ach.description);
+              const reward = ach.rewardTextKey
+                ? tServer(lang, ach.rewardTextKey, ach.rewardText)
+                : ach.rewardText;
               return (
                 <div key={ach.id} className={`node-card codex-lore-card ${isUnlocked ? "unlocked" : "locked"}`}>
                   <div className="drawer-section-head">
@@ -340,11 +389,16 @@ export function BestiaryCodexPanel({ lang, build, catalog, onReplayChapter }: Pr
                       )}
                       {ach.hidden && !isUnlocked ? t(lang, "hiddenAchievement") : title}
                     </strong>
-                    <span className="badge">{ach.category}</span>
+                    <span className="badge">{getAchievementCategoryLabel(ach.category, lang)}</span>
                   </div>
                   <p className="tiny-label muted no-margin">
                     {ach.hidden && !isUnlocked ? t(lang, "discoverHint") : desc}
                   </p>
+                  {reward && (!ach.hidden || isUnlocked) && (
+                    <div className="tiny-label muted">
+                      {t(lang, "rewardLabel")}: {reward}
+                    </div>
+                  )}
                 </div>
               );
             })}

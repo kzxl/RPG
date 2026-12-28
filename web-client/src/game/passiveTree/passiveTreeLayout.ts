@@ -1,4 +1,5 @@
 import type { CatalogResponse } from "../../api/types";
+import type { UiLang } from "../../i18n/uiText";
 
 export type PassiveNode = CatalogResponse["passiveNodes"][number];
 export type PassiveNodeTier = "gateway" | "minor" | "notable" | "keystone";
@@ -265,6 +266,18 @@ const BRANCH_META: Record<
     sectorAngle: (3 * Math.PI) / 4,
   },
 };
+
+const BRANCH_TITLES_VI: Readonly<Record<string, string>> = {
+  Attributes: "UY LỰC PHI THĂNG",
+  Combat: "HUYẾT SÁT CUỒNG ĐỒ",
+  DoT: "TÀ DỊCH VIỄN CỔ",
+  Utility: "THIẾT LŨY BẤT DIỆT",
+};
+
+export function getBranchBannerTitle(branch: string, defaultTitle: string, lang: UiLang = "en"): string {
+  if (lang === "vi") return BRANCH_TITLES_VI[branch] ?? defaultTitle;
+  return defaultTitle;
+}
 
 export function getBranchAccentVar(branch: string): string {
   return BRANCH_META[branch]?.accentVar ?? "--text-gold";
@@ -594,7 +607,9 @@ export function getCascadeRefundSet(
 export function matchesPassiveFilter(
   node: PassiveNode,
   searchQuery: string,
-  branchFilter: string | null
+  branchFilter: string | null,
+  localizedName?: string,
+  localizedDescription?: string
 ): boolean {
   if (branchFilter && branchFilter !== "ALL" && node.branch !== branchFilter) {
     return false;
@@ -605,6 +620,8 @@ export function matchesPassiveFilter(
     node.id.toLowerCase().includes(q) ||
     node.name.toLowerCase().includes(q) ||
     node.description.toLowerCase().includes(q) ||
+    (localizedName !== undefined && localizedName.toLowerCase().includes(q)) ||
+    (localizedDescription !== undefined && localizedDescription.toLowerCase().includes(q)) ||
     node.branch.toLowerCase().includes(q)
   );
 }

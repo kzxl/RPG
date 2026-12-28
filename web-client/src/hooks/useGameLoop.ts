@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameHubClient } from "../api/gameHub";
 import type { MapTerrainSnapshot, NpcDto, WorldTickSnapshot } from "../api/types";
+import type { UiLang } from "../i18n/uiText";
 import { updateGameAudio } from "../game/gameAudio";
 import type { GameSettings } from "../game/gameSettings";
 import { EMPTY_PERF_SNAPSHOT, PerfTelemetryCollector, renderPerfGraph, type PerfSnapshot } from "../game/perfTelemetry";
@@ -25,6 +26,7 @@ interface Options {
   settingsRef: React.MutableRefObject<GameSettings>;
   npcsRef: React.MutableRefObject<NpcDto[]>;
   npcMarkersRef: React.MutableRefObject<Record<string, string> | undefined>;
+  langRef?: React.MutableRefObject<UiLang>;
   pausedRef?: React.MutableRefObject<boolean>;
 }
 
@@ -39,6 +41,7 @@ export function useGameLoop({
   settingsRef,
   npcsRef,
   npcMarkersRef,
+  langRef,
   pausedRef,
 }: Options) {
   const [fps, setFps] = useState(60);
@@ -122,6 +125,7 @@ export function useGameLoop({
           settings: cfg,
           npcs: npcsRef.current,
           npcQuestMarkers: npcMarkersRef.current,
+          lang: langRef?.current ?? "en",
         });
       }
 
@@ -192,7 +196,7 @@ export function useGameLoop({
       rendererController = null;
       attachedCanvas = null;
     };
-  }, [canvasRef, minimapRef, perfCanvasRef, hubRef, terrainRef, tickRef, renderStateRef, settingsRef, npcsRef, npcMarkersRef, pausedRef]);
+  }, [canvasRef, minimapRef, perfCanvasRef, hubRef, terrainRef, tickRef, renderStateRef, settingsRef, npcsRef, npcMarkersRef, langRef, pausedRef]);
 
   return { fps, pingMs, perf };
 }

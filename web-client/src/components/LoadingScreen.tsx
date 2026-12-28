@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { getSavedLang, subscribeServerLocale, t, tServer } from "../i18n/uiText";
+import { getSavedLang, subscribeServerLocale, t, tServer, type UiLang } from "../i18n/uiText";
 
 interface Props {
   /** 0..1, or null for an indeterminate bar. */
   progress: number | null;
   label: string;
+  lang?: UiLang;
   /** When true the screen fades out; `onHidden` fires after the fade. */
   done?: boolean;
   onHidden?: () => void;
@@ -32,8 +33,7 @@ const FALLBACK_TIPS = {
   ],
 };
 
-function loreTips(): string[] {
-  const lang = getSavedLang();
+function loreTips(lang: UiLang): string[] {
   const tips: string[] = [];
   for (let i = 1; i <= 40; i++) {
     const key = `loc.lore.lre${String(i).padStart(3, "0")}.body`;
@@ -46,6 +46,7 @@ function loreTips(): string[] {
 export const LoadingScreen = memo(function LoadingScreen({
   progress,
   label,
+  lang,
   done = false,
   onHidden,
   overlay = false,
@@ -54,12 +55,16 @@ export const LoadingScreen = memo(function LoadingScreen({
   onCancel,
   stageHint,
 }: Props) {
-  const [tips, setTips] = useState(loreTips);
+  const activeLang = lang ?? getSavedLang();
+  const [tips, setTips] = useState(() => loreTips(activeLang));
   const [tipIdx, setTipIdx] = useState(() => Math.floor(Math.random() * 1000));
   const [artIdx, setArtIdx] = useState(0);
   const [artLoaded, setArtLoaded] = useState(false);
 
-  useEffect(() => subscribeServerLocale(() => setTips(loreTips())), []);
+  useEffect(() => {
+    setTips(loreTips(activeLang));
+    return subscribeServerLocale(() => setTips(loreTips(activeLang)));
+  }, [activeLang]);
 
   useEffect(() => {
     const id = window.setInterval(() => setTipIdx((i) => i + 1), TIP_SECONDS * 1000);
@@ -135,8 +140,8 @@ export const LoadingScreen = memo(function LoadingScreen({
             <div className="error-banner loading-error-banner" role="alert">
               <span>{error}</span>
               <div className="inline-icon-row">
-                {onRetry && <button type="button" className="btn btn-sm" onClick={onRetry}>{t(getSavedLang(), "retry")}</button>}
-                {onCancel && <button type="button" className="btn btn-sm" onClick={onCancel}>{t(getSavedLang(), "cancel")}</button>}
+                {onRetry && <button type="button" className="btn btn-sm" onClick={onRetry}>{t(activeLang, "retry")}</button>}
+                {onCancel && <button type="button" className="btn btn-sm" onClick={onCancel}>{t(activeLang, "cancel")}</button>}
               </div>
             </div>
           )}

@@ -138,7 +138,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(68,54,44,0.42)",
     shallowWaterEdge: "rgba(46,72,78,0.42)",
     runePulse: "rgba(217,106,48,0.26)",
-    ambientLight: "rgb(138,132,126)",
+    ambientLight: "rgb(190,182,174)",
   },
   glass_march: {
     keyLight: "rgba(232,148,74,0.17)",
@@ -152,7 +152,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(90,62,40,0.44)",
     shallowWaterEdge: "rgba(64,82,76,0.38)",
     runePulse: "rgba(224,154,67,0.28)",
-    ambientLight: "rgb(148,136,122)",
+    ambientLight: "rgb(200,186,168)",
   },
   frost: {
     keyLight: "rgba(176,226,245,0.13)",
@@ -166,7 +166,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(56,80,98,0.46)",
     shallowWaterEdge: "rgba(86,154,182,0.45)",
     runePulse: "rgba(127,212,255,0.34)",
-    ambientLight: "rgb(130,140,148)",
+    ambientLight: "rgb(182,194,204)",
   },
   fen: {
     keyLight: "rgba(148,186,96,0.10)",
@@ -180,7 +180,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(48,62,46,0.45)",
     shallowWaterEdge: "rgba(68,108,74,0.50)",
     runePulse: "rgba(143,230,74,0.30)",
-    ambientLight: "rgb(118,128,112)",
+    ambientLight: "rgb(168,180,160)",
   },
   chasm: {
     keyLight: "rgba(172,110,236,0.14)",
@@ -194,7 +194,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(66,46,96,0.48)",
     shallowWaterEdge: "rgba(92,64,132,0.44)",
     runePulse: "rgba(177,112,245,0.36)",
-    ambientLight: "rgb(112,96,124)",
+    ambientLight: "rgb(162,144,178)",
   },
   keep: {
     keyLight: "rgba(156,192,220,0.11)",
@@ -208,7 +208,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(62,66,78,0.48)",
     shallowWaterEdge: "rgba(44,72,88,0.44)",
     runePulse: "rgba(62,166,191,0.28)",
-    ambientLight: "rgb(124,126,138)",
+    ambientLight: "rgb(176,178,192)",
   },
   caldera: {
     keyLight: "rgba(245,122,46,0.18)",
@@ -222,7 +222,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(92,50,34,0.46)",
     shallowWaterEdge: "rgba(148,72,34,0.44)",
     runePulse: "rgba(245,122,46,0.34)",
-    ambientLight: "rgb(122,102,94)",
+    ambientLight: "rgb(176,154,144)",
   },
   crypt: {
     keyLight: "rgba(96,178,148,0.10)",
@@ -236,7 +236,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(38,54,64,0.48)",
     shallowWaterEdge: "rgba(36,88,82,0.48)",
     runePulse: "rgba(46,176,138,0.30)",
-    ambientLight: "rgb(104,102,122)",
+    ambientLight: "rgb(156,154,180)",
   },
   spear_pass: {
     keyLight: "rgba(210,184,132,0.12)",
@@ -250,7 +250,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(70,68,66,0.46)",
     shallowWaterEdge: "rgba(58,76,92,0.42)",
     runePulse: "rgba(199,154,76,0.28)",
-    ambientLight: "rgb(134,132,136)",
+    ambientLight: "rgb(188,184,190)",
   },
   hub: {
     keyLight: "rgba(240,194,82,0.16)",
@@ -264,7 +264,7 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(116,94,60,0.46)",
     shallowWaterEdge: "rgba(58,92,98,0.42)",
     runePulse: "rgba(240,194,82,0.30)",
-    ambientLight: "rgb(168,154,136)",
+    ambientLight: "rgb(214,200,180)",
   },
 };
 

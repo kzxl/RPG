@@ -1,10 +1,16 @@
 import { useRef, useState } from "react";
 import { Flame, FlaskConical, Hammer, Lock, Sparkles, Trash2, Unlock, X } from "lucide-react";
-import { api, ApiError } from "../api/client";
+import { api } from "../api/client";
 import type { CatalogResponse, CrucibleActionResponse, InventoryAndBuildSnapshot } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
+import {
+  getComponentDescription,
+  getComponentDisplayName,
+  getCrucibleOutcomeLabel,
+  getMaterialDisplayName,
+} from "../game/displayNames";
 import { useDialogA11y } from "../hooks/useDialogA11y";
-import { t, type UiLang } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, t, type UiLang } from "../i18n/uiText";
 
 interface Props {
   instanceId: string;
@@ -24,23 +30,8 @@ const MATERIAL_IDS = [
   { id: "MAT_VOIDESSENCE", family: "VoidEssence" },
 ] as const;
 
-const MATERIAL_LABELS: Record<string, Record<UiLang, string>> = {
-  MAT_IRONSHARD: { en: "Iron Shard", vi: "Mảnh Sắt" },
-  MAT_ASHHIDE: { en: "Ash Hide", vi: "Da Tro" },
-  MAT_FALLGLASSDUST: { en: "Fallglass Dust", vi: "Bụi Thủy Tinh Tro" },
-  MAT_VOIDESSENCE: { en: "Void Essence", vi: "Tinh Chất Hư Không" },
-  MAT_ASH_SLAG: { en: "Ash Slag", vi: "Xỉ Tro" },
-};
-
-const FAMILY_LABELS: Record<string, Record<UiLang, string>> = {
-  IronShard: { en: "Iron Shard", vi: "Mảnh Sắt" },
-  AshHide: { en: "Ash Hide", vi: "Da Tro" },
-  FallglassDust: { en: "Fallglass Dust", vi: "Bụi Thủy Tinh Tro" },
-  VoidEssence: { en: "Void Essence", vi: "Tinh Chất Hư Không" },
-};
-
 function matLabel(id: string, lang: UiLang): string {
-  return MATERIAL_LABELS[id]?.[lang] ?? id;
+  return getMaterialDisplayName(id, lang);
 }
 
 export function CrucibleDrawer({
@@ -65,7 +56,6 @@ export function CrucibleDrawer({
   const mastery = build.materialMastery ?? [];
   const unlocked = new Set(build.unlockedBlueprintIds ?? []);
   const recipes = catalog?.crucibleRecipes ?? [];
-  const compMap = new Map((catalog?.components ?? []).map((c) => [c.id, c]));
 
   const slotCounts = slots.reduce<Record<string, number>>((acc, id) => {
     acc[id] = (acc[id] ?? 0) + 1;
@@ -92,9 +82,9 @@ export function CrucibleDrawer({
       const res = await api.experimentCrucible(instanceId, slots);
       setOutcome(res);
       setSlots([]);
-      onBuildUpdated(res.build, res.message);
+      onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t(lang, "crucibleFailed"));
+      setError(formatApiError(lang, err, "crucibleFailed"));
     } finally {
       setBusy(false);
     }
@@ -106,9 +96,9 @@ export function CrucibleDrawer({
     setError(null);
     try {
       const res = await api.craftCrucibleBlueprint(instanceId, blueprintId);
-      onBuildUpdated(res.build, res.message);
+      onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t(lang, "crucibleFailed"));
+      setError(formatApiError(lang, err, "crucibleFailed"));
     } finally {
       setBusy(false);
     }
@@ -156,7 +146,7 @@ export function CrucibleDrawer({
                 return (
                   <div key={id} className="crucible-mastery-card">
                     <div className="drawer-section-head">
-                      <strong className="small-label">{FAMILY_LABELS[family]?.[lang] ?? family}</strong>
+                      <strong className="small-label">{matLabel(id, lang)}</strong>
                       <span className="badge tabular">R{rank}/5</span>
                     </div>
                     <div className="vital-track">
@@ -240,8 +230,8 @@ export function CrucibleDrawer({
 
             {outcome && (
               <div className={`crucible-outcome-box outcome-${outcome.outcome.toLowerCase()}`}>
-                <strong className="small-label">{outcome.outcome}</strong>
-                <span className="small-label">{outcome.message}</span>
+                <strong className="small-label">{getCrucibleOutcomeLabel(outcome.outcome, lang)}</strong>
+                <span className="small-label">{formatStatusToast(lang, outcome.messageStructured, outcome.message)}</span>
                 {outcome.matchedMaterials > 0 && (
                   <span className="tiny-label tabular muted">
                     {t(lang, "matchedLabel")}: {outcome.matchedMaterials}
@@ -258,7 +248,8 @@ export function CrucibleDrawer({
             <div className="crucible-recipe-grid">
               {recipes.map((recipe) => {
                 const isUnlocked = unlocked.has(recipe.blueprintId);
-                const comp = compMap.get(recipe.resultComponentId);
+                const compName = getComponentDisplayName(recipe.resultComponentId, catalog, lang);
+                const compDesc = getComponentDescription(recipe.resultComponentId, catalog, lang);
                 const reqMap = recipe.requiredMaterials.reduce<Record<string, number>>((acc, id) => {
                   acc[id] = (acc[id] ?? 0) + 1;
                   return acc;
@@ -273,14 +264,14 @@ export function CrucibleDrawer({
                         <img
                           className="item-icon"
                           src={getImageUrlForAsset("component", recipe.resultComponentId)}
-                          alt={comp?.name ?? recipe.resultComponentId}
+                          alt={compName}
                         />
                         <div>
-                          <div className="slot-item-name">
-                            {isUnlocked ? (comp?.name ?? recipe.resultComponentId) : t(lang, "lockedBlueprint")}
+                          <div className="slot-item-name" title={isUnlocked ? compName : undefined}>
+                            {isUnlocked ? compName : t(lang, "lockedBlueprint")}
                           </div>
                           <div className="tiny-label muted tabular">
-                            {recipe.blueprintId} · {t(lang, "rankReq")} R{recipe.requiredMasteryRank}
+                            {t(lang, "rankReq")} R{recipe.requiredMasteryRank}
                           </div>
                         </div>
                       </div>
@@ -289,6 +280,7 @@ export function CrucibleDrawer({
 
                     {isUnlocked ? (
                       <>
+                        {compDesc && <div className="tiny-label muted">{compDesc}</div>}
                         <div className="crucible-req-row">
                           {Object.entries(reqMap).map(([id, need]) => {
                             const have = stash[id] ?? 0;
@@ -302,8 +294,8 @@ export function CrucibleDrawer({
                         <div className="crucible-preview-strip">
                           <strong>{t(lang, "forgePreview")}</strong>
                           {Object.entries(reqMap).map(([id, need]) => <span key={id} className="badge tabular">{t(lang, "forgeCost")}: {matLabel(id, lang)} {need} · {t(lang, "forgeOwned")}: {stash[id] ?? 0}</span>)}
-                          <span className="tiny-label">{t(lang, "forgeTarget")}: {comp?.name ?? recipe.resultComponentId}</span>
-                          <span className="tiny-label">{t(lang, "forgeOutcome")}: {comp?.name ?? recipe.resultComponentId}</span>
+                          <span className="tiny-label">{t(lang, "forgeTarget")}: {compName}</span>
+                          <span className="tiny-label">{t(lang, "forgeOutcome")}: {compName}</span>
                           {!canAfford && <span className="danger-text">{t(lang, "forgeInsufficient")}</span>}
                           {!rankOk && <span className="danger-text">{t(lang, "forgeMasteryRequired")}</span>}
                         </div>

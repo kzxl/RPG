@@ -1,4 +1,5 @@
 import type { MapTerrainSnapshot, NpcDto, Vec2Dto, WorldTickSnapshot } from "../api/types";
+import { t, type UiLang } from "../i18n/uiText";
 import { getGameSettings, type GameSettings } from "./gameSettings";
 import { flushWorldUiOverlay, renderEntityLayer } from "./render/entityLayer";
 import { renderLightingLayer } from "./render/lightingLayer";
@@ -7,17 +8,12 @@ import {
   ISO_HALF_W,
   createRenderState,
   decodeBase64Bytes,
-  findInteractiveHitboxAtScreen,
-  findLootHitboxAtScreen,
-  findMonsterAtWorld,
-  findNpcAtWorld,
   getCameraCenter,
-  hitTestRect,
   predictPlayerPosition,
+  pickAt,
+  refreshHover,
   screenToWorld,
   worldToScreen,
-  type InteractiveHitbox,
-  type LootHitbox,
   type RenderState,
 } from "./render/isoMath";
 import { renderLootLayer } from "./render/lootLayer";
@@ -36,16 +32,12 @@ export {
   ISO_HALF_W,
   createRenderState,
   decodeBase64Bytes,
-  findInteractiveHitboxAtScreen,
-  findLootHitboxAtScreen,
-  findMonsterAtWorld,
-  findNpcAtWorld,
   getCameraCenter,
-  hitTestRect,
   screenToWorld,
   worldToScreen,
+  pickAt,
 };
-export type { InteractiveHitbox, LootHitbox, RenderState };
+export type { RenderState };
 
 export function renderArena(
   ctx: CanvasRenderingContext2D,
@@ -59,8 +51,11 @@ export function renderArena(
   settingsOverride?: GameSettings,
   npcs: readonly NpcDto[] = [],
   npcQuestMarkers?: Readonly<Record<string, string>>,
-  uiOverlayCtx?: CanvasRenderingContext2D | null
+  uiOverlayCtx?: CanvasRenderingContext2D | null,
+  lang: UiLang = "en"
 ): void {
+  state.pickBoxes.length = 0;
+  state.worldLabels.length = 0;
   const settings = settingsOverride ?? getGameSettings();
   if (state.lastSeed !== terrain?.areaSeed || state.smoothZoom === null) state.smoothZoom = settings.cameraZoom;
   else {
@@ -80,14 +75,12 @@ export function renderArena(
   ctx.fillRect(0, 0, width, height);
 
   if (!terrain || !tick) {
-    state.lootHitboxes = [];
-    state.interactiveHitboxes = [];
-    state.exitPortalHitbox = null;
     const theme = getCanvasTheme();
     ctx.fillStyle = theme.textMuted;
     ctx.font = CANVAS_FONTS.display(15, 600);
     ctx.textAlign = "center";
-    ctx.fillText("Connecting to world instance...", width * 0.5, height * 0.5);
+    ctx.fillText(t(lang, "connectingWorldInstance"), width * 0.5, height * 0.5);
+    refreshHover(state);
     return;
   }
 
@@ -102,9 +95,6 @@ export function renderArena(
     state.smoothOthers.clear();
     state.hoveredTargetId = null;
     state.selectedTargetId = null;
-    state.lootHitboxes = [];
-    state.interactiveHitboxes = [];
-    state.exitPortalHitbox = null;
     state.vfx = new SkillVfxSystem();
     state.anim = new EntityAnimator();
     state.motionFx = new MotionFx();
@@ -216,16 +206,17 @@ export function renderArena(
 
   const vfxShakeX = state.vfx.shake.x * settings.screenShake;
   const vfxShakeY = state.vfx.shake.y * settings.screenShake;
+  state.pickOffset = { x: vfxShakeX, y: vfxShakeY };
   ctx.save();
   ctx.translate(vfxShakeX, vfxShakeY);
-  renderTerrainLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, halfW, halfH, pal, tilesetKey, npcs, w2s);
+  renderTerrainLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, halfW, halfH, pal, tilesetKey, npcs, w2s, lang);
   renderClientDecor(ctx,width,height,elapsed,terrain,state.decodedTiles,cam,zoom,w2s);
   const toScreen = (p: Vec2Dto) => w2s(p, cam);
   pixelFx.loop("portal", settings.vfxLevel !== "low" && tick.isExitUnlocked ? terrain.exitPortalPosition : null);
   pixelFx.update(dt);
   pixelFx.draw(ctx, toScreen, zoom, "ground");
-  renderLootLayer(ctx, tick, state, settings, cam, w2s, dt);
-  renderEntityLayer(ctx, width, height, simDt, elapsed, tick, state, settings, cam, halfW, halfH, pal, npcs, npcQuestMarkers, w2s, terrain, true);
+  renderLootLayer(ctx, tick, state, settings, cam, w2s, dt, lang);
+  renderEntityLayer(ctx, width, height, simDt, elapsed, tick, state, settings, cam, halfW, halfH, pal, npcs, npcQuestMarkers, w2s, terrain, true, lang);
   pixelFx.draw(ctx, toScreen, zoom, "overlay");
   renderLightingLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
   renderAtmosphereLayer(ctx,width,height,elapsed,terrain,settings,cam);
@@ -240,4 +231,5 @@ export function renderArena(
     flushWorldUiOverlay(ctx, width, height, tick, state, settings, cam, w2s);
   }
   ctx.restore();
+  refreshHover(state);
 }

@@ -17,6 +17,7 @@ import type {
   PartyStateDto,
   PendingPayoutDto,
   StashItemDto,
+  StatusToastArgDto,
   SwitchChannelResponse,
   UserProfileDto,
   LiveEventDto,
@@ -38,13 +39,24 @@ export interface ProblemDetailsError {
   title?: string;
   detail?: string;
   status?: number;
+  errorKey?: string;
+  errorArgs?: StatusToastArgDto[] | null;
 }
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  errorKey?: string;
+  errorArgs?: StatusToastArgDto[] | null;
+  constructor(
+    message: string,
+    status: number,
+    errorKey?: string,
+    errorArgs?: StatusToastArgDto[] | null
+  ) {
     super(message);
     this.status = status;
+    this.errorKey = errorKey;
+    this.errorArgs = errorArgs;
   }
 }
 
@@ -146,13 +158,25 @@ async function request<T>(
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let errorKey: string | undefined;
+    let errorArgs: StatusToastArgDto[] | null | undefined;
     try {
       const problem = (await res.json()) as ProblemDetailsError;
       message = problem.detail || problem.title || message;
+      if (typeof problem.errorKey === "string" && problem.errorKey.length > 0) {
+        errorKey = problem.errorKey;
+      }
+      if (Array.isArray(problem.errorArgs)) {
+        errorArgs = problem.errorArgs;
+      }
     } catch {
       // ignore non-JSON error bodies
     }
-    throw new ApiError(message, res.status);
+    if (!errorKey) {
+      if (res.status === 429) errorKey = "err.rate_limited";
+      else if (res.status === 503) errorKey = "err.maintenance";
+    }
+    throw new ApiError(message, res.status, errorKey, errorArgs);
   }
 
   if (res.status === 204 || res.status === 205 || res.headers.get("content-length") === "0") {

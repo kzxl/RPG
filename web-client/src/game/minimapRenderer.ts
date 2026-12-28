@@ -3,6 +3,8 @@ import { classifyGroundLoot } from "./lootFilter";
 import { decodeBase64Bytes } from "./render/isoMath";
 import { CANVAS_FONTS, getCanvasTheme } from "./render/themeTokens";
 
+export const SIGHT_RADIUS = 13.5;
+
 let cachedSeed = -1;
 let cachedTiles: Uint8Array | null = null;
 let cachedExploredB64: string | null = null;

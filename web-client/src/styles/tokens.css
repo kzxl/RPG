@@ -87,6 +87,9 @@
   --z-local-badge: 6;
   --shadow-panel: 0 4px 16px rgba(0, 0, 0, 0.55);
   --surface-measure-max: 1180px;
+  --hud-scale: 1;
+  --hud-clearance: calc(24px + 124px * var(--hud-scale));
+  --hud-half-width: calc(405px * var(--hud-scale));
   --drawer-max-h-720: calc(100vh - 96px);
 
   /* Motion */

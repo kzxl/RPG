@@ -56,11 +56,11 @@ describe("performance telemetry", () => {
 });
 
 describe("isoMath coordinate transforms", () => {
-  it("round-trips world -> screen -> world accurately", () => {
+  it.each([0.7, 1.4, 2.0])("round-trips world -> screen -> world accurately at zoom %s", (zoom) => {
     const cam = { x: 14.5, y: 22.25 };
     const world = { x: 19.75, y: 17.5 };
-    const screen = worldToScreen(world, cam, 1280, 720, 1.15, 0.5);
-    const back = screenToWorld(screen.x, screen.y, cam, 1280, 720, 1.15, 0.5);
+    const screen = worldToScreen(world, cam, 1280, 720, zoom, 0.5);
+    const back = screenToWorld(screen.x, screen.y, cam, 1280, 720, zoom, 0.5);
     expect(back.x).toBeCloseTo(world.x, 5);
     expect(back.y).toBeCloseTo(world.y, 5);
   });
@@ -235,9 +235,10 @@ describe("prop rendering and map DTO additions", () => {
       expect(state.brokenBreakableIds.size).toBe(0);
       expect(state.debrisParticles.length).toBe(0);
 
-      // Lower-depth monster (x=1,y=1 -> 10,10) must draw before higher-depth player (x=5,y=5 -> 50,50).
-      const mobIdx = callOrder.findIndex((c) => c === "arc:10,10");
-      const heroIdx = callOrder.findIndex((c) => c === "arc:50,50");
+      // Lower-depth monster (x=1,y=1 -> foot y=10+5*z, r=19*z) must draw before higher-depth player (x=5,y=5 -> foot y=50+5*z, r=12*z).
+      const z = DEFAULT_GAME_SETTINGS.cameraZoom;
+      const mobIdx = callOrder.findIndex((c) => c === `arc:10,${(10 + (5 - 19) * z).toFixed(0)}`);
+      const heroIdx = callOrder.findIndex((c) => c === `arc:50,${(50 + (5 - 12) * z).toFixed(0)}`);
       expect(mobIdx).toBeGreaterThanOrEqual(0);
       expect(heroIdx).toBeGreaterThan(mobIdx);
 
@@ -295,7 +296,12 @@ describe("prop rendering and map DTO additions", () => {
 
       renderEntityLayer(ctx, 400, 300, 0.016, 1, tick, state, settings, { x: 0, y: 0 }, 32, 16, pal, [], undefined, w2s);
 
-      const bodyIdx = ["arc:10,10", "arc:50,50", "arc:80,80"].map((key) => callOrder.lastIndexOf(key));
+      const z = settings.cameraZoom;
+      const bodyIdx = [
+        `arc:10,${(10 + (5 - 19) * z).toFixed(0)}`,
+        `arc:50,${(50 + (5 - 12) * z).toFixed(0)}`,
+        `arc:80,${(80 + (5 - 19) * z).toFixed(0)}`,
+      ].map((key) => callOrder.lastIndexOf(key));
       for (const idx of bodyIdx) expect(idx).toBeGreaterThanOrEqual(0);
       const hpBarIdx = callOrder.map((c, i) => (c === "fillRect:h6" ? i : -1)).filter((i) => i >= 0);
       expect(hpBarIdx.length).toBe(4); // background + fill for each of the two monsters
@@ -379,7 +385,12 @@ describe("prop rendering and map DTO additions", () => {
       callOrder.push("post-pass"); // stands in for overlay pixelFx / lighting / atmosphere
       flushWorldUiOverlay(ctx, 400, 300, tick, state, settings, { x: 0, y: 0 }, w2s);
 
-      const bodyIdx = ["arc:10,10", "arc:50,50", "arc:80,80"].map((key) => callOrder.lastIndexOf(key));
+      const z = settings.cameraZoom;
+      const bodyIdx = [
+        `arc:10,${(10 + (5 - 19) * z).toFixed(0)}`,
+        `arc:50,${(50 + (5 - 12) * z).toFixed(0)}`,
+        `arc:80,${(80 + (5 - 19) * z).toFixed(0)}`,
+      ].map((key) => callOrder.lastIndexOf(key));
       for (const idx of bodyIdx) expect(idx).toBeGreaterThanOrEqual(0);
       const postIdx = callOrder.indexOf("post-pass");
       expect(postIdx).toBeGreaterThan(Math.max(...bodyIdx));
@@ -589,6 +600,71 @@ describe("SkillVfxSystem & VFX theme tokens", () => {
       expect(color).toMatch(hex6);
     }
     const theme=getCanvasTheme(); for(const key of ["tileRoad","tileSanctum","tileShallowWater","frostGlow","acidGlow","chasmGlow","ambushBeacon"] as const) expect(theme[key]).toMatch(hex6);
+  });
+
+  it("keeps both Pixi world sprite bounds aligned through shrinking, growing, and DPR changes", async () => {
+    const { Application, CanvasSource, Sprite, Texture } = await import("pixi.js");
+    const { createPixiWorldRenderer } = await import("../game/render/pixiWorldRenderer");
+    type PixiApplication = InstanceType<typeof Application>;
+    class TestCanvas {
+      width = 0;
+      height = 0;
+      style = {};
+      getContext = vi.fn(() => null);
+      setAttribute = vi.fn();
+      addEventListener = vi.fn();
+      removeEventListener = vi.fn();
+      remove = vi.fn();
+    }
+    const stagingCanvas = new TestCanvas();
+    const hostCanvas = new TestCanvas();
+    const glCanvas = new TestCanvas();
+    const createCanvas = vi.fn()
+      .mockReturnValueOnce({ ...stagingCanvas, getContext: () => ({}) })
+      .mockImplementation(() => new TestCanvas());
+    vi.stubGlobal("HTMLCanvasElement", TestCanvas);
+    vi.stubGlobal("document", { createElement: createCanvas });
+    const init = vi.spyOn(Application.prototype, "init").mockImplementation(async function (this: PixiApplication) {
+      this.renderer = { canvas: glCanvas, resolution: 1, resize: vi.fn(), destroy: vi.fn() } as unknown as PixiApplication["renderer"];
+    });
+    const destroy = vi.spyOn(Application.prototype, "destroy").mockImplementation(function (this: PixiApplication) {
+      this.stage.destroy({ children: true });
+    });
+    let renderer: Awaited<ReturnType<typeof createPixiWorldRenderer>> | undefined;
+    try {
+      renderer = await createPixiWorldRenderer(hostCanvas as unknown as HTMLCanvasElement, 1920, 1080, 1, vi.fn());
+      const app = init.mock.instances[0] as PixiApplication;
+      const sprites = app.stage.children.flatMap((child) => child.children).filter((child) => child instanceof Sprite);
+      expect(sprites).toHaveLength(2);
+      expect(sprites[0].texture).toBeInstanceOf(Texture);
+      expect(sprites[0].texture.source).toBeInstanceOf(CanvasSource);
+      expect(sprites[1].texture).toBe(sprites[0].texture);
+      const checkBounds = (width: number, height: number) => {
+        for (const sprite of sprites) {
+          expect(sprite.bounds.width).toBe(width);
+          expect(sprite.bounds.height).toBe(height);
+          expect(sprite.scale.x).toBe(1);
+          expect(sprite.scale.y).toBe(1);
+        }
+      };
+      // Prime the real Pixi bounds cache, just as a rendered frame does.
+      checkBounds(1920, 1080);
+      for (const [width, height, dpr] of [[1366, 768, 1], [1920, 1080, 1], [1920, 1080, 2], [1366, 768, 2], [1920, 1080, 1]]) {
+        // A null host context exits after the production resize path, avoiding GPU rendering.
+        renderer.render({ width, height, dpr, dt: 0, elapsed: 0, terrain: null, tick: null,
+          state: createRenderState(), settings: DEFAULT_GAME_SETTINGS, npcs: [] });
+        checkBounds(width, height);
+        expect(sprites[0].texture.source.pixelWidth).toBe(width * dpr);
+        expect(sprites[0].texture.source.pixelHeight).toBe(height * dpr);
+        expect(hostCanvas.width).toBe(width * dpr);
+        expect(hostCanvas.height).toBe(height * dpr);
+      }
+    } finally {
+      renderer?.dispose();
+      init.mockRestore();
+      destroy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("selects WebGL2 or Canvas2D renderer backend cleanly based on preset and capability", () => {

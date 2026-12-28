@@ -33,6 +33,11 @@
   letter-spacing: 0.04em;
   color: var(--text-gold);
   text-shadow: var(--text-shadow-display);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .boss-hp-text {
@@ -109,9 +114,13 @@
 .boss-cast-label {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  padding: 0 6px;
+  line-height: 15px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -625,9 +634,9 @@
 }
 
 .hud-area-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.18;
+  overflow-wrap: break-word;
 }
 
 .hud-badge-strip {
@@ -648,6 +657,7 @@
   border-top: none;
   border-left: 2px solid var(--border-gold);
   padding: 4px 12px 5px 9px;
+  max-width: 100%;
   background: linear-gradient(90deg, rgba(10, 9, 8, 0.70) 0%, rgba(10, 9, 8, 0.22) 82%, rgba(10, 9, 8, 0) 100%);
   display: flex;
   flex-direction: column;
@@ -658,6 +668,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  min-width: 0;
   padding: 0;
   background: transparent;
   border: none;
@@ -669,12 +681,15 @@
   text-shadow: var(--text-shadow-hud);
   cursor: var(--cursor-pointer), pointer;
   text-align: left;
+  overflow-wrap: break-word;
 }
 
 .hud-quest-btn {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-width: 100%;
+  min-width: 0;
   padding: 1px 2px;
   text-align: left;
   background: transparent;

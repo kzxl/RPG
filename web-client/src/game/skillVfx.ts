@@ -1,3 +1,4 @@
+import { projectGroundRadius } from "./render/isoMath";
 import type { Vec2Dto, VisualPingDto } from "../api/types";
 import { playImpact } from "./gameAudio";
 import { pixelFx } from "./render/pixelFx";
@@ -6,8 +7,7 @@ import { DAMAGE_LIGHT_COLORS, VFX_ACCENTS, VFX_ARCANE_PALETTE, VFX_PALETTES, typ
 // Mirrors ISO_HALF_W / ISO_HALF_H in isoRenderer (kept local to avoid a circular import).
 const HW = 32;
 const HH = 16;
-const ISO_RX = HW * Math.SQRT2;
-const ISO_RY = HH * Math.SQRT2;
+const { rx: ISO_RX, ry: ISO_RY } = projectGroundRadius(1, HW, HH);
 const TAU = Math.PI * 2;
 
 interface P {
@@ -25,6 +25,54 @@ const ROT = VFX_ACCENTS.rot;
 /** World meters → isometric pixel space (screen = iso - iso(camera) + viewport anchor). */
 export function iso(w: Vec2Dto): P {
   return { x: (w.x - w.y) * HW, y: (w.x + w.y) * HH };
+}
+
+/** Caps per-target visual effects to at most `cap` targets, falling back to the primary cast center. */
+export function capImpactTargets<T>(hitTargets: readonly T[], fallback: T, cap = 6): T[] {
+  return hitTargets.length > 0 ? hitTargets.slice(0, cap) : [fallback];
+}
+
+/** World-space corners of a constant-width line corridor matching SkillExecutor.SelectTargets (along in [-backTail, length]). */
+export function chaosWaveCorridorCorners(
+  origin: Vec2Dto,
+  aim: Vec2Dto,
+  lengthMeters: number,
+  widthMeters: number,
+  backTailMeters = 0.5
+): { a0: Vec2Dto; a1: Vec2Dto; b0: Vec2Dto; b1: Vec2Dto } {
+  let dx = aim.x - origin.x;
+  let dy = aim.y - origin.y;
+  const len = Math.hypot(dx, dy);
+  if (len > 1e-4) { dx /= len; dy /= len; } else { dx = 1; dy = 0; }
+  const halfW = Math.max(0.5, widthMeters * 0.5);
+  const px = -dy * halfW;
+  const py = dx * halfW;
+  return {
+    a0: { x: origin.x - dx * backTailMeters - px, y: origin.y - dy * backTailMeters - py },
+    a1: { x: origin.x - dx * backTailMeters + px, y: origin.y - dy * backTailMeters + py },
+    b0: { x: origin.x + dx * lengthMeters - px, y: origin.y + dy * lengthMeters - py },
+    b1: { x: origin.x + dx * lengthMeters + px, y: origin.y + dy * lengthMeters + py },
+  };
+}
+
+/** World-space polygon vertices `[origin, ...arc]` of a ground cone sector matching SkillExecutor.SelectTargets. */
+export function acidSpraySectorPoints(
+  origin: Vec2Dto,
+  aim: Vec2Dto,
+  reachMeters: number,
+  coneAngleDegrees: number,
+  segments = 16
+): Vec2Dto[] {
+  const dx = aim.x - origin.x;
+  const dy = aim.y - origin.y;
+  const baseAngle = Math.hypot(dx, dy) > 1e-4 ? Math.atan2(dy, dx) : 0;
+  const halfAngle = (Math.max(50, coneAngleDegrees) * Math.PI) / 360;
+  const pts: Vec2Dto[] = [{ x: origin.x, y: origin.y }];
+  for (let i = 0; i <= segments; i++) {
+    const a = baseAngle - halfAngle + (2 * halfAngle * i) / segments;
+    pts.push({ x: origin.x + Math.cos(a) * reachMeters, y: origin.y + Math.sin(a) * reachMeters });
+  }
+  return pts;
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -64,7 +112,8 @@ function drawGlow(ctx: CanvasRenderingContext2D, color: string, at: P, radius: n
 
 function isoEllipse(ctx: CanvasRenderingContext2D, c: P, rMeters: number) {
   ctx.beginPath();
-  ctx.ellipse(c.x, c.y, Math.max(0.1, rMeters * ISO_RX), Math.max(0.1, rMeters * ISO_RY), 0, 0, TAU);
+  const { rx, ry } = projectGroundRadius(rMeters, HW, HH);
+  ctx.ellipse(c.x, c.y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, TAU);
 }
 
 function drawRing(ctx: CanvasRenderingContext2D, c: P, rMeters: number, color: string, width: number, alpha: number) {
@@ -180,6 +229,9 @@ interface CastInfo {
   origin: P;
   center: P;
   radius: number;
+  rangeMeters: number;
+  lineWidthMeters: number;
+  coneAngleDegrees: number;
   delay: number;
   hitIds: string[];
   hitPts: P[];
@@ -278,15 +330,23 @@ function burst(sys: SkillVfxSystem, cast: CastInfo, at: P, scale: number, sparks
 class Fireball extends Effect {
   private exploded = false;
   private impactAge = 0;
+  private readonly targets: P[];
+  constructor(sys: SkillVfxSystem, cast: CastInfo) {
+    super(sys, cast);
+    this.targets = capImpactTargets(cast.hitPts, cast.center, 6);
+  }
   get lifetime() {
-    return this.flight + 1.2;
+    return this.flight + 0.9;
   }
   private get flight() {
     return Math.max(0.05, this.cast.delay);
   }
-  private pos(): P {
+  private get r() {
+    return Math.max(1.0, this.cast.radius);
+  }
+  private posTo(target: P): P {
     const p = clamp01(this.age / this.flight);
-    const at = lerpP(this.cast.origin, this.cast.center, p);
+    const at = lerpP(this.cast.origin, target, p);
     return { x: at.x, y: at.y - 14 - Math.sin(p * Math.PI) * 22 };
   }
   update(dt: number) {
@@ -294,16 +354,24 @@ class Fireball extends Effect {
       this.impactAge += dt;
       return;
     }
-    const at = this.pos();
     const pal = this.pal;
-    this.sys.emit(this.sys.rate(160, dt), { at, colors: [pal.core, pal.mid, pal.mid, pal.dark], speed: [10, 45], life: [0.25, 0.45], size: [3, 6], sizeEnd: 0, gravity: -40, jitter: 5 });
-    this.sys.emit(this.sys.rate(40, dt), { at, colors: [VFX_ACCENTS.smokeAsh], speed: [5, 20], life: [0.5, 0.8], size: [10, 16], sizeEnd: 1.6, gravity: -28, additive: false, alpha: 0.35 });
+    const rateScale = 1 / Math.sqrt(this.targets.length);
+    for (const target of this.targets) {
+      const at = this.posTo(target);
+      this.sys.emit(this.sys.rate(140 * rateScale, dt), { at, colors: [pal.core, pal.mid, pal.mid, pal.dark], speed: [10, 45], life: [0.25, 0.45], size: [3, 6], sizeEnd: 0, gravity: -40, jitter: 5 });
+      this.sys.emit(this.sys.rate(34 * rateScale, dt), { at, colors: [VFX_ACCENTS.smokeAsh], speed: [5, 20], life: [0.45, 0.7], size: [10, 16], sizeEnd: 1.6, gravity: -28, additive: false, alpha: 0.32 });
+    }
     if (this.age >= this.flight) {
       this.exploded = true;
-      const c = this.cast.center;
-      const s = 1.3 * this.cast.power;
-      burst(this.sys, this.cast, c, s, 40);
-      this.sys.emit(14, { at: c, colors: [VFX_ACCENTS.smokeEmber, VFX_ACCENTS.smokeChar], speed: [20, 70], life: [0.7, 1.1], size: [18, 28], sizeEnd: 1.6, gravity: -24, drag: 2, additive: false, alpha: 0.5, jitter: 10 });
+      const sparks = Math.max(14, Math.round(40 / Math.sqrt(this.targets.length)));
+      for (let i = 0; i < this.targets.length; i++) {
+        const c = this.targets[i];
+        const s = (i === 0 ? 1.25 : 0.9) * this.cast.power;
+        burst(this.sys, this.cast, c, s, sparks);
+        if (i === 0) {
+          this.sys.emit(14, { at: c, colors: [VFX_ACCENTS.smokeEmber, VFX_ACCENTS.smokeChar], speed: [20, 70], life: [0.55, 0.85], size: [18, 28], sizeEnd: 1.6, gravity: -24, drag: 2, additive: false, alpha: 0.45, jitter: 10 });
+        }
+      }
       this.sys.impact(this.cast, 1);
     }
   }
@@ -311,21 +379,27 @@ class Fireball extends Effect {
     const pal = this.pal;
     const pw = this.cast.power;
     if (!this.exploded) {
-      const at = this.pos();
       const pop = 1 + 1.2 * Math.max(0, 1 - this.age / 0.08);
       const pulse = 1 + 0.12 * Math.sin(this.age * 40);
-      drawGlow(ctx, pal.mid, at, 95 * pw, 0.22);
-      drawGlow(ctx, pal.mid, at, 22 * pw * pop * pulse, 1);
-      drawGlow(ctx, pal.core, at, 10 * pw * pop, 1);
+      for (const target of this.targets) {
+        const at = this.posTo(target);
+        drawGlow(ctx, pal.mid, at, 85 * pw, 0.2);
+        drawGlow(ctx, pal.mid, at, 20 * pw * pop * pulse, 1);
+        drawGlow(ctx, pal.core, at, 9 * pw * pop, 1);
+      }
       return;
     }
     const c = this.cast.center;
-    drawGlow(ctx, pal.mid, c, 130 * pw, 0.55 * (1 - clamp01(this.impactAge / 0.45)));
+    drawGlow(ctx, pal.mid, c, 130 * pw, 0.5 * (1 - clamp01(this.impactAge / 0.42)));
     const t = clamp01(this.impactAge / 0.32);
     if (t < 1) {
       const e = easeOut(t);
-      drawRing(ctx, c, (0.35 + 1.8 * e) * pw, pal.mid, 6 - 5 * t, 1 - t);
-      drawRing(ctx, c, (0.2 + 1.2 * e) * pw, pal.core, 2, 0.6 * (1 - t));
+      const strokeBoost = this.cast.crit ? 1.2 : 1;
+      drawRing(ctx, c, this.r * e, pal.mid, (6 - 5 * t) * strokeBoost, 1 - t);
+      drawRing(ctx, c, this.r * 0.65 * e, pal.core, 2, 0.6 * (1 - t));
+      for (let i = 1; i < this.targets.length; i++) {
+        drawRing(ctx, this.targets[i], 0.9 * e, pal.mid, 3 - 2 * t, 0.85 * (1 - t));
+      }
     }
   }
 }
@@ -355,7 +429,7 @@ class IceNova extends Effect {
     const pal = this.pal;
     const floor = 1 - this.phase(0.25, 0.85);
     drawDisc(ctx, c, this.r, pal.mid, 0.2 * floor, true);
-    drawRing(ctx, c, this.r * 0.98, pal.core, 1.5, 0.35 * floor);
+    drawRing(ctx, c, this.r, pal.core, 1.5, 0.35 * floor);
     drawGlow(ctx, pal.mid, c, this.r * ISO_RX * 1.2, 0.3 * (1 - this.phase(0, 0.5)));
     const t = this.phase(0, 0.28);
     if (t < 1) {
@@ -421,8 +495,8 @@ class LightningBolt extends Effect {
 }
 
 class PoisonCloud extends Effect {
-  private static readonly Duration = 4;
-  readonly lifetime = PoisonCloud.Duration + 1.6;
+  private static readonly EmitDuration = 0.22;
+  readonly lifetime = 0.62;
   private started = false;
   private get r() {
     return Math.max(1.5, this.cast.radius);
@@ -431,32 +505,32 @@ class PoisonCloud extends Effect {
     const c = this.cast.center;
     if (!this.started) {
       this.started = true;
-      this.sys.emit(18, { at: c, colors: [TOXIC, ROT], speed: [this.r * ISO_RX * 1.5, this.r * ISO_RX * 2.2], flat: true, life: [0.6, 0.8], size: [26, 40], sizeEnd: 1.5, drag: 3, additive: false, alpha: 0.4 });
+      this.sys.emit(20, { at: c, colors: [TOXIC, ROT], speed: [this.r * ISO_RX * 1.8, this.r * ISO_RX * 2.5], flat: true, life: [0.35, 0.52], size: [24, 36], sizeEnd: 1.4, drag: 3.5, additive: false, alpha: 0.42 });
       this.sys.impact(this.cast, 1);
     }
-    if (this.age >= PoisonCloud.Duration) return;
-    for (let i = this.sys.rate(16, dt); i > 0; i--) {
-      this.sys.emit(1, { at: pointInDisc(c, this.r * 0.85), colors: [TOXIC, ROT], speed: [2, 10], life: [1.3, 1.8], size: [34, 56], sizeEnd: 1.5, gravity: -8, additive: false, alpha: 0.26 });
+    if (this.age >= PoisonCloud.EmitDuration) return;
+    for (let i = this.sys.rate(26, dt); i > 0; i--) {
+      this.sys.emit(1, { at: pointInDisc(c, this.r * 0.85), colors: [TOXIC, ROT], speed: [4, 14], life: [0.3, 0.48], size: [26, 44], sizeEnd: 1.4, gravity: -12, additive: false, alpha: 0.28 });
     }
-    for (let i = this.sys.rate(12, dt); i > 0; i--) {
-      this.sys.emit(1, { at: pointInDisc(c, this.r * 0.8), colors: [VFX_ACCENTS.toxicHighlight, TOXIC], speed: [2, 8], life: [0.8, 1.1], size: [2, 4], gravity: -45 });
+    for (let i = this.sys.rate(18, dt); i > 0; i--) {
+      this.sys.emit(1, { at: pointInDisc(c, this.r * 0.8), colors: [VFX_ACCENTS.toxicHighlight, TOXIC], speed: [4, 12], life: [0.28, 0.45], size: [2, 4], gravity: -55 });
     }
   }
   draw(ctx: CanvasRenderingContext2D) {
     const c = this.cast.center;
-    const fade = this.phase(0, 0.3) * (1 - this.phase(PoisonCloud.Duration, 1.2));
-    const pulse = 0.85 + 0.15 * Math.sin(this.age * 2.5);
-    drawDisc(ctx, c, this.r, VFX_ACCENTS.toxicPool, 0.32 * fade * pulse);
-    drawRing(ctx, c, this.r, ROT, 2, 0.5 * fade);
-    drawGlow(ctx, TOXIC, c, this.r * ISO_RX, 0.18 * fade * pulse);
+    const fade = this.phase(0, 0.08) * (1 - this.phase(0.15, 0.45));
+    if (fade <= 0.005) return;
+    drawDisc(ctx, c, this.r, VFX_ACCENTS.toxicPool, 0.34 * fade);
+    drawRing(ctx, c, this.r, ROT, 2, 0.55 * fade);
+    drawGlow(ctx, TOXIC, c, this.r * ISO_RX, 0.2 * fade);
   }
 }
 
 class Emberfall extends Effect {
   private static readonly Count = 7;
-  private static readonly Stagger = 0.09;
+  private static readonly Stagger = 0.035;
   private static readonly Height = 260;
-  private static readonly Burn = 2.4;
+  private static readonly Burn = 0.2;
   private shards: Array<{ at: P; start: number; landed: boolean }> = [];
   private get fall() {
     return Math.max(0.1, this.cast.delay);
@@ -468,7 +542,7 @@ class Emberfall extends Effect {
     return (Emberfall.Count - 1) * Emberfall.Stagger + this.fall;
   }
   get lifetime() {
-    return this.lastLanding + Emberfall.Burn + 0.8;
+    return this.lastLanding + Emberfall.Burn + 0.25;
   }
   constructor(sys: SkillVfxSystem, cast: CastInfo) {
     super(sys, cast);
@@ -481,22 +555,24 @@ class Emberfall extends Effect {
     this.shards.forEach((s, i) => {
       if (s.landed || this.age < s.start + this.fall) return;
       s.landed = true;
-      burst(this.sys, this.cast, s.at, (i === 0 ? 1.1 : 0.7) * this.cast.power, 26);
+      burst(this.sys, this.cast, s.at, (i === 0 ? 1.1 : 0.7) * this.cast.power, 24);
       this.sys.impact(this.cast, i === 0 ? 1 : 0.3);
     });
     if (this.age < this.fall || this.age > this.lastLanding + Emberfall.Burn) return;
     const pal = this.pal;
     for (let i = this.sys.rate(34, dt); i > 0; i--) {
-      this.sys.emit(1, { at: pointInDisc(this.cast.center, this.r * 0.8), colors: [pal.core, pal.mid, pal.dark], speed: [5, 25], life: [0.6, 0.9], size: [2, 4], gravity: -90 });
+      this.sys.emit(1, { at: pointInDisc(this.cast.center, this.r * 0.8), colors: [pal.core, pal.mid, pal.dark], speed: [8, 28], life: [0.22, 0.4], size: [2, 4], gravity: -90 });
     }
   }
   draw(ctx: CanvasRenderingContext2D) {
     const pal = this.pal;
     const c = this.cast.center;
-    const burn = this.phase(this.fall, 0.3) * (1 - this.phase(this.lastLanding + Emberfall.Burn - 0.6, 0.8));
-    drawDisc(ctx, c, this.r, pal.dark, 0.25 * burn);
-    drawRing(ctx, c, this.r, pal.mid, 2, 0.4 * burn * (0.8 + 0.2 * Math.sin(this.age * 9)));
-    drawGlow(ctx, pal.mid, c, this.r * ISO_RX, 0.25 * burn * (0.85 + 0.15 * Math.sin(this.age * 21)));
+    const burn = this.phase(this.fall, 0.08) * (1 - this.phase(this.fall + 0.15, 0.45));
+    if (burn > 0.005) {
+      drawDisc(ctx, c, this.r, pal.dark, 0.28 * burn);
+      drawRing(ctx, c, this.r, pal.mid, 2, 0.5 * burn);
+      drawGlow(ctx, pal.mid, c, this.r * ISO_RX, 0.25 * burn);
+    }
 
     const H = Emberfall.Height;
     const slant = { x: 0.35 * H, y: -H };
@@ -518,16 +594,24 @@ class ArcaneLash extends Effect {
   readonly lifetime = 0.6;
   private hit = false;
   private side = Math.random() < 0.5 ? -1 : 1;
+  private readonly targets: P[];
+  constructor(sys: SkillVfxSystem, cast: CastInfo) {
+    super(sys, cast);
+    this.targets = capImpactTargets(cast.hitPts, cast.center, 6);
+  }
   protected get pal() {
     return ARCANE;
   }
-  private curve(upTo: number): P[] {
+  private get r() {
+    return Math.max(1.0, this.cast.radius);
+  }
+  private curveTo(target: P, upTo: number, sideSign: number): P[] {
     const a = { x: this.cast.origin.x, y: this.cast.origin.y - 20 };
-    const b = { x: this.cast.center.x, y: this.cast.center.y - 10 };
+    const b = { x: target.x, y: target.y - 10 };
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
-    const ctrl = { x: (a.x + b.x) / 2 + (-dy / len) * len * 0.35 * this.side, y: (a.y + b.y) / 2 + (dx / len) * len * 0.35 * this.side - 20 };
+    const ctrl = { x: (a.x + b.x) / 2 + (-dy / len) * len * 0.35 * sideSign, y: (a.y + b.y) / 2 + (dx / len) * len * 0.35 * sideSign - 20 };
     const pts: P[] = [];
     const n = 18;
     for (let i = 0; i <= n * upTo; i++) {
@@ -543,15 +627,24 @@ class ArcaneLash extends Effect {
   update() {
     if (this.hit || this.age < 0.06) return;
     this.hit = true;
-    burst(this.sys, { ...this.cast, pal: ARCANE }, this.cast.center, 1.0 * this.cast.power, 30);
+    const sparks = Math.max(12, Math.round(30 / Math.sqrt(this.targets.length)));
+    for (let i = 0; i < this.targets.length; i++) {
+      burst(this.sys, { ...this.cast, pal: ARCANE }, this.targets[i], (i === 0 ? 1.0 : 0.8) * this.cast.power, sparks);
+    }
     this.sys.impact(this.cast, 1);
   }
   draw(ctx: CanvasRenderingContext2D) {
     const sweep = easeOut(this.phase(0, 0.08));
     const fade = 1 - this.phase(0.1, 0.25);
-    const pts = this.curve(sweep);
-    drawGlowLine(ctx, pts, ARCANE, 4.5 * this.cast.power, fade);
-    if (pts.length) drawGlow(ctx, ARCANE.core, pts[pts.length - 1], 16, fade);
+    if (fade <= 0.005) return;
+    drawDisc(ctx, this.cast.center, this.r, ARCANE.dark, 0.14 * fade);
+    drawRing(ctx, this.cast.center, this.r, ARCANE.mid, 1.5, 0.45 * fade);
+    for (let i = 0; i < this.targets.length; i++) {
+      const sideSign = (i % 2 === 0 ? 1 : -1) * this.side;
+      const pts = this.curveTo(this.targets[i], sweep, sideSign);
+      drawGlowLine(ctx, pts, ARCANE, (i === 0 ? 4.5 : 3.4) * this.cast.power, fade);
+      if (pts.length) drawGlow(ctx, ARCANE.core, pts[pts.length - 1], 16, fade);
+    }
   }
 }
 
@@ -611,30 +704,46 @@ class ColdSnap extends Effect {
 }
 
 class AcidSpray extends Effect {
-  private static readonly Reach = 6;
-  private static readonly HalfAngle = (30 * Math.PI) / 180;
+  private static readonly FallbackReach = 6.5;
+  private static readonly FallbackAngleDeg = 60;
   readonly lifetime = 1.9;
   private hit = false;
+  private readonly sectorIso: P[];
+  constructor(sys: SkillVfxSystem, cast: CastInfo) {
+    super(sys, cast);
+    this.sectorIso = acidSpraySectorPoints(cast.originW, cast.centerW, this.reach, this.coneDeg, 16).map(iso);
+  }
+  private get reach() {
+    return this.cast.rangeMeters > 0 ? this.cast.rangeMeters : AcidSpray.FallbackReach;
+  }
+  private get coneDeg() {
+    return this.cast.coneAngleDegrees > 0 ? this.cast.coneAngleDegrees : AcidSpray.FallbackAngleDeg;
+  }
+  private get halfAngle() {
+    return (Math.max(50, this.coneDeg) * Math.PI) / 360;
+  }
   private get worldAngle() {
     const d = { x: this.cast.centerW.x - this.cast.originW.x, y: this.cast.centerW.y - this.cast.originW.y };
-    return Math.atan2(d.y, d.x);
+    return Math.hypot(d.x, d.y) > 1e-4 ? Math.atan2(d.y, d.x) : 0;
   }
-  /** Random direction inside the cone; with `drag` 4 a particle coasts about `scale / 4` floor meters. */
+  /** Random direction inside the cone; compensates drag so droplets coast the full cone reach on the ground plane. */
   private velocity(scale: number): P {
-    const d = isoDir(this.worldAngle + rand(-AcidSpray.HalfAngle, AcidSpray.HalfAngle));
+    const d = isoDir(this.worldAngle + rand(-this.halfAngle, this.halfAngle));
     return { x: d.x * scale, y: d.y * scale };
   }
   update(dt: number) {
     const pal = this.pal;
-    const start = { x: this.cast.origin.x, y: this.cast.origin.y - 14 };
+    const start = { x: this.cast.origin.x, y: this.cast.origin.y - 10 };
+    const dropletBase = (this.reach * 4) / (1 - Math.exp(-4 * 0.52));
+    const mistBase = (this.reach * 3) / (1 - Math.exp(-3 * 0.65));
     if (this.age < 0.25) {
       for (let i = this.sys.rate(380, dt); i > 0; i--) {
-        const dir = this.velocity(AcidSpray.Reach * 4 * rand(0.7, 1.05));
-        this.sys.emit(1, { at: start, colors: [pal.core, pal.mid, pal.dark], dir, spreadRad: 0, life: [0.45, 0.6], size: [2, 4], sizeEnd: 0.5, drag: 4, gravity: 60, streak: true });
+        const dir = this.velocity(dropletBase * rand(0.75, 1.05));
+        this.sys.emit(1, { at: start, colors: [pal.core, pal.mid, pal.dark], dir, spreadRad: 0, life: [0.45, 0.58], size: [2, 4], sizeEnd: 0.5, drag: 4, gravity: 0, streak: true });
       }
       for (let i = this.sys.rate(40, dt); i > 0; i--) {
-        const dir = this.velocity(AcidSpray.Reach * 2.5 * rand(0.6, 1));
-        this.sys.emit(1, { at: start, colors: [TOXIC, VFX_ACCENTS.acidMist], dir, spreadRad: 0, life: [0.6, 0.9], size: [14, 22], sizeEnd: 1.6, drag: 3, additive: false, alpha: 0.3 });
+        const dir = this.velocity(mistBase * rand(0.55, 0.98));
+        this.sys.emit(1, { at: start, colors: [TOXIC, VFX_ACCENTS.acidMist], dir, spreadRad: 0, life: [0.55, 0.8], size: [14, 22], sizeEnd: 1.6, drag: 3, additive: false, alpha: 0.3 });
       }
     }
     if (!this.hit && this.age >= Math.max(0.05, this.cast.delay)) {
@@ -646,6 +755,21 @@ class AcidSpray extends Effect {
     }
   }
   draw(ctx: CanvasRenderingContext2D) {
+    const sectorFade = this.phase(0, 0.08) * (1 - this.phase(0.25, 0.45));
+    if (sectorFade > 0.005 && this.sectorIso.length >= 3) {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.beginPath();
+      ctx.moveTo(this.sectorIso[0].x, this.sectorIso[0].y);
+      for (let i = 1; i < this.sectorIso.length; i++) ctx.lineTo(this.sectorIso[i].x, this.sectorIso[i].y);
+      ctx.closePath();
+      ctx.globalAlpha = 0.14 * sectorFade;
+      ctx.fillStyle = VFX_ACCENTS.acidPuddle;
+      ctx.fill();
+      ctx.globalAlpha = 0.42 * sectorFade;
+      ctx.strokeStyle = this.pal.mid;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
     if (!this.hit) return;
     const fade = 1 - this.phase(this.cast.delay + 0.3, 1.3);
     for (const at of this.cast.hitPts) {
@@ -657,24 +781,30 @@ class AcidSpray extends Effect {
 
 class ChaosWave extends Effect {
   private static readonly Travel = 0.3;
-  private static readonly HalfWidth = 1.0;
+  private static readonly FallbackWidth = 2.0;
   readonly lifetime = 1.0;
   private hit = false;
+  private get width() {
+    return this.cast.lineWidthMeters > 0 ? this.cast.lineWidthMeters : ChaosWave.FallbackWidth;
+  }
+  private get halfWidth() {
+    return Math.max(0.5, this.width * 0.5);
+  }
+  private get length() {
+    return this.cast.rangeMeters > 0 ? this.cast.rangeMeters : Math.max(3, this.cast.radius);
+  }
   private geometry(dist: number) {
     const o = this.cast.originW;
     let dx = this.cast.centerW.x - o.x;
     let dy = this.cast.centerW.y - o.y;
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len;
-    dy /= len;
-    const px = -dy * ChaosWave.HalfWidth;
-    const py = dx * ChaosWave.HalfWidth;
+    const len = Math.hypot(dx, dy);
+    if (len > 1e-4) { dx /= len; dy /= len; } else { dx = 1; dy = 0; }
+    const hw = this.halfWidth;
+    const px = -dy * hw;
+    const py = dx * hw;
     const at = (d: number, side: number, bow = 0) =>
       iso({ x: o.x + dx * (d + bow) + px * side, y: o.y + dy * (d + bow) + py * side });
     return { at, dirIso: iso({ x: dx, y: dy }), front: iso({ x: o.x + dx * dist, y: o.y + dy * dist }) };
-  }
-  private get length() {
-    return Math.min(8, Math.max(3, this.cast.radius));
   }
   update(dt: number) {
     const pal = this.pal;
@@ -686,7 +816,7 @@ class ChaosWave extends Effect {
         this.sys.emit(1, { at, colors: [pal.core, pal.mid, pal.dark], speed: [20, 70], dir: g.dirIso, spreadRad: 0.8, life: [0.3, 0.55], size: [2, 4], sizeEnd: 0.2, gravity: -60 });
       }
       for (let i = this.sys.rate(50, dt); i > 0; i--) {
-        this.sys.emit(1, { at: g.at(dist * rand(0.3, 1), rand(-0.8, 0.8)), colors: [pal.dark, VFX_ACCENTS.voidSmoke], speed: [5, 20], life: [0.7, 1.0], size: [14, 22], sizeEnd: 1.5, gravity: -20, additive: false, alpha: 0.4 });
+        this.sys.emit(1, { at: g.at(dist * rand(0.2, 1), rand(-0.9, 0.9)), colors: [pal.dark, VFX_ACCENTS.voidSmoke], speed: [5, 20], life: [0.7, 1.0], size: [14, 22], sizeEnd: 1.5, gravity: -20, additive: false, alpha: 0.4 });
       }
     }
     if (!this.hit && this.age >= this.cast.delay) {
@@ -699,12 +829,13 @@ class ChaosWave extends Effect {
     const dist = this.length * easeOut(this.phase(0, ChaosWave.Travel));
     const fade = 1 - this.phase(0.3, 0.6);
     const g = this.geometry(dist);
-    const a0 = g.at(0, -0.4);
-    const a1 = g.at(0, 0.4);
-    const b0 = g.at(dist, -1);
-    const b1 = g.at(dist, 1);
+    const corners = chaosWaveCorridorCorners(this.cast.originW, this.cast.centerW, dist, this.width, 0.5);
+    const a0 = iso(corners.a0);
+    const a1 = iso(corners.a1);
+    const b0 = iso(corners.b0);
+    const b1 = iso(corners.b1);
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 0.45 * fade;
+    ctx.globalAlpha = 0.42 * fade;
     ctx.fillStyle = pal.dark;
     ctx.beginPath();
     ctx.moveTo(a0.x, a0.y);
@@ -713,13 +844,13 @@ class ChaosWave extends Effect {
     ctx.lineTo(a1.x, a1.y);
     ctx.closePath();
     ctx.fill();
-    drawGlowLine(ctx, [a0, b0], pal, 1.4, 0.7 * fade);
-    drawGlowLine(ctx, [a1, b1], pal, 1.4, 0.7 * fade);
+    drawGlowLine(ctx, [a0, b0], pal, 1.4, 0.72 * fade);
+    drawGlowLine(ctx, [a1, b1], pal, 1.4, 0.72 * fade);
     if (this.age < ChaosWave.Travel + 0.15) {
       const arc: P[] = [];
       for (let i = 0; i <= 10; i++) {
         const side = -1 + (2 * i) / 10;
-        arc.push(g.at(dist, side * 1.15, 0.45 * Math.cos(side * Math.PI * 0.5)));
+        arc.push(g.at(dist, side, 0.25 * Math.cos(side * Math.PI * 0.5)));
       }
       const frontFade = 1 - this.phase(ChaosWave.Travel, 0.15);
       drawGlowLine(ctx, arc, pal, 5 * this.cast.power, frontFade);
@@ -736,7 +867,7 @@ class EnergyVortex extends Effect {
     return ARCANE;
   }
   private get r() {
-    return Math.min(2.5, Math.max(1.2, this.cast.radius * 0.5));
+    return this.cast.radius;
   }
   update(dt: number) {
     const c = this.cast.center;
@@ -762,6 +893,8 @@ class EnergyVortex extends Effect {
     const build = this.phase(0, EnergyVortex.Implode);
     const fade = this.age < EnergyVortex.Implode ? 1 : 1 - this.phase(EnergyVortex.Implode, 0.4);
     const rr = this.r * (1 - 0.6 * build);
+    // The swirl contracts decoratively; the outer boundary remains at the ping radius.
+    drawRing(ctx, c, this.r, ARCANE.mid, 1.5, 0.5 * fade);
     drawDisc(ctx, c, rr, ARCANE.dark, 0.35 * fade);
     ctx.globalCompositeOperation = "lighter";
     for (let i = 0; i < 3; i++) {
@@ -932,6 +1065,9 @@ export class SkillVfxSystem {
       origin: iso(originW),
       center: iso(p.center),
       radius: p.radiusMeters,
+      rangeMeters: p.rangeMeters ?? 0,
+      lineWidthMeters: p.lineWidthMeters ?? 0,
+      coneAngleDegrees: p.coneAngleDegrees ?? 0,
       delay: p.impactDelaySeconds ?? 0,
       hitIds: p.hitTargetIds ?? [],
       hitPts: (p.hitPositions ?? []).map(iso),

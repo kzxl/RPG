@@ -7,7 +7,8 @@ import {
   BOSS_NEAR_RADIUS_METERS,
   selectVisibleBoss,
 } from "../../game/bossProximity";
-import { t, type UiLang } from "../../i18n/uiText";
+import { getBossChoreographyLabel, getMonsterDisplayName, getStatusDisplayName } from "../../game/displayNames";
+import { t, tServer, type UiLang } from "../../i18n/uiText";
 
 export { BOSS_DISENGAGE_RADIUS_METERS, BOSS_NEAR_RADIUS_METERS, selectVisibleBoss };
 
@@ -59,17 +60,23 @@ export function BossFrame({ lang, boss: bossProp, monsters, playerPosition, focu
     ? getImageUrlForAsset("combatant", boss.templateId)
     : getPortraitUrl(boss.templateId);
 
+  const bossName = getMonsterDisplayName(boss, lang);
   const castRatio =
     boss.telegraphSkillName && (boss.telegraphRemainingSeconds ?? 0) > 0
       ? Math.max(0, Math.min(1, 1 - (boss.telegraphRemainingSeconds ?? 0) / Math.max(0.05, boss.telegraphTotalSeconds ?? 1)))
       : null;
+  const castSkillLabel = boss.telegraphSkillName
+    ? (boss.telegraphSkillNameKey
+        ? tServer(lang, boss.telegraphSkillNameKey, boss.telegraphSkillName)
+        : boss.telegraphSkillName)
+    : null;
 
   return (
     <div className="boss-hud panel-ornate">
       <div className="boss-row">
         <img
           src={portraitSrc}
-          alt={boss.name}
+          alt={bossName}
           className="boss-portrait"
           onError={() => {
             if (!fallbackIds[boss.templateId]) {
@@ -79,7 +86,7 @@ export function BossFrame({ lang, boss: bossProp, monsters, playerPosition, focu
         />
         <div className="boss-body">
           <div className="boss-heading">
-            <strong className="boss-name">{boss.name}</strong>
+            <strong className="boss-name" title={bossName}>{bossName}</strong>
             <span className="badge tabular">Lv.{boss.level}</span>
             <span className="badge">{phase}/{maxPhases}</span>
             {boss.bossIsVulnerable && (
@@ -92,7 +99,7 @@ export function BossFrame({ lang, boss: bossProp, monsters, playerPosition, focu
               boss.bossChoreographyState !== "Combat" &&
               boss.bossChoreographyState !== "Vulnerable" &&
               boss.bossChoreographyState !== "Enraged" && (
-                <span className="badge">{boss.bossChoreographyState}</span>
+                <span className="badge">{getBossChoreographyLabel(boss.bossChoreographyState, lang)}</span>
               )}
             {boss.isImmuneToDamage && (
               <span className="badge target-immune">
@@ -114,19 +121,22 @@ export function BossFrame({ lang, boss: bossProp, monsters, playerPosition, focu
               />
             ))}
           </div>
-          {castRatio !== null && boss.telegraphSkillName && (
+          {castRatio !== null && castSkillLabel && (
             <div className="boss-cast-bar">
               <span className="boss-cast-fill" style={{ transform: `scaleX(${castRatio})` }} />
-              <span className="boss-cast-label">{t(lang, "castingLabel")}: {boss.telegraphSkillName}</span>
+              <span className="boss-cast-label">{t(lang, "castingLabel")}: {castSkillLabel}</span>
             </div>
           )}
           {(boss.activeStatuses?.length ?? 0) > 0 && (
             <div className="target-meta-row">
-              {boss.activeStatuses?.slice(0, 5).map((st) => (
-                <span key={st.statusId} className="target-chip status">
-                  {st.name} {st.remainingSeconds.toFixed(0)}s
-                </span>
-              ))}
+              {boss.activeStatuses?.slice(0, 5).map((st) => {
+                const stName = getStatusDisplayName(st, lang);
+                return (
+                  <span key={st.statusId} className="target-chip status" title={stName}>
+                    {stName} {st.remainingSeconds.toFixed(0)}s
+                  </span>
+                );
+              })}
             </div>
           )}
         </div>

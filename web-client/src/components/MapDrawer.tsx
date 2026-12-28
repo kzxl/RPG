@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Compass, Home, Lock, RefreshCw, Shield, Skull, TowerControl, Users, X } from "lucide-react";
-import { api, ApiError } from "../api/client";
+import { api } from "../api/client";
 import type {
   ActionWorldResponse,
   CatalogResponse,
@@ -10,9 +10,9 @@ import type {
   SwitchChannelResponse,
 } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
-import { getAreaDisplayName } from "../game/displayNames";
+import { getAreaDisplayName, getBiomeLabel } from "../game/displayNames";
 import { useDialogA11y } from "../hooks/useDialogA11y";
-import { t, type UiLang } from "../i18n/uiText";
+import { formatApiError, t, type UiLang } from "../i18n/uiText";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 import { WorldAtlasGraph, type AtlasFilter } from "./WorldAtlasGraph";
 
@@ -66,10 +66,10 @@ export function MapDrawer({
   const loadChannels = useCallback(async () => {
     try {
       setChannels(await api.listChannels());
-    } catch {
-      setError("Could not load channels.");
+    } catch (err) {
+      setError(formatApiError(lang, err, "errLoadChannels"));
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     void loadChannels();
@@ -111,7 +111,7 @@ export function MapDrawer({
       onWorldUpdated(res);
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t(lang, "spireError"));
+      setError(formatApiError(lang, err, "spireError"));
     } finally {
       setBusy(false);
     }
@@ -124,7 +124,7 @@ export function MapDrawer({
       const res = await api.abandonSpire(instanceId);
       onWorldUpdated(res);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t(lang, "spireError"));
+      setError(formatApiError(lang, err, "spireError"));
     } finally {
       setBusy(false);
     }
@@ -138,7 +138,7 @@ export function MapDrawer({
       onChannelSwitched?.(res);
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Channel switch failed.");
+      setError(formatApiError(lang, err, "errChannelSwitch"));
     } finally {
       setBusy(false);
     }
@@ -152,7 +152,7 @@ export function MapDrawer({
       onWorldUpdated(res);
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Waypoint travel failed.");
+      setError(formatApiError(lang, err, "errWaypointTravel"));
     } finally {
       setBusy(false);
     }
@@ -166,7 +166,7 @@ export function MapDrawer({
       onWorldUpdated(res);
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to open new map instance.");
+      setError(formatApiError(lang, err, "errOpenNewInstance"));
     } finally {
       setBusy(false);
     }
@@ -181,7 +181,7 @@ export function MapDrawer({
       onWorldUpdated(res);
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Town portal unavailable.");
+      setError(formatApiError(lang, err, "errTownPortalUnavailable"));
     } finally {
       setBusy(false);
     }
@@ -196,7 +196,7 @@ export function MapDrawer({
       onWarped?.();
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Warp to leader failed.");
+      setError(formatApiError(lang, err, "errWarpToLeader"));
     } finally {
       setBusy(false);
     }
@@ -212,7 +212,19 @@ export function MapDrawer({
   function kindLabel(m: CatalogResponse["maps"][number]): string {
     if (m.isHub ?? m.id === "AR04") return t(lang, "townHub");
     if (m.isPinnacle ?? (m.id === "AR12" || m.id === "AR13")) return t(lang, "pinnacle");
-    return m.kind;
+    if (m.kind === "EndgameMap") return t(lang, "mapKindEndgame");
+    if (m.kind === "Dungeon") return t(lang, "mapKindDungeon");
+    if (m.kind === "Town" || m.kind === "Sanctuary") return t(lang, "mapKindSanctuary");
+    return t(lang, "mapKindCampaign");
+  }
+
+  function loadStatusLabel(status: ChannelSummaryDto["loadStatus"]): string {
+    switch (status) {
+      case "Busy": return t(lang, "channelBusy");
+      case "Crowded": return t(lang, "channelCrowded");
+      case "Full": return t(lang, "channelFull");
+      default: return t(lang, "channelSmooth");
+    }
   }
 
   function filterLabel(f: AtlasFilter): string {
@@ -370,11 +382,11 @@ export function MapDrawer({
                       />
                     </div>
                     <div className="muted tabular tiny-label">
-                      {c.region} - {c.onlinePlayers}/{c.maxPlayers} - {c.loadStatus}
+                      {c.region} - {c.onlinePlayers}/{c.maxPlayers} - {loadStatusLabel(c.loadStatus)}
                     </div>
                     <div className="area-pop-tags">
                       {Object.entries(c.areaPopulation).map(([id, n]) => (
-                        <span className="badge tabular" key={id}>{getAreaDisplayName(id, catalog)}: {n}</span>
+                        <span className="badge tabular" key={id}>{getAreaDisplayName(id, catalog, lang)}: {n}</span>
                       ))}
                     </div>
                     <button
@@ -392,7 +404,7 @@ export function MapDrawer({
           ) : (
             <>
               <div className="atlas-toolbar">
-                <div className="filter-pills" role="group" aria-label="Filter world map">
+                <div className="filter-pills" role="group" aria-label={t(lang, "filterWorldMap")}>
                   {FILTER_OPTIONS.map((f) => (
                     <button
                       key={f}
@@ -431,8 +443,9 @@ export function MapDrawer({
                 {(build.activeFieldInstances ?? []).map((inst) => {
                   const seconds = Math.max(0, inst.remainingTtlSeconds);
                   const ttl = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+                  const areaTitle = getAreaDisplayName(inst.areaId, catalog, lang);
                   return <div className="instance-row" key={inst.zoneId}>
-                    <strong>{getAreaDisplayName(inst.areaId, catalog)}</strong>
+                    <strong title={areaTitle}>{areaTitle}</strong>
                     <span className="muted tabular-nums">{inst.isDormant ? `${t(lang, "instanceDormant")} ${ttl}` : t(lang, "instanceActive")}</span>
                     <span className="badge">{inst.isPartyZone ? t(lang, "instanceParty") : t(lang, "solo")}</span>
                     <span className="muted tabular">{inst.occupantCount}</span>
@@ -445,7 +458,7 @@ export function MapDrawer({
               {quieterChannel && currentChannel && (
                 <div className="panel quieter-channel-bar">
                   <span className="muted tabular small-label">
-                    {currentChannel.code} ({currentChannel.onlinePlayers}/{currentChannel.maxPlayers}) -&gt;{" "}
+                    {currentChannel.code} ({currentChannel.onlinePlayers}/{currentChannel.maxPlayers}) →{" "}
                     <strong>{quieterChannel.code}</strong> ({quieterChannel.onlinePlayers}/{quieterChannel.maxPlayers})
                   </span>
                   <button
@@ -480,7 +493,7 @@ export function MapDrawer({
                     setCtxMenu({
                       x: clientX,
                       y: clientY,
-                      title: nodeMap ? nodeMap.name : getAreaDisplayName(areaId, catalog),
+                      title: getAreaDisplayName(areaId, catalog, lang, nodeMap?.nameKey, nodeMap?.name),
                       entries: [
                         {
                           kind: "action",
@@ -520,13 +533,18 @@ export function MapDrawer({
                           <img
                             className="atlas-preview-img"
                             src={getImageUrlForAsset("tileset", selectedMap.id)}
-                            alt={selectedMap.name}
+                            alt={getAreaDisplayName(selectedMap.id, catalog, lang, selectedMap.nameKey, selectedMap.name)}
                             onError={() => setPreviewFailed(true)}
                           />
                         )}
                         <div className="atlas-preview-overlay">
                           <div className="min-w-0">
-                            <div className="atlas-inspector-title">{selectedMap.name}</div>
+                            <div
+                              className="atlas-inspector-title"
+                              title={getAreaDisplayName(selectedMap.id, catalog, lang, selectedMap.nameKey, selectedMap.name)}
+                            >
+                              {getAreaDisplayName(selectedMap.id, catalog, lang, selectedMap.nameKey, selectedMap.name)}
+                            </div>
                           </div>
                           <span className="badge">{kindLabel(selectedMap)}</span>
                         </div>
@@ -544,11 +562,11 @@ export function MapDrawer({
                           <div className="value">{selectedOnline}</div>
                         </div>
                         <div className="stat-cell">
-                          <div className="label">Biome</div>
-                          <div className="value small-label">{selectedMap.tileset}</div>
+                          <div className="label">{t(lang, "biomeLabel")}</div>
+                          <div className="value small-label">{getBiomeLabel(selectedMap.tileset, lang)}</div>
                         </div>
                         <div className="stat-cell">
-                          <div className="label">Boss</div>
+                          <div className="label">{t(lang, "bossLabel")}</div>
                           <div className="value small-label inline-icon-row">
                             {selectedMap.bossId ? (
                               selectedCleared ? (
@@ -591,16 +609,20 @@ export function MapDrawer({
                         <div className="satchel-section">
                           <div className="field-label no-margin">{t(lang, "connections")}</div>
                           <div className="filter-pills">
-                            {selectedMap.exits?.map((exitId) => (
-                              <button
-                                key={exitId}
-                                type="button"
-                                className={`filter-pill ${exitId === selectedAreaId ? "active" : ""}`}
-                                onClick={() => setSelectedAreaId(exitId)}
-                              >
-                                {getAreaDisplayName(exitId, catalog)}
-                              </button>
-                            ))}
+                            {selectedMap.exits?.map((exitId) => {
+                              const exitName = getAreaDisplayName(exitId, catalog, lang);
+                              return (
+                                <button
+                                  key={exitId}
+                                  type="button"
+                                  className={`filter-pill ${exitId === selectedAreaId ? "active" : ""}`}
+                                  title={exitName}
+                                  onClick={() => setSelectedAreaId(exitId)}
+                                >
+                                  {exitName}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}

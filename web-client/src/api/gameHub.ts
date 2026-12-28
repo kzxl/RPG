@@ -34,7 +34,11 @@ export class GameHubClient {
   private connectGen = 0;
   private disposed = false;
   private pingTimer: number | null = null;
+  private lastPingSentMs = 0;
+  private pingInFlight = false;
   public lastPingMs = 0;
+  /** Changes for every gameplay order, including orders sent from HUD controls. */
+  public orderRevision = 0;
 
   async connect(instanceId: string, handlers: GameHubHandlers): Promise<void> {
     const gen = ++this.connectGen;
@@ -46,12 +50,19 @@ export class GameHubClient {
       .withUrl("/hubs/game", {
         accessTokenFactory: async () => (await getValidAccessToken()) ?? getAccessToken() ?? "",
       })
+      .withKeepAliveInterval(15_000)
+      .withServerTimeout(90_000)
       .withAutomaticReconnect([0, 2000, 5000, 10000, 20000])
       .configureLogging(signalR.LogLevel.Warning)
       .build();
 
     connection.on("MapTerrain", handlers.onMapTerrain);
-    connection.on("WorldTick", handlers.onWorldTick);
+    connection.on("WorldTick", (snap: WorldTickSnapshot) => {
+      if (!this.disposed && this.connectGen === gen) {
+        this.maybeKeepAlivePing();
+      }
+      handlers.onWorldTick(snap);
+    });
     connection.on("NavigateScreen", handlers.onNavigateScreen);
     connection.on("ChatMessage", handlers.onChatMessage);
     connection.on("PartyUpdated", (party: PartyDto | null) => handlers.onPartyUpdated?.(party));
@@ -72,6 +83,8 @@ export class GameHubClient {
       if (this.instanceId) {
         try {
           await connection.invoke("JoinInstance", this.instanceId);
+          this.pingInFlight = false;
+          this.lastPingSentMs = Date.now();
           handlers.onConnectionChanged(true);
           handlers.onReconnected?.();
         } catch (err) {
@@ -85,6 +98,8 @@ export class GameHubClient {
     });
     connection.onclose(() => {
       this.stopPingLoop();
+    this.pingInFlight = false;
+    this.lastPingSentMs = 0;
       if (this.disposed || this.connectGen !== gen) return;
       handlers.onConnectionChanged(false);
     });
@@ -107,6 +122,8 @@ export class GameHubClient {
 
   private startPingLoop(): void {
     this.stopPingLoop();
+    this.pingInFlight = false;
+    this.lastPingSentMs = 0;
     if (typeof window === "undefined") return;
     void this.ping();
     this.pingTimer = window.setInterval(() => {
@@ -128,11 +145,28 @@ export class GameHubClient {
   private reportError(method: string, err: unknown): void {
     const msg = err instanceof Error ? err.message : "Action rejected.";
     if (/unauthorized/i.test(msg)) return;
-    this.handlers?.onHubFeedback?.({ code: "HUB_ERROR", message: msg, method });
+    const messageKey =
+      /chat rate limit/i.test(msg)
+        ? "err.hub.chat_rate_limit"
+        : /rate limit/i.test(msg)
+          ? "err.rate_limited"
+          : /invalid numeric payload/i.test(msg)
+            ? "err.hub.invalid_payload"
+            : null;
+    this.handlers?.onHubFeedback?.({ code: "HUB_ERROR", message: msg, method, messageKey });
+  }
+
+  private maybeKeepAlivePing(): void {
+    if (this.pingInFlight || !this.isConnected()) return;
+    if (Date.now() - this.lastPingSentMs >= 10_000) {
+      void this.ping();
+    }
   }
 
   async ping(): Promise<number> {
-    if (!this.isConnected()) return 0;
+    if (!this.isConnected() || this.pingInFlight) return this.lastPingMs;
+    this.pingInFlight = true;
+    this.lastPingSentMs = Date.now();
     const sent = Math.round(performance.now());
     try {
       const echoed = await this.connection!.invoke<number>("Ping", sent);
@@ -141,20 +175,25 @@ export class GameHubClient {
       return rtt;
     } catch {
       return this.lastPingMs;
+    } finally {
+      this.pingInFlight = false;
     }
   }
 
   moveTo(x: number, y: number): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("MoveTo", this.instanceId, x, y).catch((err) => this.reportError("MoveTo", err));
   }
 
   forceMove(x: number, y: number): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("ForceMove", this.instanceId, x, y).catch((err) => this.reportError("ForceMove", err));
   }
 
   pickupLoot(itemInstanceId: string): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("PickupLoot", this.instanceId, itemInstanceId).catch((err) =>
       this.reportError("PickupLoot", err)
@@ -162,6 +201,7 @@ export class GameHubClient {
   }
 
   interactObject(interactiveId: string): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("InteractObject", this.instanceId, interactiveId).catch((err) =>
       this.reportError("InteractObject", err)
@@ -169,6 +209,7 @@ export class GameHubClient {
   }
 
   useExitPortal(): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("UseExitPortal", this.instanceId).catch((err) =>
       this.reportError("UseExitPortal", err)
@@ -176,11 +217,13 @@ export class GameHubClient {
   }
 
   returnToHub(): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("ReturnToHub", this.instanceId).catch((err) => this.reportError("ReturnToHub", err));
   }
 
   returnFromHubPortal(): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("ReturnFromHubPortal", this.instanceId).catch((err) =>
       this.reportError("ReturnFromHubPortal", err)
@@ -188,6 +231,7 @@ export class GameHubClient {
   }
 
   async setPaused(paused: boolean): Promise<boolean> {
+    this.orderRevision++;
     if (!this.isConnected()) return false;
     try {
       const result = await this.connection!.invoke<boolean>("SetPaused", this.instanceId, paused);
@@ -198,11 +242,13 @@ export class GameHubClient {
   }
 
   stopAction(): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("StopAction", this.instanceId).catch(() => {});
   }
 
   quickInteract(minLootRarity: "Common" | "Magic" | "Rare" | "Unique" = "Common", lootFilterMode?: string): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("QuickInteract", this.instanceId, minLootRarity, lootFilterMode ?? null).catch((err) =>
       this.reportError("QuickInteract", err)
@@ -225,6 +271,7 @@ export class GameHubClient {
   }
 
   castSkill(slotIndex: number, targetX: number | null, targetY: number | null): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("CastSkill", this.instanceId, slotIndex, targetX, targetY).catch((err) =>
       this.reportError("CastSkill", err)
@@ -232,6 +279,7 @@ export class GameHubClient {
   }
 
   castSkillWithOptions(slotIndex: number, targetX: number | null, targetY: number | null, standStill: boolean): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("CastSkillWithOptions", this.instanceId, slotIndex, targetX, targetY, standStill).catch(
       (err) => this.reportError("CastSkillWithOptions", err)
@@ -245,6 +293,7 @@ export class GameHubClient {
     targetY: number | null,
     standStill = false
   ): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke(
       "CastSkillOnTarget",
@@ -258,6 +307,7 @@ export class GameHubClient {
   }
 
   useFlask(flaskName: string): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("UseFlask", this.instanceId, flaskName).catch((err) =>
       this.reportError("UseFlask", err)
@@ -265,14 +315,18 @@ export class GameHubClient {
   }
 
   respawn(): void {
+    this.orderRevision++;
     if (!this.isConnected()) return;
     void this.connection!.invoke("Respawn", this.instanceId).catch((err) => this.reportError("Respawn", err));
   }
 
   async disconnect(): Promise<void> {
+    this.orderRevision++;
     this.disposed = true;
     this.connectGen++;
     this.stopPingLoop();
+    this.pingInFlight = false;
+    this.lastPingSentMs = 0;
     const conn = this.connection;
     const instId = this.instanceId;
     this.connection = null;

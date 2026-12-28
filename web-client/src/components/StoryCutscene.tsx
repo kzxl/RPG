@@ -4,7 +4,7 @@ import { setMusicOverride } from "../game/gameAudio";
 import { playSfx } from "../game/soundEngine";
 import type { CutsceneShot } from "../game/story/prologue";
 import { useTypewriter } from "../hooks/useTypewriter";
-import type { UiLang } from "../i18n/uiText";
+import { t, type UiLang } from "../i18n/uiText";
 
 interface Props {
   shots: CutsceneShot[];
@@ -123,7 +123,7 @@ export function StoryCutscene({ shots, lang, title, subtitle, onDone }: Props) {
           finish();
         }}
       >
-        {lang === "vi" ? "Bỏ qua" : "Skip"} <SkipForward size={14} aria-hidden="true" />
+        {t(lang, "skipCutscene")} <SkipForward size={14} aria-hidden="true" />
       </button>
     </div>
   );

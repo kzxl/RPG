@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { CatalogResponse, PartyMemberDto } from "../api/types";
-import { t, type UiLang } from "../i18n/uiText";
+import { getBiomeLabel } from "../game/displayNames";
+import { t, tServer, type UiLang } from "../i18n/uiText";
 
 export type AtlasFilter = "all" | "campaign" | "endgame" | "bosses";
 
@@ -132,32 +133,45 @@ function levelClass(recommendedLevel: number, playerLevel: number): string {
   return "level-match";
 }
 
+function getLocalizedMapName(m: AtlasMap, lang: UiLang): string {
+  const key = m.nameKey ?? `loc.map.${m.id.toLowerCase()}.name`;
+  return tServer(lang, key, m.name);
+}
+
+function truncateLine(line: string, maxChars: number): string {
+  return line.length > maxChars ? `${line.slice(0, maxChars - 1)}…` : line;
+}
+
 function splitNameLines(name: string): [string, string | null] {
   const trimmed = name.trim();
-  if (trimmed.length <= 14) return [trimmed, null];
+  const maxPerLine = 13;
+  if (trimmed.length <= maxPerLine) return [trimmed, null];
   const words = trimmed.split(/\s+/);
   let line1 = "";
   let line2 = "";
   for (const w of words) {
-    if (!line2 && (line1.length === 0 || `${line1} ${w}`.length <= 14)) {
+    if (!line2 && (line1.length === 0 || `${line1} ${w}`.length <= maxPerLine)) {
       line1 = line1 ? `${line1} ${w}` : w;
     } else {
       line2 = line2 ? `${line2} ${w}` : w;
     }
   }
-  return [line1, line2 || null];
+  return [truncateLine(line1, maxPerLine), line2 ? truncateLine(line2, maxPerLine) : null];
 }
 
-function matchesAtlas(m: AtlasMap, filter: AtlasFilter, searchTerm: string): boolean {
+function matchesAtlas(m: AtlasMap, filter: AtlasFilter, searchTerm: string, lang: UiLang): boolean {
   if (filter === "campaign" && m.kind !== "Campaign" && m.kind !== "Dungeon") return false;
   if (filter === "endgame" && m.kind !== "EndgameMap") return false;
   if (filter === "bosses" && !m.bossId) return false;
   const term = searchTerm.trim().toLowerCase();
   if (!term) return true;
+  const shown = getLocalizedMapName(m, lang).toLowerCase();
   return (
     m.id.toLowerCase().includes(term) ||
+    shown.includes(term) ||
     m.name.toLowerCase().includes(term) ||
-    m.tileset.toLowerCase().includes(term)
+    m.tileset.toLowerCase().includes(term) ||
+    getBiomeLabel(m.tileset, lang).toLowerCase().includes(term)
   );
 }
 
@@ -245,11 +259,12 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
           const partyHere = partyAreas.has(m.id);
           const cleared = clearedIds.has(m.id);
           const online = areaPopulation[m.id] ?? 0;
-          const dimmed = !matchesAtlas(m, filter, searchTerm);
-          const [line1, line2] = splitNameLines(m.name);
+          const dimmed = !matchesAtlas(m, filter, searchTerm, lang);
+          const displayName = getLocalizedMapName(m, lang);
+          const [line1, line2] = splitNameLines(displayName);
 
           const ariaLabel = [
-            m.name,
+            displayName,
             `${t(lang, "area")} Lv.${m.recommendedLevel}`,
             isPinnacle(m) && m.bossId ? t(lang, "pinnacle") : "",
             isCurrent ? t(lang, "here") : "",
@@ -279,7 +294,7 @@ export function WorldAtlasGraph(props: WorldAtlasGraphProps) {
                 onSelectArea(m.id);
               }}
             >
-              <title>{`${m.name} (Lv.${m.recommendedLevel})`}</title>
+              <title>{`${displayName} (Lv.${m.recommendedLevel})`}</title>
               <rect
                 className={[
                   "atlas-node-box",

@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Crown, LogOut, Navigation, Skull, UserMinus, UserPlus } from "lucide-react";
 import { api } from "../api/client";
-import type { OtherPlayerDto, PartyDto, PartyInviteDto, SwitchChannelResponse } from "../api/types";
-import { t, type UiLang } from "../i18n/uiText";
+import type { CatalogResponse, OtherPlayerDto, PartyDto, PartyInviteDto, SwitchChannelResponse } from "../api/types";
+import { getAreaDisplayName } from "../game/displayNames";
+import { formatApiError, t, type UiLang } from "../i18n/uiText";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 
 interface Props {
   instanceId: string;
   myCharacterId: string;
   currentAreaId: string;
+  catalog?: CatalogResponse | null;
   party: PartyDto | null;
   pendingInvites: PartyInviteDto[];
   otherPlayers: OtherPlayerDto[];
@@ -32,6 +34,7 @@ export function PartyHud({
   instanceId,
   myCharacterId,
   currentAreaId,
+  catalog,
   party,
   pendingInvites,
   otherPlayers,
@@ -58,7 +61,7 @@ export function PartyHud({
     try {
       done(await fn());
     } catch (error) {
-      onToast(error instanceof Error ? error.message : "Party action failed.");
+      onToast(formatApiError(lang, error, "errPartyActionFailed"));
     } finally {
       setBusy(false);
     }
@@ -147,7 +150,7 @@ export function PartyHud({
               >
                 <div className="party-member-top">
                   <strong className="party-member-name">{m.name}</strong>
-                  {m.isLeader && <Crown size={13} color="var(--text-gold)" aria-label="Leader" />}
+                  {m.isLeader && <Crown size={13} color="var(--text-gold)" aria-label={t(lang, "leaderBadge")} />}
                   {!m.isAlive && (
                     <span className="badge party-dead-badge">
                       <Skull size={10} /> {t(lang, "dead")}
@@ -167,7 +170,9 @@ export function PartyHud({
                   )}
                 </div>
                 <div className="party-member-top">
-                  <span className="badge">{m.areaId}</span>
+                  <span className="badge" title={getAreaDisplayName(m.areaId, catalog, lang)}>
+                    {getAreaDisplayName(m.areaId, catalog, lang)}
+                  </span>
                   <span className="tabular">{Math.round(m.health)}/{Math.round(m.maxHealth)}</span>
                   <div className="party-hp-track">
                     <div className="party-hp-fill" style={{ transform: `scaleX(${hpRatio})` }} />

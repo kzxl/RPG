@@ -1,8 +1,17 @@
 import { Fragment, useEffect, useState } from "react";
-import type { CatalogResponse, TooltipLineDto } from "../../api/types";
+import type { CatalogResponse, ItemNamePartsDto, TooltipLineDto } from "../../api/types";
 import { getImageUrlForAsset } from "../../game/assetLoader";
-import { getComponentDisplayName, getRarityLabel, getSlotLabel } from "../../game/displayNames";
-import { t, tServer, type UiLang } from "../../i18n/uiText";
+import {
+  formatItemDisplayName,
+  getAffixScopeLabel,
+  getAffixSlotLabel,
+  getComponentDisplayName,
+  getItemClassLabel,
+  getItemFlavorText,
+  getRarityLabel,
+  getSlotLabel,
+} from "../../game/displayNames";
+import { formatStatusToast, t, tServer, type UiLang } from "../../i18n/uiText";
 import { OrnateDivider } from "../GameIcons";
 
 export interface ItemTooltipData {
@@ -18,6 +27,7 @@ export interface ItemTooltipData {
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[] | null;
   compareLines?: TooltipLineDto[] | null;
+  nameParts?: ItemNamePartsDto | null;
 }
 
 interface Props {
@@ -62,10 +72,10 @@ function resolveAffixName(lang: UiLang, rawName: string | null | undefined): str
 
 function formatMetaSummary(lang: UiLang, line: TooltipLineDto): string {
   const parts: string[] = [];
-  if (line.affixSlot) parts.push(line.affixSlot);
+  if (line.affixSlot) parts.push(getAffixSlotLabel(line.affixSlot, lang));
   const name = resolveAffixName(lang, line.affixName);
   if (name) parts.push(`"${name}"`);
-  if (line.scope) parts.push(line.scope);
+  if (line.scope) parts.push(getAffixScopeLabel(line.scope, lang));
   return parts.join(" · ");
 }
 
@@ -139,13 +149,19 @@ export function ItemTooltipCard({
     }
   }
 
+  const resolvedTitle = formatItemDisplayName(lang, item.nameParts, item.displayName);
+  const resolvedBaseName = item.nameParts?.baseNameKey
+    ? tServer(lang, item.nameParts.baseNameKey, "")
+    : "";
+  const showUniqueBaseSubtitle = Boolean(item.uniqueId && resolvedBaseName && resolvedBaseName !== resolvedTitle);
+
   return (
     <div className={`item-tooltip-card tooltip-viewport-clamped rarity-border-${item.rarity} ${compact ? "compact" : ""}`}>
       <div className={`tooltip-card-header rarity-bg-${item.rarity}`}>
         <img className="item-icon tooltip-card-icon" src={iconSrc} alt="" />
         <div className="tooltip-card-title-wrap">
           <div className="tooltip-title-row">
-            <div className={`tooltip-card-title rarity-${item.rarity}`}>{item.displayName}</div>
+            <div className={`tooltip-card-title rarity-${item.rarity}`} title={resolvedTitle}>{resolvedTitle}</div>
             {showDetailToggle && hasAnyDetail && onToggleDetailed && (
               <button
                 type="button"
@@ -159,8 +175,9 @@ export function ItemTooltipCard({
             )}
           </div>
           <div className="muted tabular tooltip-card-sub">
+            {showUniqueBaseSubtitle ? `${resolvedBaseName} · ` : ""}
             {getRarityLabel(item.rarity, lang)} · {getSlotLabel(item.slot, lang)}
-            {item.itemClass ? ` · ${item.itemClass}` : ""} · ilvl {item.itemLevel}
+            {item.itemClass ? ` · ${getItemClassLabel(item.itemClass, lang)}` : ""} · {t(lang, "itemLevelShort")} {item.itemLevel}
           </div>
           {reqTooHigh || (!hasRequirementLine && item.requiredLevel) ? (
             <div className={`tabular tooltip-card-req ${reqTooHigh ? "too-high" : ""}`}>
@@ -171,15 +188,6 @@ export function ItemTooltipCard({
         </div>
       </div>
 
-      {item.compareLines && item.compareLines.length > 0 && <div className="tooltip-quick-scan" aria-label={t(lang, "quickScan")}>
-        {item.compareLines.slice(0, 5).map((line, index) => {
-          const numeric = line.text.match(/([+-]?\d+(?:\.\d+)?%?)/);
-          const value = numeric?.[1] ?? "—";
-          const semantic = value.startsWith("+") ? "delta-up" : value.startsWith("-") ? "delta-down" : "delta-neutral";
-          return <span key={`delta-${index}`} className={`tooltip-delta ${semantic}`}>{line.text}</span>;
-        })}
-      </div>}
-
       <OrnateDivider className="tooltip-divider" />
 
       <div className="tooltip-card-body">
@@ -188,7 +196,7 @@ export function ItemTooltipCard({
             {item.monsterInfrequentId && <span className="badge tooltip-badge-mi">{t(lang, "relicLabel")}</span>}
             {item.attachedComponentId && (
               <span className="badge tooltip-badge-comp">
-                {getComponentDisplayName(item.attachedComponentId, catalog)}
+                {getComponentDisplayName(item.attachedComponentId, catalog, lang)}
               </span>
             )}
           </div>
@@ -200,12 +208,31 @@ export function ItemTooltipCard({
               <Fragment key={`${group.section}-${gIdx}`}>
                 {gIdx > 0 && <div className="tooltip-section-sep" aria-hidden="true" />}
                 {isDetailed && (group.section === "Implicit" || group.section === "MI" || group.section === "Unique") && (
-                  <div className="tooltip-section-label">{group.section === "MI" ? t(lang, "relicLabel") : group.section}</div>
+                  <div className="tooltip-section-label">
+                    {group.section === "MI"
+                      ? t(lang, "relicLabel")
+                      : getAffixSlotLabel(group.section, lang)}
+                  </div>
                 )}
                 {group.items.map((line, idx) => {
                   const isFlavor = group.section === "Flavor";
                   const isReq = group.section === "Requirement";
                   const isBase = group.section === "Base";
+                  const isComponentHeader =
+                    group.section === "Component" &&
+                    Boolean(item.attachedComponentId) &&
+                    line.text.startsWith("Component: ");
+                  const lineText = isFlavor
+                    ? getItemFlavorText(item.nameParts, lang, line.text)
+                    : line.messageKey
+                      ? formatStatusToast(
+                          lang,
+                          { messageKey: line.messageKey, args: line.messageArgs ?? null },
+                          line.text
+                        )
+                      : isComponentHeader && item.attachedComponentId
+                        ? `${t(lang, "componentLabel")}: ${getComponentDisplayName(item.attachedComponentId, catalog, lang)}`
+                        : line.text;
                   const showMeta = isDetailed && hasDetailMeta(line);
                   const metaSummary = showMeta ? formatMetaSummary(lang, line) : "";
 
@@ -227,7 +254,7 @@ export function ItemTooltipCard({
                             </span>
                           ) : line.affixSlot ? (
                             <span className={`tier-badge ${getTierBadgeClass(null, line.affixSlot)}`}>
-                              {line.affixSlot}
+                              {getAffixSlotLabel(line.affixSlot, lang)}
                             </span>
                           ) : null}
                           {metaSummary && <span className="tooltip-meta-text">{metaSummary}</span>}
@@ -248,7 +275,7 @@ export function ItemTooltipCard({
                               : { color: line.colorHex || "var(--text-secondary)" }
                         }
                       >
-                        <span>{line.text}</span>
+                        <span>{lineText}</span>
                         {isDetailed && line.rollRange && (
                           <span className="tooltip-roll-range tabular"> ({line.rollRange})</span>
                         )}
@@ -265,11 +292,16 @@ export function ItemTooltipCard({
           <>
             <OrnateDivider className="tooltip-divider" />
             <div className="tooltip-card-compare">
-              {item.compareLines.map((line, i) => (
-                <div key={`c-${i}`} className="tooltip-line compare" style={{ color: line.colorHex || "var(--text-secondary)" }}>
-                  {line.text}
-                </div>
-              ))}
+              {item.compareLines.map((line, i) => {
+                const resolvedCompare = line.messageKey
+                  ? formatStatusToast(lang, { messageKey: line.messageKey, args: line.messageArgs ?? null }, line.text)
+                  : line.text;
+                return (
+                  <div key={`c-${i}`} className="tooltip-line compare" style={{ color: line.colorHex || "var(--text-secondary)" }}>
+                    {resolvedCompare}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

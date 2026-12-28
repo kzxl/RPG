@@ -1,8 +1,10 @@
-import type { MapTerrainSnapshot, MonsterTickDto, NpcDto, Vec2Dto, WorldTickSnapshot } from "../../api/types";
+import type { MapTerrainSnapshot, Vec2Dto, WorldTickSnapshot } from "../../api/types";
 import { SkillVfxSystem } from "../skillVfx";
 import { EntityAnimator } from "./entityAnimator";
 import { LootFx } from "./lootFx";
 import { MotionFx } from "./motionFx";
+import type { SpriteSource } from "./entityAnimator";
+import type { WorldLabel } from "./worldLabels";
 
 export const ISO_HALF_W = 32;
 export const ISO_HALF_H = 16;
@@ -14,14 +16,15 @@ export interface ScreenRect {
   h: number;
 }
 
-export interface LootHitbox extends ScreenRect {
-  itemInstanceId: string;
+export interface PickBox extends ScreenRect {
+  kind: "monster" | "npc" | "interactive" | "portal" | "loot";
+  id: string;
+  label?: boolean;
+  inCombat?: boolean;
 }
 
-export interface InteractiveHitbox extends ScreenRect {
-  id: string;
-  kind: string;
-  displayName: string;
+export function projectGroundRadius(radiusMeters: number, halfW = ISO_HALF_W, halfH = ISO_HALF_H) {
+  return { rx: radiusMeters * Math.SQRT2 * halfW, ry: radiusMeters * Math.SQRT2 * halfH };
 }
 
 /** Longer than a snapshot gap so motion never stalls between ticks, short enough to hide a missed MoveTo. */
@@ -65,9 +68,11 @@ export interface RenderState {
   hoveredRangeMeters: number | null;
   shakeTimer: number;
   lastCritCount: number;
-  lootHitboxes: LootHitbox[];
-  interactiveHitboxes: InteractiveHitbox[];
-  exitPortalHitbox: ScreenRect | null;
+  pickBoxes: PickBox[];
+  pickOffset: Vec2Dto;
+  hoveredPick: PickBox | null;
+  onHoverChange?: (pick: PickBox | null) => void;
+  worldLabels: WorldLabel[];
   hoveredTargetId: string | null;
   selectedTargetId: string | null;
   vfx: SkillVfxSystem;
@@ -103,9 +108,10 @@ export function createRenderState(): RenderState {
     hoveredRangeMeters: null,
     shakeTimer: 0,
     lastCritCount: 0,
-    lootHitboxes: [],
-    interactiveHitboxes: [],
-    exitPortalHitbox: null,
+    pickBoxes: [],
+    pickOffset: { x: 0, y: 0 },
+    hoveredPick: null,
+    worldLabels: [],
     hoveredTargetId: null,
     selectedTargetId: null,
     vfx: new SkillVfxSystem(),
@@ -199,64 +205,88 @@ export function drawDiamond(
   }
 }
 
-export function findNpcAtWorld(world: Vec2Dto, npcs: readonly NpcDto[], radius = 1.65): NpcDto | null {
-  let best: NpcDto | null = null;
-  let bestDist = radius;
-  for (const npc of npcs) {
-    const dist = Math.hypot(world.x - npc.worldX, world.y - npc.worldY);
-    if (dist <= bestDist) {
-      bestDist = dist;
-      best = npc;
-    }
+/** The only pointer hit test; boxes are in CSS screen coordinates, in draw order. */
+export function pickAt(state: Pick<RenderState, "pickBoxes">, sx: number, sy: number): PickBox | null {
+  let topLabel: PickBox | null = null;
+  let combat = false;
+  const pickBoxes = state.pickBoxes;
+  for (let i = 0; i < pickBoxes.length; i++) {
+    const b = pickBoxes[i];
+    if (sx < b.x || sx > b.x + b.w || sy < b.y || sy > b.y + b.h) continue;
+    if (b.label) topLabel = b;
+    if (b.kind === "monster" && b.inCombat) combat = true;
+  }
+  if (topLabel) return topLabel;
+  let best: PickBox | null = null;
+  let score = Infinity;
+  for (let i = 0; i < pickBoxes.length; i++) {
+    const b = pickBoxes[i];
+    if (sx < b.x || sx > b.x + b.w || sy < b.y || sy > b.y + b.h) continue;
+    if (combat && (b.kind === "npc" || b.kind === "interactive")) continue;
+    const d = ((sx - b.x - b.w / 2) / b.w) ** 2 + ((sy - b.y - b.h / 2) / b.h) ** 2;
+    if (d <= score) { score = d; best = b; }
   }
   return best;
 }
 
-export function findMonsterAtWorld(
-  world: Vec2Dto,
-  monsters: readonly MonsterTickDto[],
-  smoothMonsters?: Map<string, Vec2Dto>
-): MonsterTickDto | null {
-  let best: MonsterTickDto | null = null;
-  let bestDist = Infinity;
-  for (const m of monsters) {
-    if (m.health <= 0) continue;
-    const pos = smoothMonsters?.get(m.id) ?? m.position;
-    const radius = m.kind === "Boss" ? 1.8 : m.kind === "EliteMonster" ? 1.35 : 1.05;
-    const dist = Math.hypot(world.x - pos.x, world.y - pos.y);
-    if (dist <= radius && dist < bestDist) {
-      bestDist = dist;
-      best = m;
-    }
-  }
-  return best;
+export function refreshHover(state: RenderState): void {
+  const next = state.pointerScreen ? pickAt(state, state.pointerScreen.x, state.pointerScreen.y) : null;
+  const changed = next?.kind !== state.hoveredPick?.kind || next?.id !== state.hoveredPick?.id;
+  state.hoveredPick = next;
+  state.hoveredTargetId = next?.kind === "monster" ? next.id : null;
+  if (changed) state.onHoverChange?.(next);
 }
 
-export function hitTestRect(pt: Vec2Dto | null, rect: ScreenRect | null): boolean {
-  if (!pt || !rect) return false;
-  return pt.x >= rect.x && pt.x <= rect.x + rect.w && pt.y >= rect.y && pt.y <= rect.y + rect.h;
+export function paddedPickRect(rect: ScreenRect): ScreenRect {
+  const w = Math.max(28, rect.w + 8);
+  const h = Math.max(28, rect.h + 8);
+  return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
 }
 
-export function findLootHitboxAtScreen(sx: number, sy: number, hitboxes: readonly LootHitbox[]): LootHitbox | null {
-  for (let i = hitboxes.length - 1; i >= 0; i--) {
-    const box = hitboxes[i];
-    if (sx >= box.x && sx <= box.x + box.w && sy >= box.y && sy <= box.y + box.h) {
-      return box;
+const opaqueBounds = new WeakMap<object, Map<string, ScreenRect>>();
+
+/** Normalized opaque bounds cached per image and source frame, including read failures. */
+function imageBounds(sprite: SpriteSource): ScreenRect {
+  let frames = opaqueBounds.get(sprite.img);
+  if (!frames) { frames = new Map(); opaqueBounds.set(sprite.img, frames); }
+  const img = sprite.img as HTMLImageElement;
+  const [sx, sy, sw, sh] = sprite.src ?? [0, 0, img.naturalWidth || img.width, img.naturalHeight || img.height];
+  const key = `${sx},${sy},${sw},${sh}`;
+  const cached = frames.get(key);
+  if (cached) return cached;
+  let bounds = { x: 0, y: 0, w: 1, h: 1 };
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = sw; canvas.height = sh;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (ctx && sw > 0 && sh > 0) {
+      ctx.drawImage(sprite.img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const data = ctx.getImageData(0, 0, sw, sh).data;
+      let left = sw, top = sh, right = -1, bottom = -1;
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+        if (data[(y * sw + x) * 4 + 3] <= 24) continue;
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      if (right >= left) bounds = { x: left / sw, y: top / sh, w: (right - left + 1) / sw, h: (bottom - top + 1) / sh };
     }
-  }
-  return null;
+  } catch { /* Cross-origin/unavailable pixels use the full drawn rectangle. */ }
+  frames.set(key, bounds);
+  return bounds;
 }
 
-export function findInteractiveHitboxAtScreen(
-  sx: number,
-  sy: number,
-  hitboxes: readonly InteractiveHitbox[]
-): InteractiveHitbox | null {
-  for (let i = hitboxes.length - 1; i >= 0; i--) {
-    const box = hitboxes[i];
-    if (sx >= box.x && sx <= box.x + box.w && sy >= box.y && sy <= box.y + box.h) {
-      return box;
-    }
-  }
-  return null;
+export function spritePickRect(sprite: SpriteSource | null, rect: ScreenRect, facing = 1, rotation = 0): ScreenRect {
+  const b = sprite ? imageBounds(sprite) : { x: 0, y: 0, w: 1, h: 1 };
+  const tight = { x: rect.x + (facing < 0 ? 1 - b.x - b.w : b.x) * rect.w, y: rect.y + b.y * rect.h, w: b.w * rect.w, h: b.h * rect.h };
+  if (!rotation) return paddedPickRect(tight);
+  const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+  const c = Math.cos(rotation), s = Math.sin(rotation);
+  const corners = [[tight.x, tight.y], [tight.x + tight.w, tight.y], [tight.x, tight.y + tight.h], [tight.x + tight.w, tight.y + tight.h]];
+  const xs = corners.map(([x, y]) => cx + (x - cx) * c - (y - cy) * s);
+  const ys = corners.map(([x, y]) => cy + (x - cx) * s + (y - cy) * c);
+  return paddedPickRect({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) });
+}
+
+export function recordPickBox(state: RenderState, target: Omit<PickBox, keyof ScreenRect>, rect: ScreenRect): void {
+  state.pickBoxes.push({ ...target, ...rect, x: rect.x + state.pickOffset.x, y: rect.y + state.pickOffset.y });
 }

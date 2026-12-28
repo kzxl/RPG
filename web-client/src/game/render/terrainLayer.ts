@@ -1,4 +1,7 @@
+import { labelDistance, queueWorldText } from "./worldLabels";
 import type { MapTerrainSnapshot, NpcDto, Vec2Dto, WorldTickSnapshot } from "../../api/types";
+import { getAreaDisplayName, getCachedInteractiveLabel } from "../displayNames";
+import { formatTemplate, t, type UiLang } from "../../i18n/uiText";
 import {
   getBiomeCliffImage,
   getBiomeGroundImage,
@@ -16,7 +19,7 @@ import {
   type BiomeProfileKey,
   type DecorFamily,
 } from "./biomeVisuals";
-import { ISO_HALF_W, drawDiamond, hitTestRect, tileAt, type RenderState } from "./isoMath";
+import { ISO_HALF_W, drawDiamond, spritePickRect, recordPickBox, projectGroundRadius, tileAt, type RenderState } from "./isoMath";
 import { BIOME_PALETTES, CANVAS_FONTS, getCanvasTheme, type BiomePalette } from "./themeTokens";
 
 export type Palette = BiomePalette;
@@ -847,7 +850,8 @@ export function renderTerrainLayer(
   pal: Palette,
   tilesetKey: string,
   npcs: readonly NpcDto[],
-  w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto
+  w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto,
+  lang: UiLang = "en"
 ): void {
   const theme = getCanvasTheme();
   const zoom = state.smoothZoom ?? settings.cameraZoom;
@@ -1046,13 +1050,13 @@ export function renderTerrainLayer(
     const isMystical = /ChoirRitualCircle|ChasmAltar|FrozenRift|BlightGrove/.test(kind);
     if (!isMystical) continue;
     const sp = w2s(scene.center, cam);
-    const r = scene.radiusMeters * halfW;
-    if (sp.x + r < 0 || sp.x - r > width || sp.y + r * 0.5 < 0 || sp.y - r * 0.5 > height) continue;
+    const { rx: r, ry } = projectGroundRadius(scene.radiusMeters, halfW, halfH);
+    if (sp.x + r < 0 || sp.x - r > width || sp.y + ry < 0 || sp.y - ry > height) continue;
     if (typeof ctx.createRadialGradient === "function") {
       const pulse = 0.72 + Math.sin(elapsed * 2.0 + scene.center.x * 0.5) * 0.28;
       ctx.save();
       ctx.translate(sp.x, sp.y);
-      ctx.scale(1, 0.52);
+      ctx.scale(1, halfH / halfW);
       const rg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 0.78 * pulse);
       rg.addColorStop(0, profile.tokens.runePulse);
       rg.addColorStop(1, "rgba(0,0,0,0)");
@@ -1120,16 +1124,16 @@ export function renderTerrainLayer(
   ctx.fillStyle = theme.interactableGold;
   ctx.font = CANVAS_FONTS.display(11, 600);
   ctx.textAlign = "center";
-  ctx.fillText("Waypoint", cp.x, cp.y - (waypointImg ? 29 : 17) * zoom);
+  queueWorldText(ctx, state, "waypoint", labelDistance(tick.player.position, terrain.activeCheckpoint), t(lang, "waypointLabel"), cp.x, cp.y - (waypointImg ? 29 : 17) * zoom);
 
   // Exit portal
-  state.exitPortalHitbox = null;
   if (terrain.exitPortalPosition) {
     const ex = w2s(terrain.exitPortalPosition, cam);
     const col = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
-    const hitRect = { x: ex.x - 32 * zoom, y: ex.y - 42 * zoom, w: 64 * zoom, h: 68 * zoom };
-    state.exitPortalHitbox = hitRect;
-    const hovered = hitTestRect(state.pointerScreen, hitRect);
+    const portalImg = getPropImage(tick.isExitUnlocked ? "PROP_PORTAL_OPEN" : "PROP_PORTAL_LOCKED");
+    recordPickBox(state, { kind: "portal", id: "exit" }, spritePickRect(portalImg ? { img: portalImg } : null,
+      portalImg ? { x: ex.x - 27 * zoom, y: ex.y - 34 * zoom, w: 54 * zoom, h: 54 * zoom } : { x: ex.x - 20 * zoom, y: ex.y - 20 * zoom, w: 40 * zoom, h: 40 * zoom }));
+    const hovered = state.hoveredPick?.kind === "portal";
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, (hovered ? 24 : 20) * zoom, 0, Math.PI * 2);
     ctx.fillStyle = tick.isExitUnlocked ? "rgba(243,223,150,0.24)" : "rgba(217,74,42,0.24)";
@@ -1137,19 +1141,20 @@ export function renderTerrainLayer(
     ctx.strokeStyle = col;
     ctx.lineWidth = hovered ? 3 : 2.5;
     ctx.stroke();
-    const portalImg = getPropImage(tick.isExitUnlocked ? "PROP_PORTAL_OPEN" : "PROP_PORTAL_LOCKED");
     if (portalImg) ctx.drawImage(portalImg, ex.x - 27 * zoom, ex.y - 34 * zoom, 54 * zoom, 54 * zoom);
     ctx.fillStyle = hovered ? theme.textHighlight : col;
     ctx.font = CANVAS_FONTS.display(13, 600);
     ctx.textAlign = "center";
-    const label = terrain.nextExitAreaId
-      ? tick.isExitUnlocked ? `Exit -> ${terrain.nextExitAreaId}` : `Exit -> ${terrain.nextExitAreaId} [LOCKED]`
-      : "Exit Portal";
-    ctx.fillText(label, ex.x, ex.y - (portalImg ? 40 : 26) * zoom);
+    const destName = terrain.nextExitAreaId
+      ? getAreaDisplayName(terrain.nextExitAreaId, null, lang, terrain.nextExitAreaNameKey)
+      : "";
+    const label = destName
+      ? formatTemplate(t(lang, tick.isExitUnlocked ? "exitToLabel" : "exitToLockedLabel"), destName)
+      : t(lang, "exitPortalLabel");
+    queueWorldText(ctx, state, "exit", labelDistance(tick.player.position, terrain.exitPortalPosition), label, ex.x, ex.y - (portalImg ? 40 : 26) * zoom);
   }
 
   // Interactive world objects
-  state.interactiveHitboxes = [];
   for (const obj of tick.interactives) {
     if (obj.isActivated) continue;
     const pos = w2s(obj.position, cam);
@@ -1158,26 +1163,25 @@ export function renderTerrainLayer(
       : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
         : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
           : theme.interactableGold;
-    const box = {
-      x: pos.x - 24 * zoom,
-      y: pos.y - 32 * zoom,
-      w: 48 * zoom,
-      h: 52 * zoom,
-      id: obj.id,
-      kind: obj.kind,
-      displayName: obj.displayName,
-    };
-    state.interactiveHitboxes.push(box);
-    const isHovered = hitTestRect(state.pointerScreen, box);
+    const objImg = getPropImage(propId);
+    recordPickBox(state, { kind: "interactive", id: obj.id }, spritePickRect(objImg ? { img: objImg } : null,
+      objImg ? { x: pos.x - 21 * zoom, y: pos.y - 26 * zoom, w: 42 * zoom, h: 42 * zoom } : { x: pos.x - 12 * zoom, y: pos.y - 12 * zoom, w: 24 * zoom, h: 24 * zoom }));
+    const isHovered = state.hoveredPick?.kind === "interactive" && state.hoveredPick.id === obj.id;
 
     if (shrineTileImg && (obj.kind === "DevotionShrine" || obj.isCorruptedShrine)) {
       ctx.save();
       ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y - 16 * zoom);
+      ctx.lineTo(pos.x + 28 * zoom, pos.y);
+      ctx.lineTo(pos.x, pos.y + 16 * zoom);
+      ctx.lineTo(pos.x - 28 * zoom, pos.y);
+      ctx.closePath();
+      ctx.clip();
       ctx.drawImage(shrineTileImg, pos.x - 28 * zoom, pos.y - 16 * zoom, 56 * zoom, 32 * zoom);
       ctx.restore();
     }
 
-    const objImg = getPropImage(propId);
     if (objImg) {
       if (isHovered) {
         ctx.beginPath();
@@ -1202,6 +1206,7 @@ export function renderTerrainLayer(
     ctx.font = isHovered ? CANVAS_FONTS.ui(11, 700) : CANVAS_FONTS.ui(11, 600);
     ctx.fillStyle = isHovered ? theme.textHighlight : col;
     ctx.textAlign = "center";
-    ctx.fillText(obj.displayName, pos.x, pos.y - (objImg ? 31 : 17) * zoom);
+    const interactiveLabel = getCachedInteractiveLabel(obj, lang);
+    queueWorldText(ctx, state, `interactive:${obj.id}`, labelDistance(tick.player.position, obj.position), interactiveLabel, pos.x, pos.y - (objImg ? 31 : 17) * zoom);
   }
 }

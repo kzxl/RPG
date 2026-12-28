@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Globe, LogOut, Play, Plus, RefreshCw, Shield, Trash2 } from "lucide-react";
-import { api, ApiError } from "../api/client";
+import { api } from "../api/client";
 import type { CatalogResponse, ChannelSummaryDto, CharacterSummaryDto, EnterWorldResponse, UserProfileDto } from "../api/types";
 import { getHeroPortraitUrl } from "../game/assetLoader";
 import { getArchetypeLabel, getAreaDisplayName } from "../game/displayNames";
-import { setSavedLang, t, type UiLang } from "../i18n/uiText";
+import { formatApiError, setSavedLang, t, type UiLang } from "../i18n/uiText";
 import { CrestIcon, OrnateDivider } from "./GameIcons";
 import { ConfirmModal } from "./hud/ConfirmModal";
 import { LoadingScreen } from "./LoadingScreen";
@@ -79,11 +79,11 @@ export function CharacterSelectScreen({
         setCreateMode(true);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load characters.");
+      setError(formatApiError(lang, err, "errLoadCharacters"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     void loadCharacters();
@@ -99,7 +99,7 @@ export function CharacterSelectScreen({
       setCreateMode(false);
       await loadCharacters(created?.id);
     } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : "Creation failed.");
+      setCreateError(formatApiError(lang, err, "errCreateCharacter"));
     } finally {
       setCreating(false);
     }
@@ -114,7 +114,7 @@ export function CharacterSelectScreen({
       onEnterWorld(entered);
     } catch (err) {
       setEntering(false);
-      setError(err instanceof ApiError ? err.message : "Could not enter world instance.");
+      setError(formatApiError(lang, err, "errEnterWorld"));
     } finally {
       setBusyId(null);
     }
@@ -128,7 +128,7 @@ export function CharacterSelectScreen({
       await api.deleteCharacter(char.id);
       await loadCharacters();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Delete failed.");
+      setError(formatApiError(lang, err, "errDeleteCharacter"));
     } finally {
       setBusyId(null);
     }
@@ -275,7 +275,7 @@ export function CharacterSelectScreen({
                     minLength={2}
                     maxLength={24}
                     required
-                    placeholder="Ashblade"
+                    placeholder={t(lang, "charNamePlaceholder")}
                   />
                 </div>
 
@@ -347,7 +347,7 @@ export function CharacterSelectScreen({
                 <OrnateDivider className="hero-stage-divider" />
                 <div className="hero-stage-meta tabular">
                   Lv.{selectedChar.level} {getArchetypeLabel(selectedChar.archetype, lang)} ·{" "}
-                  {getAreaDisplayName(selectedChar.currentAreaId, catalog)}
+                  {getAreaDisplayName(selectedChar.currentAreaId, catalog, lang)}
                 </div>
 
                 <div className="hero-stage-actions">
@@ -432,7 +432,7 @@ export function CharacterSelectScreen({
                       <div className="roster-char-info">
                         <div className="roster-char-name">{c.name}</div>
                         <div className="roster-char-meta tabular">
-                          Lv.{c.level} {getArchetypeLabel(c.archetype, lang)} · {getAreaDisplayName(c.currentAreaId, catalog)}
+                          Lv.{c.level} {getArchetypeLabel(c.archetype, lang)} · {getAreaDisplayName(c.currentAreaId, catalog, lang)}
                         </div>
                       </div>
                     </button>
@@ -478,7 +478,15 @@ export function CharacterSelectScreen({
         />
       )}
 
-      {entering && <LoadingScreen overlay progress={0} label={t(lang, "loadingConnecting")} />}
+      {entering && (
+        <LoadingScreen
+          overlay
+          lang={lang}
+          progress={0}
+          label={t(lang, "loadingConnecting")}
+          stageHint={selectedChar ? getAreaDisplayName(selectedChar.currentAreaId, catalog, lang) : undefined}
+        />
+      )}
     </div>
   );
 }

@@ -43,6 +43,8 @@ export interface MapInteractiveDto {
   isActivated: boolean;
   isCorruptedShrine: boolean;
   guardingWaveSpawned: boolean;
+  displayNameKey?: string | null;
+  displayNameArgs?: StatusToastArgDto[] | null;
 }
 
 export interface MapSceneDto { id: string; sceneKind: string; center: Vec2Dto; radiusMeters: number; biomeProfile: string; label: string; hasAmbush: boolean; ambushTriggered?: boolean; }
@@ -62,11 +64,36 @@ export interface ActiveFieldInstanceDto {
   zoneId: string; areaId: string; tier: number; occupantCount: number; isDormant: boolean; remainingTtlSeconds: number; isPartyZone: boolean;
 }
 
+export interface ItemNamePartsDto {
+  baseNameKey: string;
+  topPrefixNameKey?: string | null;
+  topSuffixNameKey?: string | null;
+  uniqueNameKey?: string | null;
+  uniqueFlavorKey?: string | null;
+  hasMiPrefix?: boolean;
+  miNameKey?: string | null;
+  miNameFallback?: string | null;
+  miFlavorKey?: string | null;
+}
+
+export interface StatusToastArgDto {
+  value: string;
+  key?: string | null;
+  itemNameParts?: ItemNamePartsDto | null;
+  items?: StatusToastDto[] | null;
+}
+
+export interface StatusToastDto {
+  messageKey: string;
+  args?: StatusToastArgDto[] | null;
+}
+
 export interface MapTerrainSnapshot {
   isTown?: boolean; fieldZoneId?: string | null; instanceTtlSeconds?: number | null;
   channelId: string; channelName: string; isPrivateInstance: boolean;
   areaId: string;
   areaName: string;
+  areaNameKey?: string | null;
   tileset: string;
   areaSeed: number;
   originX: number;
@@ -77,12 +104,15 @@ export interface MapTerrainSnapshot {
   activeCheckpoint: Vec2Dto;
   exitPortalPosition: Vec2Dto | null;
   nextExitAreaId: string | null;
+  nextExitAreaNameKey?: string | null;
   isExitUnlocked: boolean;
   effectiveMonsterLevel: number;
   currentEndgameTier: number;
   highestTierUnlocked: number;
   activeMapModifiers: string[];
+  activeMapModifierKeys?: string[] | null;
   questObjective: string;
+  questObjectiveKey?: string | null;
   interactives: MapInteractiveDto[];
   props?: MapPropDto[];
   scenes?: MapSceneDto[];
@@ -92,6 +122,7 @@ export interface MapTerrainSnapshot {
 export interface ActiveStatusDto {
   statusId: string;
   name: string;
+  nameKey?: string | null;
   category: string;
   damageType: string;
   remainingSeconds: number;
@@ -103,6 +134,7 @@ export interface ActiveStatusDto {
 export interface ActiveCastDto {
   skillId: string;
   skillName: string;
+  skillNameKey?: string | null;
   elapsedSeconds: number;
   totalSeconds: number;
   targetPosition: Vec2Dto;
@@ -125,15 +157,25 @@ export interface ActiveHazardDto {
   isTelegraphing: boolean;
   isActive: boolean;
   phaseRemainingSeconds: number;
+  phaseTotalSeconds?: number;
+  zoneIndex?: number;
+  nameKey?: string | null;
 }
 
 export interface TrackedQuestSummaryDto {
   questId: string;
   title: string;
+  titleKey?: string | null;
   status: string;
   targetAreaId?: string | null;
   turnInNpcName?: string | null;
+  turnInNpcNameKey?: string | null;
   objectiveSummary: string;
+  objectiveKey?: string | null;
+  objectiveCurrentCount?: number | null;
+  objectiveRequiredCount?: number | null;
+  isReadyToTurnIn?: boolean;
+  summaryKey?: string | null;
 }
 
 export interface AudioVfxEventDto {
@@ -146,6 +188,7 @@ export interface HubFeedbackDto {
   message: string;
   method: string;
   retryAfterMs?: number;
+  messageKey?: string | null;
 }
 
 export interface PlayerTickDto {
@@ -189,6 +232,7 @@ export interface MonsterTickDto {
   id: string;
   templateId: string;
   name: string;
+  nameKey?: string | null;
   kind: string;
   rarity?: string;
   level: number;
@@ -200,13 +244,16 @@ export interface MonsterTickDto {
   bossPhase: number;
   aiState?: string;
   affixNames?: string[];
+  affixNameKeys?: string[] | null;
   activeStatuses?: ActiveStatusDto[];
   resistances?: Record<string, number>;
   isStunned?: boolean;
   isFrozen?: boolean;
   telegraphSkillName?: string | null;
+  telegraphSkillNameKey?: string | null;
   telegraphRemainingSeconds?: number;
   telegraphTotalSeconds?: number;
+  telegraphRadiusMeters?: number;
   bossMaxPhases?: number;
   rarePackId?: string | null;
   rarePackNameKey?: string | null;
@@ -232,6 +279,7 @@ export interface GroundLootDto {
   requiredLevel?: number;
   attachedComponentId?: string | null;
   affixPreview?: string[];
+  nameParts?: ItemNamePartsDto | null;
 }
 
 export interface FloatingNumberDto {
@@ -243,6 +291,8 @@ export interface FloatingNumberDto {
   remainingSeconds: number;
   totalSeconds: number;
   delaySeconds?: number;
+  messageKey?: string | null;
+  args?: StatusToastArgDto[] | null;
 }
 
 export interface VisualPingDto {
@@ -259,6 +309,9 @@ export interface VisualPingDto {
   hitPositions?: Vec2Dto[] | null;
   anyCritical?: boolean;
   sequence?: number;
+  rangeMeters?: number;
+  lineWidthMeters?: number;
+  coneAngleDegrees?: number;
 }
 
 export interface WorldTickSnapshot {
@@ -279,6 +332,8 @@ export interface WorldTickSnapshot {
   exploredBase64: string | null;
   recentAudioVfx: string[];
   lastStatusToast: string;
+  lastStatusToastStructured?: StatusToastDto | null;
+  lastStatusToastSequence?: number;
   interactives: MapInteractiveDto[];
   activeHazards?: ActiveHazardDto[];
   trackedQuest?: TrackedQuestSummaryDto | null;
@@ -298,6 +353,8 @@ export interface TooltipLineDto {
   scope?: string | null;
   rollRange?: string | null;
   isAugmented?: boolean;
+  messageKey?: string | null;
+  messageArgs?: StatusToastArgDto[] | null;
 }
 
 export interface ItemSummaryDto {
@@ -318,12 +375,14 @@ export interface ItemSummaryDto {
   requiredLevel: number;
   affixLines: TooltipLineDto[];
   compareLines: TooltipLineDto[];
+  nameParts?: ItemNamePartsDto | null;
 }
 
 export interface SkillSlotDto {
   slotIndex: number;
   skillId: string;
   skillName: string;
+  skillNameKey?: string | null;
   supportIds: string[];
   manaCost: number;
   cooldownSeconds: number;
@@ -400,6 +459,8 @@ export interface InventoryAndBuildSnapshot {
   currentEndgameTier: number;
   highestTierUnlocked: number;
   lastStatusToast: string;
+  lastStatusToastStructured?: StatusToastDto | null;
+  lastStatusToastSequence?: number;
   quests?: QuestSnapshotDto[];
   npcQuestMarkers?: Record<string, string>;
   unlockedLoreIds?: string[];
@@ -448,6 +509,7 @@ export interface CrucibleActionResponse {
   producedId?: string | null;
   matchedMaterials: number;
   build: InventoryAndBuildSnapshot;
+  messageStructured?: StatusToastDto | null;
 }
 
 export interface CatalogLoreEntryDto {
@@ -471,6 +533,17 @@ export interface CatalogAchievementDto {
   category: string;
   hidden: boolean;
   rewardText: string;
+  rewardTextKey?: string | null;
+}
+
+export interface CatalogActDto {
+  id: string;
+  order: number;
+  title: string;
+  titleKey: string;
+  flavor: string;
+  flavorKey: string;
+  areaIds: string[];
 }
 
 export interface CatalogMonsterDto {
@@ -494,6 +567,7 @@ export interface CatalogCrucibleRecipeDto {
 export interface QuestObjectiveSnapshotDto {
   id: string;
   description: string;
+  descriptionKey?: string | null;
   currentCount: number;
   requiredCount: number;
   optional: boolean;
@@ -505,7 +579,9 @@ export interface QuestSnapshotDto {
   actId: string;
   category: string;
   title: string;
+  titleKey?: string | null;
   summary: string;
+  summaryKey?: string | null;
   status: string;
   giverNpcId?: string | null;
   turnInNpcId?: string | null;
@@ -523,12 +599,17 @@ export interface EnterWorldResponse {
   channel: ChannelSummaryDto;
   recentChat: ChannelChatMessageDto[];
 }
-export interface SwitchChannelResponse extends EnterWorldResponse { success: boolean; message: string; }
+export interface SwitchChannelResponse extends EnterWorldResponse {
+  success: boolean;
+  message: string;
+  messageStructured?: StatusToastDto | null;
+}
 
 export interface ActionBuildResponse {
   success: boolean;
   message: string;
   build: InventoryAndBuildSnapshot;
+  messageStructured?: StatusToastDto | null;
 }
 
 export interface ActionWorldResponse {
@@ -537,6 +618,7 @@ export interface ActionWorldResponse {
   mapTerrain: MapTerrainSnapshot;
   worldTick: WorldTickSnapshot;
   build: InventoryAndBuildSnapshot;
+  messageStructured?: StatusToastDto | null;
 }
 
 export interface CatalogCanonicalCurrencyDto {
@@ -548,6 +630,8 @@ export interface CatalogCanonicalCurrencyDto {
   burnFeePercent: number;
   subunitValue: number;
   isPrimaryTradeUnit?: boolean;
+  nameKey?: string | null;
+  descriptionKey?: string | null;
 }
 
 export interface CatalogResponse {
@@ -557,7 +641,9 @@ export interface CatalogResponse {
   skills: Array<{
     id: string;
     name: string;
+    nameKey?: string | null;
     description: string;
+    descriptionKey?: string | null;
     damageType: string;
     resourceCost: number;
     cooldown: number;
@@ -569,13 +655,17 @@ export interface CatalogResponse {
   supports: Array<{
     id: string;
     name: string;
+    nameKey?: string | null;
+    descriptionKey?: string | null;
     requiredTags: string[];
     excludedTags: string[];
   }>;
   passiveNodes: Array<{
     id: string;
     name: string;
+    nameKey?: string | null;
     description: string;
+    descriptionKey?: string | null;
     branch: string;
     prerequisite: string;
     prerequisiteNodeId: string;
@@ -588,7 +678,9 @@ export interface CatalogResponse {
     id: string;
     coreSkillId: string;
     name: string;
+    nameKey?: string | null;
     description: string;
+    descriptionKey?: string | null;
     lane: string;
     columnIndex: number;
     parentNodeId: string;
@@ -618,8 +710,10 @@ export interface CatalogResponse {
   components: Array<{
     id: string;
     name: string;
+    nameKey?: string | null;
     applicableSlots: string[];
     description: string;
+    descriptionKey?: string | null;
     targetCoreSkillIds?: string[] | null;
   }>;
   currencies: string[];
@@ -630,6 +724,7 @@ export interface CatalogResponse {
     actId: string;
     category: string;
     title: string;
+    titleKey?: string | null;
     giverNpcId?: string | null;
     turnInNpcId?: string | null;
   }>;
@@ -637,6 +732,7 @@ export interface CatalogResponse {
   achievements?: CatalogAchievementDto[];
   monsters?: CatalogMonsterDto[];
   crucibleRecipes?: CatalogCrucibleRecipeDto[];
+  acts?: CatalogActDto[];
 }
 
 export interface PartyMemberDto {
@@ -702,6 +798,7 @@ export interface StashItemDto {
   attachedComponentId?: string | null;
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[];
+  nameParts?: ItemNamePartsDto | null;
 }
 
 export interface MarketListingDto {
@@ -724,6 +821,7 @@ export interface MarketListingDto {
   attachedComponentId?: string | null;
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[];
+  nameParts?: ItemNamePartsDto | null;
 }
 
 export interface PendingPayoutDto {
@@ -732,6 +830,7 @@ export interface PendingPayoutDto {
   amount: number;
   sourceDescription: string;
   createdAtUtc: string;
+  sourceStructured?: StatusToastDto | null;
 }
 
 export interface EconomyActionResult {
@@ -739,6 +838,7 @@ export interface EconomyActionResult {
   message: string;
   statusCode: number;
   build?: InventoryAndBuildSnapshot | null;
+  messageStructured?: StatusToastDto | null;
 }
 
 export interface LocaleResponse {
@@ -751,6 +851,7 @@ export interface NpcDialogueLineDto {
   voiceCode: string;
   text: string;
   unlockCondition?: string | null;
+  textKey?: string | null;
 }
 
 export interface NpcDto {
@@ -765,6 +866,9 @@ export interface NpcDto {
   quickActionScreen?: string | null;
   spriteId: string;
   lines: NpcDialogueLineDto[];
+  nameKey?: string | null;
+  titleKey?: string | null;
+  factionKey?: string | null;
 }
 
 export interface LiveEventDto { id: string; code: string; title: string; description: string; eventType: LiveEventType; modifierValue: number; startsAtUtc: string | null; endsAtUtc: string | null; isActive: boolean; }
@@ -947,6 +1051,7 @@ export interface TalkNpcResponse {
   message: string;
   build: InventoryAndBuildSnapshot;
   lines: NpcDialogueLineDto[];
+  messageStructured?: StatusToastDto | null;
 }
 export interface CharacterSaveAuditEntryDto {
   characterId: string;

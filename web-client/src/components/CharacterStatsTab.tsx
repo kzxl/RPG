@@ -31,7 +31,7 @@ import {
   previewAttributeAllocation,
   type PendingAttributes,
 } from "../game/characterStatsView";
-import { getDamageTypeLabel } from "../game/displayNames";
+import { getDamageTypeLabel, getSkillSlotDisplayName, getStatusDisplayName } from "../game/displayNames";
 import { t, type UiLang } from "../i18n/uiText";
 
 interface Props {
@@ -252,7 +252,7 @@ export function CharacterStatsTab({ build, livePlayer, busy, lang, onApplyAttrib
       icon: Swords,
       iconClass: "dmg-icon-fire",
       bonusLine: `+${contrib.str.bonusHp} HP · +${contrib.str.bonusPhysPct.toFixed(1)}% ${getDamageTypeLabel("Physical", lang)}`,
-      milestoneReward: "+0.5% Phys",
+      milestoneReward: `+0.5% ${t(lang, "physShort")}`,
       deltaKey: "strength",
     },
     {
@@ -264,7 +264,7 @@ export function CharacterStatsTab({ build, livePlayer, busy, lang, onApplyAttrib
       icon: Crosshair,
       iconClass: "dmg-icon-acid",
       bonusLine: `+${contrib.dex.bonusAcc} ${t(lang, "statAccuracy")} · +${contrib.dex.bonusEva} ${t(lang, "statEvasion")} · +${contrib.dex.bonusCritPct.toFixed(1)}% ${t(lang, "statCritChance")}`,
-      milestoneReward: "+0.2% Crit",
+      milestoneReward: `+0.2% ${t(lang, "critShort")}`,
       deltaKey: "dexterity",
     },
     {
@@ -275,8 +275,8 @@ export function CharacterStatsTab({ build, livePlayer, busy, lang, onApplyAttrib
       baseVal: d.baseIntelligence ?? 0,
       icon: Sparkles,
       iconClass: "dmg-icon-cold",
-      bonusLine: `+${contrib.int.bonusMana} ${t(lang, "vitalMana")} · +${contrib.int.bonusEs} ES · +${contrib.int.bonusElemPct.toFixed(1)}% Elem`,
-      milestoneReward: "+0.5% Elem",
+      bonusLine: `+${contrib.int.bonusMana} ${t(lang, "vitalMana")} · +${contrib.int.bonusEs} ${t(lang, "esShort")} · +${contrib.int.bonusElemPct.toFixed(1)}% ${t(lang, "elemShort")}`,
+      milestoneReward: `+0.5% ${t(lang, "elemShort")}`,
       deltaKey: "intelligence",
     },
   ];
@@ -519,14 +519,15 @@ export function CharacterStatsTab({ build, livePlayer, busy, lang, onApplyAttrib
           <div className="char-statuses-strip">
             {activeStatuses.map((st) => {
               const isBuff = st.category.toLowerCase() === "buff";
+              const stName = getStatusDisplayName(st, lang);
               return (
                 <div
                   key={`${st.statusId}-${st.name}`}
                   className={`char-status-chip ${isBuff ? "buff" : "debuff"}`}
-                  title={`${st.name}${(st.dps ?? 0) > 0 ? ` · ${(st.dps ?? 0).toFixed(1)} DPS` : ""}`}
+                  title={`${stName}${(st.dps ?? 0) > 0 ? ` · ${(st.dps ?? 0).toFixed(1)} DPS` : ""}`}
                 >
                   {renderDamageIcon(st.damageType)}
-                  <span className="char-status-chip-name">{st.name}</span>
+                  <span className="char-status-chip-name">{stName}</span>
                   {(st.stacks ?? 0) > 1 && <span className="char-status-chip-meta">×{st.stacks}</span>}
                   <span className="char-status-chip-meta">{st.remainingSeconds.toFixed(1)}s</span>
                 </div>
@@ -614,12 +615,12 @@ export function CharacterStatsTab({ build, livePlayer, busy, lang, onApplyAttrib
                   >
                     {sortedSkills.map((sk) => (
                       <option key={sk.slotIndex} value={sk.slotIndex}>
-                        {sk.skillName} ({Math.round(sk.estimatedDps)})
+                        {getSkillSlotDisplayName(sk, lang)} ({Math.round(sk.estimatedDps)})
                       </option>
                     ))}
                   </select>
                 ) : (
-                  activeSkill && <span className="char-ledger-sub">{activeSkill.skillName}</span>
+                  activeSkill && <span className="char-ledger-sub">{getSkillSlotDisplayName(activeSkill, lang)}</span>
                 )}
                 {activeSkill && (
                   <span className="char-ledger-sub">
@@ -862,7 +863,7 @@ export function CharacterStatsTab({ build, livePlayer, busy, lang, onApplyAttrib
                       <span className="char-res-ehp">{t(lang, "statDamageTakenLabel")} {entry.damageTakenPct.toFixed(0)}%</span>
                     )}
                     {showDetails && (
-                      <span className="char-res-ehp">EHP {entry.elementEhp}</span>
+                      <span className="char-res-ehp">{t(lang, "ehpShort")} {entry.elementEhp}</span>
                     )}
                   </div>
                 )}

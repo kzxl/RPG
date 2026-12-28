@@ -1,5 +1,5 @@
 import type { EnterWorldResponse } from "../api/types";
-import { getHeroSheetUrl, getImageUrlForAsset, preloadImages } from "./assetLoader";
+import { getAnimationUrl, getHeroSheetUrl, getImageUrlForAsset, preloadImages } from "./assetLoader";
 import { resolveBiomeProfile } from "./render/biomeVisuals";
 import { defaultPreloadList, preloadAudio } from "./soundEngine";
 
@@ -20,6 +20,7 @@ export async function preloadWorld(session: EnterWorldResponse, onProgress: (fra
     ...(mapTerrain.scenes ?? []).map((s) => getImageUrlForAsset("landmark", s.sceneKind)),
     ...SHARED_TILES.map((id) => getImageUrlForAsset("tileset", id)),
     ...SHARED_PROPS.map((id) => getImageUrlForAsset("prop", id)),
+    ...worldTick.monsters.map(m => getAnimationUrl(m.templateId)),
     getHeroSheetUrl(worldTick.player.archetype),
     ...worldTick.monsters.map((m) => getImageUrlForAsset("combatant", m.templateId)),
     ...worldTick.otherPlayers.map((o) => getHeroSheetUrl(o.archetype)),

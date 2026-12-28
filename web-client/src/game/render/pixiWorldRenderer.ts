@@ -128,7 +128,7 @@ class PixiWorldRendererImpl implements WorldRenderer {
     this.worldCtx = ctx;
 
     this.worldSource = new CanvasSource({ resource: this.worldCanvas, resolution: dpr });
-    this.worldTexture = new Texture({ source: this.worldSource });
+    this.worldTexture = new Texture({ source: this.worldSource, dynamic: true });
 
     this.worldContainer = new Container();
     this.worldSprite = new Sprite(this.worldTexture);
@@ -304,7 +304,8 @@ class PixiWorldRendererImpl implements WorldRenderer {
       settings,
       frame.npcs,
       frame.npcQuestMarkers,
-      uiCtx
+      uiCtx,
+      frame.lang ?? "en"
     );
     this.worldSource.update();
 

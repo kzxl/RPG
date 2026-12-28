@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Globe, LogIn, UserPlus } from "lucide-react";
-import { api, ApiError, setTokens } from "../api/client";
+import { api, setTokens } from "../api/client";
 import type { UserProfileDto } from "../api/types";
-import { setSavedLang, t, type UiLang } from "../i18n/uiText";
+import { formatApiError, setSavedLang, t, type UiLang } from "../i18n/uiText";
 import { CrestIcon, OrnateDivider } from "./GameIcons";
 
 interface Props {
@@ -46,7 +46,7 @@ export function AuthScreen({ lang, onLangChange, notice, onAuthenticated }: Prop
       setTokens(res.accessToken, res.refreshToken);
       onAuthenticated(res.user);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to reach game server.");
+      setError(formatApiError(lang, err, "errUnableToReachServer"));
     } finally {
       setBusy(false);
     }

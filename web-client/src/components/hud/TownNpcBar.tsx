@@ -1,6 +1,12 @@
 import { Compass, Flame, MapPin, MessageSquare } from "lucide-react";
 import type { CatalogResponse, NpcDto } from "../../api/types";
-import { getAreaDisplayName } from "../../game/displayNames";
+import {
+  getAreaDisplayName,
+  getNpcDisplayName,
+  getNpcFaction,
+  getNpcShortName,
+  getNpcTitle,
+} from "../../game/displayNames";
 import { t, type UiLang, type UiTextKey } from "../../i18n/uiText";
 
 interface Props {
@@ -49,7 +55,7 @@ export function TownNpcBar({
 }: Props) {
   if (npcs.length === 0 && !isTown) return null;
 
-  const townTitle = getAreaDisplayName(areaId, catalog);
+  const townTitle = getAreaDisplayName(areaId, catalog, lang);
   const subtitleKey = TOWN_SUBTITLE_KEYS[areaId.toUpperCase()];
 
   return (
@@ -94,14 +100,17 @@ export function TownNpcBar({
         <div className="town-npc-list">
           {npcs.map((npc) => {
             const badge = formatQuestBadge(npcQuestMarkers?.[npc.id]);
-            const shortName = npc.name.split(" ").slice(-1)[0];
+            const fullName = getNpcDisplayName(npc, lang);
+            const shortName = getNpcShortName(npc, lang);
+            const npcTitle = getNpcTitle(npc, lang);
+            const npcFaction = getNpcFaction(npc, lang);
             return (
               <button
                 key={npc.id}
                 type="button"
                 className={`btn btn-sm town-npc-chip ${badge ? `has-quest-${badge.tone}` : ""}`}
                 onClick={() => onSelectNpc(npc)}
-                title={`${npc.name} — ${npc.title} (${npc.faction})`}
+                title={`${fullName} — ${npcTitle} (${npcFaction})`}
               >
                 <MessageSquare size={11} aria-hidden="true" />
                 <span>{shortName}</span>

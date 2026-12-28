@@ -34,6 +34,15 @@ describe("UI localization parity", () => {
     }
   });
 
+  it("uses generic cancel label globally and dedicated cancelListing only for market listings", () => {
+    expect(UI_TEXT.en.cancel).toBe("Cancel");
+    expect(UI_TEXT.vi.cancel).toBe("Hủy");
+    expect(UI_TEXT.en.cancelListing).toBe("Cancel Listing");
+    expect(UI_TEXT.vi.cancelListing).toBe("Hủy bán");
+    expect(socialEconomySrc).toContain('t(lang, "cancelListing")');
+    expect(socialEconomySrc).not.toContain('t(lang, "cancel")');
+  });
+
   it("localizes SocialEconomyDrawer aria labels and defines new UI copy", () => {
     expect(socialEconomySrc).not.toMatch(/aria-label\s*=\s*"[A-Za-z][^"]*"/);
     const keys: Array<keyof typeof UI_TEXT.en> = ["filterByRarity", "filterBySlot", "currencyLabel", "listingPriceAmount", "authUsernameHint", "authPasswordHint", "forgePreview", "forgeCost", "forgeOwned", "forgeTarget", "forgeOutcome", "forgeInsufficient", "forgeMasteryRequired", "quickScan", "deltaDamage", "deltaArmor", "deltaLife", "deltaLevelReq", "loadingRetry"];

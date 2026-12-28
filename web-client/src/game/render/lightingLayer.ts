@@ -1,9 +1,9 @@
 import type { MapTerrainSnapshot, Vec2Dto, WorldTickSnapshot } from "../../api/types";
 import type { GameSettings } from "../gameSettings";
-import { isTownArea } from "../minimapRenderer";
+import { isTownArea, SIGHT_RADIUS } from "../minimapRenderer";
 import type { VfxLightSource } from "../skillVfx";
 import { BIOME_VISUAL_PROFILES, resolveBiomeProfile } from "./biomeVisuals";
-import { decodeBase64Bytes, type RenderState } from "./isoMath";
+import { decodeBase64Bytes, projectGroundRadius, type RenderState } from "./isoMath";
 import { LIGHT_COLORS } from "./themeTokens";
 
 /**
@@ -19,8 +19,7 @@ import { LIGHT_COLORS } from "./themeTokens";
 const LIGHT_SCALE = 0.5;
 const SPRITE_SIZE = 64;
 const PLAYER_LANTERN_RADIUS = 7.5;
-const SIGHT_RADIUS = 13.5;
-const FOG_ALPHA = 0.82;
+const FOG_ALPHA = 0.7;
 const BLOOM_ALPHA_MIN = 0.1;
 const BLOOM_ALPHA_MAX = 0.16;
 
@@ -307,8 +306,7 @@ function applyFogOfWar(
   const hole = radialSprite(LIGHT_COLORS.physical, "hole");
   if (hole) {
     fctx.globalCompositeOperation = "destination-out";
-    const rx = SIGHT_RADIUS * halfW * Math.SQRT2 * LIGHT_SCALE;
-    const ry = SIGHT_RADIUS * halfH * Math.SQRT2 * LIGHT_SCALE;
+    const { rx, ry } = projectGroundRadius(SIGHT_RADIUS, halfW * LIGHT_SCALE, halfH * LIGHT_SCALE);
     const carve = (p: Vec2Dto) => {
       const s = w2s(p, cam);
       fctx.drawImage(hole, s.x * LIGHT_SCALE - rx, s.y * LIGHT_SCALE - ry, rx * 2, ry * 2);
@@ -441,8 +439,7 @@ export function renderLightingLayer(
   collectLights(cap, width, height, elapsed, terrain, tick, state, playerPos, cam, zoom, w2s);
 
   lctx.globalCompositeOperation = "lighter";
-  const rxPerMeter = halfW * Math.SQRT2;
-  const ryPerMeter = halfH * Math.SQRT2;
+  const { rx: rxPerMeter, ry: ryPerMeter } = projectGroundRadius(1, halfW, halfH);
   for (let i = 0; i < lightCount; i++) {
     const l = lightPool[i];
     const sprite = radialSprite(l.color, "glow");

@@ -1,3 +1,5 @@
+import { sheetLevel, SHEET_FOOT_RATIO } from "./render/actorFrames";
+import type { SpriteSource } from "./render/entityAnimator";
 type ImageEntry = {
   img: HTMLImageElement;
   loaded: boolean;
@@ -195,8 +197,7 @@ export async function preloadImages(
 }
 
 export function getHeroSheetUrl(archetype: string): string {
-  const spriteId = HERO_SPRITE_BY_ARCHETYPE[(archetype ?? "").toUpperCase()] ?? "HERO_ASHWALKER_MALE";
-  return `/assets/sprites/sheets/${spriteId}_SHEET.png`;
+  return getAnimationUrl(heroAnimationId(archetype));
 }
 
 export function getTilesetImage(id: string): HTMLImageElement | null {
@@ -290,12 +291,35 @@ export function getHeroSpriteImage(archetype: string): HTMLImageElement | null {
   return getCombatantImage("HERO_ASHWALKER");
 }
 
-export function getHeroSheetImage(archetype: string): HTMLImageElement | null {
-  const key = (archetype ?? "").toUpperCase();
-  const spriteId = HERO_SPRITE_BY_ARCHETYPE[key] ?? "HERO_ASHWALKER_MALE";
-  const img = getOrLoadImage(`/assets/sprites/sheets/${spriteId}_SHEET.png`);
-  if (img) return img;
-  return spriteId.startsWith("HERO_ASHWALKER")
-    ? getOrLoadImage("/assets/sprites/sheets/HERO_ASSASSIN_SHEET.png")
-    : null;
+export function getAnimationUrl(id: string): string { return `/assets/sprites/anim/${id}.webp`; }
+const sheetMips = new WeakMap<HTMLImageElement, Map<number, SpriteSource[][]>>();
+/** Whole-sheet mips are built once per image/level; animation frames only select cached source rectangles. */
+export function getAnimationFrame(id: string, hero: boolean, targetPx: number, row: number, frame: number): SpriteSource | null {
+  const img = getOrLoadImage(getAnimationUrl(id));
+  if (!img) return null;
+  const level = typeof document === "undefined" ? 256 : sheetLevel(targetPx);
+  let levels = sheetMips.get(img);
+  if (!levels) { levels = new Map(); sheetMips.set(img, levels); }
+  let frames = levels.get(level);
+  if (!frames) {
+    const cols = hero ? 8 : 4, rows = hero ? 5 : 4;
+    let source: CanvasImageSource = img;
+    if (level < 256 && typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = cols * level; canvas.height = rows * level;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      source = canvas;
+    }
+    frames = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => ({
+      img: source, src: [c * level, r * level, level, level] as const, footRatio: SHEET_FOOT_RATIO,
+    })));
+    levels.set(level, frames);
+  }
+  return frames[row][frame];
+}
+export function heroAnimationId(archetype: string): string {
+  return HERO_SPRITE_BY_ARCHETYPE[(archetype ?? "").toUpperCase()] ?? "HERO_ASHWALKER_MALE";
 }

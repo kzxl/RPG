@@ -204,6 +204,8 @@
   letter-spacing: 0.02em;
   line-height: 1.2;
   text-shadow: var(--text-shadow-hud);
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .tooltip-title-row {
   display: flex;
@@ -507,5 +509,5 @@
   .drawer-body { min-height: 0; overflow-y: auto; }
 }
 @media (min-width: 1600px) {
-  .drawer-panel, .drawer-panel.dual-pane { width: min(var(--surface-measure-max), 92vw); }
+  .drawer-panel { width: min(var(--surface-measure-max), 92vw); }
 }

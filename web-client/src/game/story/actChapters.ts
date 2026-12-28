@@ -20,11 +20,11 @@ export const ACT2_CHAPTER: StoryChapterDef = {
   actCode: "ACT02",
   title: {
     en: "Act II — Beneath the Waterline",
-    vi: "Hồi II — Dưới Mực Nước",
+    vi: "Hồi II — Dưới Làn Hắc Thủy",
   },
   subtitle: {
     en: "The Bone Guard holds its rounds in black miasma.",
-    vi: "Vệ Binh Xương vẫn tuần tra trong làn sương đen.",
+    vi: "Cốt Vệ vẫn tuần tra trong làn sương đen.",
   },
   triggerAreaIds: ["AR15", "AR02", "AR07"],
   shots: [
@@ -35,7 +35,7 @@ export const ACT2_CHAPTER: StoryChapterDef = {
       tint: "rgba(32, 62, 86, 0.24)",
       text: {
         en: "The Answering Flame fell silent inside Cinderwatch, yet the wagons had already turned east. Below the scorched fields, older water began to rise.",
-        vi: "Ngọn Lửa Đáp Lời đã tắt trong pháo đài Cinderwatch, nhưng đoàn xe tro vẫn lăn bánh về đông. Bên dưới cánh đồng cháy, dòng nước cổ bắt đầu dâng lên.",
+        vi: "Ngọn Lửa Ứng Triệu đã tắt trong Pháo Đài Trấn Hỏa, nhưng đoàn xe tro vẫn lăn bánh về đông. Bên dưới cánh đồng cháy, dòng nước cổ bắt đầu dâng lên.",
       },
     },
     {
@@ -45,7 +45,7 @@ export const ACT2_CHAPTER: StoryChapterDef = {
       tint: "rgba(22, 46, 62, 0.28)",
       text: {
         en: "Above the flooded stairs stands Ironwatch Camp. Every shift, Warden scouts chalk another mark on the stone where the black tide stops.",
-        vi: "Phía trên bậc thang ngập nước là Trại Ironwatch. Mỗi ca gác, trinh sát Warden lại vạch thêm một đường phấn đánh dấu nơi thủy triều đen dừng lại.",
+        vi: "Phía trên bậc thang ngập nước là Doanh Trại Thiết Vệ. Mỗi ca gác, trinh sát Trấn Vệ Quân lại vạch thêm một đường phấn đánh dấu nơi thủy triều đen dừng lại.",
       },
     },
     {
@@ -55,7 +55,7 @@ export const ACT2_CHAPTER: StoryChapterDef = {
       tint: "rgba(68, 36, 98, 0.22)",
       text: {
         en: "Down in the Sunken Crypt and Drowned Ossuary, Ilvara left her unfinished ledger — and a dead king still holds court in water up to his knees.",
-        vi: "Dưới Hầm Mộ Chìm và Hầm Xương Ngập, Ilvara bỏ lại trang sổ dang dở — còn vị vua đã chết vẫn thiết triều giữa làn nước đen ngập tới đầu gối.",
+        vi: "Dưới Hầm Mộ Trầm Luân và Cốt Điện Trầm Thủy, Ilvara bỏ lại trang sổ dang dở — còn vị vua đã chết vẫn thiết triều giữa làn nước đen ngập tới đầu gối.",
       },
     },
   ],
@@ -66,11 +66,11 @@ export const ACT3_CHAPTER: StoryChapterDef = {
   actCode: "ACT03",
   title: {
     en: "Act III — The Bound Gate",
-    vi: "Hồi III — Cổng Phong Ấn",
+    vi: "Hồi III — Cánh Cổng Phong Ấn",
   },
   subtitle: {
     en: "Behind humming wards, the Warlord keeps watch for an enemy that never came.",
-    vi: "Sau những kết giới ngân vang, Warlord vẫn canh chừng kẻ thù chưa từng tới.",
+    vi: "Sau những kết giới ngân vang, Chiến Vương vẫn canh chừng kẻ thù chưa từng tới.",
   },
   triggerAreaIds: ["AR16", "AR08", "AR03"],
   shots: [
@@ -81,7 +81,7 @@ export const ACT3_CHAPTER: StoryChapterDef = {
       tint: "rgba(42, 74, 112, 0.24)",
       text: {
         en: "Captain Rook's pen skipped an hour on the night the Veil tore. Only the iron gate above the Pass of Spears remembers both closure times.",
-        vi: "Ngòi bút của Đội trưởng Rook đã bỏ trống một giờ vào đêm Bức Màn rách. Chỉ cánh cổng sắt trên Đèo Giáo còn lưu cả hai thời khắc đóng cửa.",
+        vi: "Ngòi bút của Thống Lĩnh Rook đã bỏ trống một giờ vào đêm Bức Màn rách. Chỉ cánh cổng sắt trên Đèo Vạn Thương còn lưu cả hai thời khắc đóng cửa.",
       },
     },
     {
@@ -91,7 +91,7 @@ export const ACT3_CHAPTER: StoryChapterDef = {
       tint: "rgba(64, 96, 134, 0.22)",
       text: {
         en: "Cut into the windbreak ridge, Frosthollow Haven lights its brass lanterns for couriers braving the high pass.",
-        vi: "Khắc sâu vào sườn núi chắn gió, Frosthollow Haven thắp những ngọn đèn đồng đón các giao liên vượt qua đèo cao.",
+        vi: "Khắc sâu vào sườn núi chắn gió, Hàn Cốc Trấn thắp những ngọn đèn đồng đón các giao liên vượt qua đèo cao.",
       },
     },
     {
@@ -101,7 +101,7 @@ export const ACT3_CHAPTER: StoryChapterDef = {
       tint: "rgba(180, 92, 34, 0.24)",
       text: {
         en: "Beyond the spear-planted slope, the Keep's wards still hum. Draeven holds his post — waiting for relief that ended nineteen years ago.",
-        vi: "Bên kia sườn dốc cắm đầy ngọn giáo, kết giới Pháo Đài vẫn ngân vang. Draeven vẫn giữ vị trí — chờ đạo quân tiếp viện đã biến mất từ mười chín năm trước.",
+        vi: "Bên kia sườn dốc cắm đầy ngọn giáo, kết giới Chiến Vương Thành vẫn ngân vang. Draeven vẫn giữ vị trí — chờ đạo quân tiếp viện đã biến mất từ mười chín năm trước.",
       },
     },
   ],
@@ -112,7 +112,7 @@ export const ENDGAME_CHAPTER: StoryChapterDef = {
   actCode: "ENDGAME",
   title: {
     en: "Endgame — Chorus of the Breaches",
-    vi: "Hậu Truyện — Hợp Xướng Vết Nứt",
+    vi: "Hậu Truyện — Hợp Xướng Vực Nứt",
   },
   subtitle: {
     en: "Four northern wounds answer the shattered shard as one.",
@@ -137,7 +137,7 @@ export const ENDGAME_CHAPTER: StoryChapterDef = {
       tint: "rgba(92, 62, 168, 0.24)",
       text: {
         en: "Ashglass Caldera burns without fuel. Stillmere froze mid-splash, Roarcliff holds ungrounded lightning, Weeping Fen dissolves stone, and Deepmouth exhales warm dust.",
-        vi: "Hố Tro Thủy Tinh cháy không cần củi. Stillmere đóng băng giữa cơn sóng, Roarcliff giữ tia sét lơ lửng, Đầm Than Khóc hòa tan đá, còn Deepmouth phả ra bụi nóng.",
+        vi: "Hỏa Khẩu Lưu Ly cháy không cần củi. Hồ Tử Tịch đóng băng giữa cơn sóng, Vách Lôi Hống giữ tia sét lơ lửng, Đầm Oán Khốc hòa tan đá, còn Thâm Uyên Khẩu phả ra bụi nóng.",
       },
     },
     {
@@ -147,7 +147,7 @@ export const ENDGAME_CHAPTER: StoryChapterDef = {
       tint: "rgba(40, 32, 64, 0.28)",
       text: {
         en: "Past them all lies the Sundered Mile, where ten leagues folded into eleven steps — and the Endless Spire rises without a final floor.",
-        vi: "Vượt qua tất cả là Dặm Đường Gãy, nơi mười dặm gấp gọn trong mười một bước chân — cùng Tòa Tháp Vô Tận vươn lên không có tầng cuối.",
+        vi: "Vượt qua tất cả là Đoạn Giới Lộ, nơi mười dặm gấp gọn trong mười một bước chân — cùng Tháp Vô Tận vươn lên không có tầng cuối.",
       },
     },
   ],
@@ -158,7 +158,7 @@ export const PROLOGUE_CHAPTER: StoryChapterDef = {
   actCode: "ACT01",
   title: {
     en: "Act I — The Ashfall",
-    vi: "Hồi I — Trận Mưa Tro",
+    vi: "Hồi I — Tro Tàn Giáng Thế",
   },
   subtitle: {
     en: "Nineteen years after the Veil tore, the furrows still smolder.",

@@ -52,6 +52,20 @@ function makeMockCtx() {
 }
 
 describe("Package C — 10 Biome Art & Landmark pipeline", () => {
+  it("keeps ambient light readable, interiors darker than fields, and hub brightest", () => {
+    const luminance: Record<string, number> = {};
+    for (const [biome, tokens] of Object.entries(BIOME_ATMOSPHERE_TOKENS)) {
+      const [r, g, b] = tokens.ambientLight.match(/\d+/g)!.map(Number);
+      luminance[biome] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      expect(luminance[biome], biome).toBeGreaterThanOrEqual(145);
+    }
+    expect(luminance.crypt).toBeLessThan(luminance.fields);
+    expect(luminance.chasm).toBeLessThan(luminance.fields);
+    for (const biome of Object.keys(luminance).filter((key) => key !== "hub")) {
+      expect(luminance.hub).toBeGreaterThan(luminance[biome]);
+    }
+  });
+
   it("maps all 16 canonical areas to the 10 biome visual profiles", () => {
     const expected: Record<string, string> = {
       AR01: "fields",
@@ -163,7 +177,7 @@ describe("Package C — 10 Biome Art & Landmark pipeline", () => {
       const state = createRenderState();
       state.decodedTiles = new Uint8Array(16).fill(1);
       const w2s = (pt: { x: number; y: number }) => ({ x: pt.x * 32, y: pt.y * 16 });
-      for (const zoom of [0.7, 1, 1.45]) {
+      for (const zoom of [0.7, 1.4, 2.0]) {
         state.smoothZoom = zoom;
         expect(() => renderTerrainLayer(ctx, 640, 360, 0, terrain, tick, state, DEFAULT_GAME_SETTINGS, { x: 2, y: 2 }, 32, 16, PALETTES.AR01, "fields", [], w2s)).not.toThrow();
       }

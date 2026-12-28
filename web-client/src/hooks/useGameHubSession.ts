@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { observeConnectionAttempt } from "./connectionAttempt";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { GameHubClient } from "../api/gameHub";
 import type {
   ChannelChatMessageDto,
@@ -10,20 +11,38 @@ import type {
   PartyInviteDto,
   PendingPayoutDto,
   PlayerTickDto,
+  StatusToastDto,
   WorldTickSnapshot,
 } from "../api/types";
 import { playAudioEventsDelta, playSfx } from "../game/soundEngine";
+import { formatApiError, formatStatusToast, formatTemplate, t, type UiLang } from "../i18n/uiText";
 
-export type HubNavigateScreen = "inventory" | "map" | "economy" | "character" | "quests" | "crucible";
+export type HubNavigateScreen = "inventory" | "map" | "stash" | "market" | "character" | "quests" | "crucible";
+
+export function mapNavigateScreenToDrawer(screen: string): HubNavigateScreen | null {
+  if (screen === "Inventory") return "inventory";
+  if (screen === "Crucible") return "crucible";
+  if (screen === "Map") return "map";
+  if (screen === "Stash") return "stash";
+  if (screen === "Market") return "market";
+  if (screen === "Character") return "character";
+  if (screen === "Lore") return "quests";
+  return null;
+}
 
 interface Options {
   instanceId: string;
   initialSession: EnterWorldResponse;
+  lang?: UiLang;
   chatOpenRef: React.MutableRefObject<boolean>;
   suspendUiTicksRef?: React.MutableRefObject<boolean>;
   onRefreshBuild: () => Promise<void>;
   onOpenDrawer: (drawer: HubNavigateScreen) => void;
-  onToast: (message: string, tone?: "info" | "success" | "warn" | "payout" | "error") => void;
+  onToast: (
+    message: string,
+    tone?: "info" | "success" | "warn" | "payout" | "error",
+    structured?: StatusToastDto | null
+  ) => void;
   onChatReceived: (message: ChannelChatMessageDto) => void;
   onPartyUpdated: (party: PartyDto | null) => void;
   onPartyInvite: (invite: PartyInviteDto) => void;
@@ -33,8 +52,17 @@ interface Options {
   onInstanceEvicted?: (reason: string) => void;
 }
 
-export function deduplicateToast(prevToast: string, nextToast: string | undefined): string | null {
+export function deduplicateToast(
+  prevToast: string,
+  nextToast: string | undefined,
+  prevSeq?: number,
+  nextSeq?: number
+): string | null {
   if (!nextToast || !nextToast.trim()) return null;
+  if (typeof nextSeq === "number" && nextSeq > 0 && typeof prevSeq === "number") {
+    if (nextSeq <= prevSeq) return null;
+    return nextToast;
+  }
   if (nextToast === prevToast) return null;
   return nextToast;
 }
@@ -91,6 +119,8 @@ export function hasHudRelevantTickChange(prev: WorldTickSnapshot, next: WorldTic
     a.isStunned !== b.isStunned || a.isFrozen !== b.isFrozen ||
     a.unspentAttributePoints !== b.unspentAttributePoints || a.unspentPassivePoints !== b.unspentPassivePoints ||
     (a.activeCast?.skillId ?? "") !== (b.activeCast?.skillId ?? "") ||
+    (a.activeCast?.skillNameKey ?? "") !== (b.activeCast?.skillNameKey ?? "") ||
+    Math.floor((a.activeCast?.elapsedSeconds ?? 0) * 10) !== Math.floor((b.activeCast?.elapsedSeconds ?? 0) * 10) ||
     (a.activeStatuses?.length ?? 0) !== (b.activeStatuses?.length ?? 0) ||
     Math.floor(a.position.x) !== Math.floor(b.position.x) || Math.floor(a.position.y) !== Math.floor(b.position.y)
   ) return true;
@@ -110,7 +140,10 @@ export function hasHudRelevantTickChange(prev: WorldTickSnapshot, next: WorldTic
   const qa = prev.trackedQuest;
   const qb = next.trackedQuest;
   if ((qa?.questId ?? "") !== (qb?.questId ?? "") || (qa?.status ?? "") !== (qb?.status ?? "") ||
-    (qa?.objectiveSummary ?? "") !== (qb?.objectiveSummary ?? "")) return true;
+    (qa?.objectiveSummary ?? "") !== (qb?.objectiveSummary ?? "") ||
+    (qa?.objectiveKey ?? "") !== (qb?.objectiveKey ?? "") ||
+    (qa?.objectiveCurrentCount ?? -1) !== (qb?.objectiveCurrentCount ?? -1) ||
+    (qa?.isReadyToTurnIn ?? false) !== (qb?.isReadyToTurnIn ?? false)) return true;
 
   const sa = prev.spireFloor;
   const sb = next.spireFloor;
@@ -129,7 +162,13 @@ export function hasHudRelevantTickChange(prev: WorldTickSnapshot, next: WorldTic
     const ma = prev.monsters[i];
     const mb = next.monsters[i];
     if (ma.id !== mb.id || ma.health !== mb.health || ma.maxHealth !== mb.maxHealth) return true;
-    if (mb.kind === "Boss" && (ma.bossPhase !== mb.bossPhase || ma.bossIsEnraged !== mb.bossIsEnraged || ma.bossIsVulnerable !== mb.bossIsVulnerable)) return true;
+    if (mb.kind === "Boss" && (
+      ma.bossPhase !== mb.bossPhase ||
+      ma.bossIsEnraged !== mb.bossIsEnraged ||
+      ma.bossIsVulnerable !== mb.bossIsVulnerable ||
+      (ma.telegraphSkillName ?? "") !== (mb.telegraphSkillName ?? "") ||
+      (ma.telegraphSkillNameKey ?? "") !== (mb.telegraphSkillNameKey ?? "")
+    )) return true;
   }
   return false;
 }
@@ -137,6 +176,7 @@ export function hasHudRelevantTickChange(prev: WorldTickSnapshot, next: WorldTic
 export function useGameHubSession({
   instanceId,
   initialSession,
+  lang = "en",
   chatOpenRef,
   suspendUiTicksRef,
   onRefreshBuild,
@@ -163,11 +203,22 @@ export function useGameHubSession({
     (initialSession.worldTick.audioVfxEvents ?? []).reduce((max, ev) => Math.max(max, ev.sequence), 0)
   );
   const lastToastRef = useRef<string>(initialSession.worldTick.lastStatusToast ?? "");
+  const lastToastSeqRef = useRef<number>(initialSession.worldTick.lastStatusToastSequence ?? 0);
   const lastBuildVersionRef = useRef<number>(initialSession.worldTick.player.buildVersion ?? 0);
   const buildRefreshTimerRef = useRef<number | null>(null);
   const lastUiCommitMsRef = useRef(0);
 
+  const acknowledgeToast = useCallback((rawToast?: string | null, seq?: number | null) => {
+    if (rawToast && rawToast.trim()) {
+      lastToastRef.current = rawToast;
+    }
+    if (typeof seq === "number" && seq > lastToastSeqRef.current) {
+      lastToastSeqRef.current = seq;
+    }
+  }, []);
+
   const callbacksRef = useRef({
+    lang,
     chatOpenRef,
     onRefreshBuild,
     onOpenDrawer,
@@ -181,6 +232,7 @@ export function useGameHubSession({
     onInstanceEvicted,
   });
   callbacksRef.current = {
+    lang,
     chatOpenRef,
     onRefreshBuild,
     onOpenDrawer,
@@ -209,7 +261,7 @@ export function useGameHubSession({
 
     const hub = new GameHubClient();
     hubRef.current = hub;
-    void hub
+    const attempt = observeConnectionAttempt(hub
       .connect(instanceId, {
         onMapTerrain: (snap) => {
           terrainRef.current = snap;
@@ -237,10 +289,18 @@ export function useGameHubSession({
             scheduleBuildRefresh();
           }
 
-          const freshToast = deduplicateToast(lastToastRef.current, snap.lastStatusToast);
+          const freshToast = deduplicateToast(
+            lastToastRef.current,
+            snap.lastStatusToast,
+            lastToastSeqRef.current,
+            snap.lastStatusToastSequence
+          );
           if (freshToast) {
             lastToastRef.current = freshToast;
-            callbacksRef.current.onToast(freshToast, "info");
+            if (typeof snap.lastStatusToastSequence === "number" && snap.lastStatusToastSequence > lastToastSeqRef.current) {
+              lastToastSeqRef.current = snap.lastStatusToastSequence;
+            }
+            callbacksRef.current.onToast(freshToast, "info", snap.lastStatusToastStructured);
           }
 
           if (suspendUiTicksRef?.current) {
@@ -274,19 +334,8 @@ export function useGameHubSession({
         },
         onNavigateScreen: (screen) => {
           void callbacksRef.current.onRefreshBuild();
-          if (screen === "Inventory") {
-            callbacksRef.current.onOpenDrawer("inventory");
-          } else if (screen === "Crucible") {
-            callbacksRef.current.onOpenDrawer("crucible");
-          } else if (screen === "Map") {
-            callbacksRef.current.onOpenDrawer("map");
-          } else if (screen === "Stash" || screen === "Market") {
-            callbacksRef.current.onOpenDrawer("economy");
-          } else if (screen === "Character") {
-            callbacksRef.current.onOpenDrawer("character");
-          } else if (screen === "Lore") {
-            callbacksRef.current.onOpenDrawer("quests");
-          }
+          const target = mapNavigateScreenToDrawer(screen);
+          if (target) callbacksRef.current.onOpenDrawer(target);
         },
         onConnectionChanged: setConnected,
         onChatMessage: (message) => {
@@ -300,7 +349,12 @@ export function useGameHubSession({
         },
         onLiveEventUpdated: (ev) => {
           callbacksRef.current.onLiveEventUpdated?.(ev);
-          callbacksRef.current.onToast(`${ev.title} ${ev.isActive ? "active" : "ended"}.`, "info");
+          const curLang = callbacksRef.current.lang;
+          const pct = Math.round((ev.modifierValue - 1) * 100);
+          const msg = ev.isActive
+            ? formatTemplate(t(curLang, "liveEventActive"), ev.title, String(Math.max(0, pct)))
+            : formatTemplate(t(curLang, "liveEventEnded"), ev.title);
+          callbacksRef.current.onToast(msg, "info");
         },
         onSystemAnnouncement: (msg) => {
           callbacksRef.current.onSystemAnnouncement?.(msg);
@@ -308,27 +362,33 @@ export function useGameHubSession({
         },
         onPayoutReceived: (payout) => {
           callbacksRef.current.onPayoutReceived?.(payout);
-          callbacksRef.current.onToast(`${payout.sourceDescription} (+${payout.amount})`, "payout");
+          const curLang = callbacksRef.current.lang;
+          const desc = formatStatusToast(curLang, payout.sourceStructured, payout.sourceDescription);
+          callbacksRef.current.onToast(`${desc} (+${payout.amount})`, "payout");
         },
         onHubFeedback: (fb: HubFeedbackDto) => {
+          const curLang = callbacksRef.current.lang;
           const tone = fb.code === "RATE_LIMITED" ? "warn" : "error";
-          callbacksRef.current.onToast(fb.message, tone);
+          const msg = fb.messageKey
+            ? formatStatusToast(curLang, { messageKey: fb.messageKey }, fb.message)
+            : formatApiError(curLang, { message: fb.message }, "errActionRejected");
+          callbacksRef.current.onToast(msg, tone, fb.messageKey ? { messageKey: fb.messageKey } : null);
         },
         onReconnected: () => {
           void callbacksRef.current.onRefreshBuild();
-          callbacksRef.current.onToast("Reconnected to world instance.", "success");
+          callbacksRef.current.onToast(t(callbacksRef.current.lang, "reconnectedWorldInstance"), "success");
         },
         onInstanceEvicted: (reason) => {
           callbacksRef.current.onInstanceEvicted?.(reason);
           callbacksRef.current.onToast(reason, "error");
         },
-      })
-      .catch(() => {
-        callbacksRef.current.onToast("WebSocket connection failed. Retrying...", "warn");
+      }), () => {
+        callbacksRef.current.onToast(t(callbacksRef.current.lang, "wsConnectionFailed"), "warn");
         setConnected(false);
       });
 
     return () => {
+      attempt.abort();
       if (buildRefreshTimerRef.current !== null) {
         window.clearTimeout(buildRefreshTimerRef.current);
         buildRefreshTimerRef.current = null;
@@ -347,5 +407,6 @@ export function useGameHubSession({
     hubRef,
     terrainRef,
     tickRef,
+    acknowledgeToast,
   };
 }
