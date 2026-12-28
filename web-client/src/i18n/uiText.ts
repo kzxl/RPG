@@ -773,6 +773,19 @@ const EN_TEXT = {
   zoneLandmark: "Layout",
   zoneQuestHere: "Quest target",
   errLoadTradeBoard: "Failed to load town trade board.",
+  atlasDangerLabel: "Danger",
+  atlasDangerLow: "Low",
+  atlasDangerBalanced: "Matched",
+  atlasDangerHigh: "High",
+  atlasConditionsLabel: "Conditions",
+  atlasWaypointUnlocked: "Waypoint lit — ready for direct travel.",
+  atlasWaypointLocked: "Locked — reach this area from a connected route to light its waypoint.",
+  atlasFirstClearLabel: "First-Clear Reward",
+  atlasLegend: "Legend",
+  atlasUnlocked: "Unlocked",
+  atlasTravelingTo: "Traveling to",
+  atlasNoBoss: "No area boss",
+  selectChannel: "Select channel",
 } as const;
 
 export type UiTextKey = keyof typeof EN_TEXT;
@@ -1548,6 +1561,19 @@ const VI_TEXT: Record<UiTextKey, string> = {
   zoneLandmark: "Địa thế",
   zoneQuestHere: "Mục tiêu nhiệm vụ",
   errLoadTradeBoard: "Không thể tải bảng giao thương.",
+  atlasDangerLabel: "Độ nguy hiểm",
+  atlasDangerLow: "Thấp",
+  atlasDangerBalanced: "Vừa sức",
+  atlasDangerHigh: "Nguy hiểm",
+  atlasConditionsLabel: "Điều kiện",
+  atlasWaypointUnlocked: "Mốc dịch chuyển đã thắp — có thể đi thẳng.",
+  atlasWaypointLocked: "Chưa mở — hãy đi từ khu vực nối liền để thắp mốc dịch chuyển.",
+  atlasFirstClearLabel: "Thưởng dọn sạch lần đầu",
+  atlasLegend: "Chú giải",
+  atlasUnlocked: "Đã mở",
+  atlasTravelingTo: "Đang dịch chuyển tới",
+  atlasNoBoss: "Không có boss khu vực",
+  selectChannel: "Chọn kênh",
 };
 
 export const UI_TEXT: Record<UiLang, Record<UiTextKey, string>> = {

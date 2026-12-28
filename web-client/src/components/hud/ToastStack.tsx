@@ -17,11 +17,19 @@ interface Props {
   onDismiss: (id: number) => void;
 }
 
+const SUPPRESSED_TOAST_KEYS: ReadonlySet<string> = new Set(["toast.skill.cast"]);
+
+export function shouldShowToast(item: Pick<ToastItem, "structured">): boolean {
+  const key = item.structured?.messageKey;
+  return !key || !SUPPRESSED_TOAST_KEYS.has(key);
+}
+
 export function ToastStack({ toasts, lang = "en", onDismiss }: Props) {
-  if (toasts.length === 0) return null;
+  const eligible = toasts.filter(shouldShowToast);
+  if (eligible.length === 0) return null;
 
   const priority: Record<ToastTone, number> = { error: 5, payout: 4, warn: 3, success: 2, info: 1 };
-  const visibleToasts = [...toasts].sort((a, b) => priority[b.tone] - priority[a.tone] || b.id - a.id).slice(0, 3);
+  const visibleToasts = [...eligible].sort((a, b) => priority[b.tone] - priority[a.tone] || b.id - a.id).slice(0, 3);
 
   return (
     <div className="toast-stack" role="status" aria-live="polite">

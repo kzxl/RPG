@@ -545,17 +545,23 @@ describe("Brief 14: Vietnamese skill names, quest text, canvas wind-up labels an
     // Plain toast (null structured) renders raw fallback
     expect(formatStatusToast("vi", null, "Plain message")).toBe("Plain message");
 
-    // ToastStack switches visible toast immediately when lang toggles
+    // ToastStack switches visible toast immediately when lang toggles (non-suppressed toast)
     const toasts = [
       {
         id: 1,
-        message: "Cast Fireball",
-        structured: { messageKey: "toast.skill.cast", args: [{ value: "Fireball", key: "loc.skill.skl001.name" }] },
-        tone: "info" as const,
+        message: "Fireball: OnCooldown",
+        structured: {
+          messageKey: "toast.skill.failed",
+          args: [
+            { value: "Fireball", key: "loc.skill.skl001.name" },
+            { value: "OnCooldown", key: "toast.skill.fail.on_cooldown" },
+          ],
+        },
+        tone: "warn" as const,
       },
     ];
-    expect(renderToStaticMarkup(<ToastStack toasts={toasts} lang="vi" onDismiss={() => {}} />)).toContain("Đã tung Hỏa Cầu");
-    expect(renderToStaticMarkup(<ToastStack toasts={toasts} lang="en" onDismiss={() => {}} />)).toContain("Cast Fireball");
+    expect(renderToStaticMarkup(<ToastStack toasts={toasts} lang="vi" onDismiss={() => {}} />)).toContain("Hỏa Cầu: Đang hồi chiêu");
+    expect(renderToStaticMarkup(<ToastStack toasts={toasts} lang="en" onDismiss={() => {}} />)).toContain("Fireball: On cooldown");
 
     // Deduplication keeps working on raw status toast string
     expect(deduplicateToast("Cast Fireball", "Cast Fireball")).toBeNull();
