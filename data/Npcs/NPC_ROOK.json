@@ -14,31 +14,39 @@
       "id": "ROK_1",
       "voiceCode": "V2",
       "text": "After-action summary stands unchanged: gate shut at the fourth bell. Columns inside were counted. Those beyond the bend were not.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_rook.line.rok_1"
     },
     {
       "id": "ROK_2",
       "voiceCode": "V2",
       "text": "The Emberwake shard bound inside the Keep was never meant to survive in a pack. Report whatever resonates at the dial.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_rook.line.rok_2"
     },
     {
       "id": "ROK_3",
       "voiceCode": "V2",
       "text": "The Answering Flame fell mid-hymn. Proceed beneath the waterline — the Sunken Crypt and Drowned Ossuary answer no gate seal.",
-      "unlockCondition": "flag:B02_DEFEATED"
+      "unlockCondition": "flag:B02_DEFEATED",
+      "textKey": "loc.npc.npc_rook.line.rok_3"
     },
     {
       "id": "ROK_4",
       "voiceCode": "V2",
       "text": "Log entry appended: past the Keep's gate, a vertical echo repeats itself without closing. We call it the Endless Spire. Entry costs nothing; every fifth floor holds a keeper. Report floor five.",
-      "unlockCondition": "flag:B01_DEFEATED"
+      "unlockCondition": "flag:B01_DEFEATED",
+      "textKey": "loc.npc.npc_rook.line.rok_4"
     },
     {
       "id": "ROK_5",
       "voiceCode": "V2",
       "text": "Before you take the Pass of Spears, read my Account: my pen skipped an hour at the fourth bell. Check the gate iron — you will find two closure times.",
-      "unlockCondition": "flag:ACT2_COMPLETE"
+      "unlockCondition": "flag:ACT2_COMPLETE",
+      "textKey": "loc.npc.npc_rook.line.rok_5"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_rook.name",
+  "titleKey": "loc.npc.npc_rook.title",
+  "factionKey": "loc.faction.wardens.name"
 }

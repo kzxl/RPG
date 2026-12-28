@@ -14,19 +14,25 @@
       "id": "ODV_1",
       "voiceCode": "V3",
       "text": "One Flame Crystal pays the wick till dawn, two patch the frame — bar your bolt before the bell and never shout a vanished name.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_odvar.line.odv_1"
     },
     {
       "id": "ODV_2",
       "voiceCode": "V3",
       "text": "Hearthfall counts doors, never heroes. Step east along the Glass March when the ash settles low enough to see the wagons.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_odvar.line.odv_2"
     },
     {
       "id": "ODV_3",
       "voiceCode": "V3",
       "text": "The Watch bells stopped ringing after the Warlord's shard shattered. Whatever Draeven held back, the dial on the north square now remembers six more doors.",
-      "unlockCondition": "flag:B01_DEFEATED"
+      "unlockCondition": "flag:B01_DEFEATED",
+      "textKey": "loc.npc.npc_odvar.line.odv_3"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_odvar.name",
+  "titleKey": "loc.npc.npc_odvar.title",
+  "factionKey": "loc.faction.hearthfall.name"
 }

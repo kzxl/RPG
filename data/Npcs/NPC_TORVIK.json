@@ -14,31 +14,39 @@
       "id": "TOR_1",
       "voiceCode": "V2",
       "text": "Survey note: the northern roads disagree with my chains by a full league. Trust the lanterns, not the milestones.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_torvik.line.tor_1"
     },
     {
       "id": "TOR_2",
       "voiceCode": "V2",
       "text": "Four wounds lie north of this haven. I chart their edges so the next courier knows where the ground stops listening.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_torvik.line.tor_2"
     },
     {
       "id": "TOR_3",
       "voiceCode": "V2",
       "text": "With the Keep broken, my chains finally agree with the road for three full leagues. Then they stop.",
-      "unlockCondition": "flag:ACT3_COMPLETE"
+      "unlockCondition": "flag:ACT3_COMPLETE",
+      "textKey": "loc.npc.npc_torvik.line.tor_3"
     },
     {
       "id": "TOR_4",
       "voiceCode": "V2",
-      "text": "Stillmere, Roarcliff, Weeping Fen, Deepmouth \u2014 all four are charted and awake. Choose your first wound carefully.",
-      "unlockCondition": "flag:ENDGAME_INITIATED"
+      "text": "Stillmere, Roarcliff, Weeping Fen, Deepmouth — all four are charted and awake. Choose your first wound carefully.",
+      "unlockCondition": "flag:ENDGAME_INITIATED",
+      "textKey": "loc.npc.npc_torvik.line.tor_4"
     },
     {
       "id": "TOR_5",
       "voiceCode": "V2",
       "text": "The breaches have closed their edges. I will redraw the north, and this time the map will hold.",
-      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED"
+      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED",
+      "textKey": "loc.npc.npc_torvik.line.tor_5"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_torvik.name",
+  "titleKey": "loc.npc.npc_torvik.title",
+  "factionKey": "loc.faction.wardens.name"
 }

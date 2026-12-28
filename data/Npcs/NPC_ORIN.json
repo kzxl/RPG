@@ -13,26 +13,33 @@
     {
       "id": "ORN_1",
       "voiceCode": "V3",
-      "text": "Tallow, salt, and a pinch of Flame Dust \u2014 bind the wick tight and the lamp will outlast the fog on the ramp.",
-      "unlockCondition": null
+      "text": "Tallow, salt, and a pinch of Flame Dust — bind the wick tight and the lamp will outlast the fog on the ramp.",
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_orin.line.orn_1"
     },
     {
       "id": "ORN_2",
       "voiceCode": "V3",
       "text": "Drink slowly and keep your flask corked. The wellspring tonic remembers warmth better than the water below.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_orin.line.orn_2"
     },
     {
       "id": "ORN_3",
       "voiceCode": "V3",
       "text": "The fog lifted from the ramp the night the Ossuary King fell. My lamps burn steadier for it.",
-      "unlockCondition": "flag:ACT2_COMPLETE"
+      "unlockCondition": "flag:ACT2_COMPLETE",
+      "textKey": "loc.npc.npc_orin.line.orn_3"
     },
     {
       "id": "ORN_4",
       "voiceCode": "V3",
       "text": "Even sealed wounds leak cold. Take an extra tonic before you walk the folded mile again.",
-      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED"
+      "unlockCondition": "flag:ENDGAME_BREACHES_SEALED",
+      "textKey": "loc.npc.npc_orin.line.orn_4"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_orin.name",
+  "titleKey": "loc.npc.npc_orin.title",
+  "factionKey": "loc.faction.hearthfall.name"
 }

@@ -14,25 +14,32 @@
       "id": "ASY_1",
       "voiceCode": "V3",
       "text": "Drops like rain, cools the skin, swallows tallow, rings like pin. Bring pure Flame Crystal — dead Old Kingdom gold buys nothing here.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_assayer.line.asy_1"
     },
     {
       "id": "ASY_2",
       "voiceCode": "V0",
       "text": "Every escrow trade and Shared Stash deposit is stamped twice in chalk and iron. One hundred Flame Dust equal one Flame Crystal.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_assayer.line.asy_2"
     },
     {
       "id": "ASY_3",
       "voiceCode": "V3",
       "text": "The Keep's shard rings against six distant wounds now. Set the Resonance Dial to Ashglass first — weigh what comes back before waking the northern four.",
-      "unlockCondition": "flag:B01_DEFEATED"
+      "unlockCondition": "flag:B01_DEFEATED",
+      "textKey": "loc.npc.npc_assayer.line.asy_3"
     },
     {
       "id": "ASY_4",
       "voiceCode": "V3",
       "text": "The caldera shard answered clean. Four breaches wake together now — Stillmere, Roarcliff, Weeping Fen, Deepmouth — and beyond them the folded mile awaits.",
-      "unlockCondition": "flag:ENDGAME_INITIATED"
+      "unlockCondition": "flag:ENDGAME_INITIATED",
+      "textKey": "loc.npc.npc_assayer.line.asy_4"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_assayer.name",
+  "titleKey": "loc.npc.npc_assayer.title",
+  "factionKey": "loc.faction.hearthfall.name"
 }

@@ -14,25 +14,32 @@
       "id": "BRN_1",
       "voiceCode": "V2",
       "text": "Keep your crystal receipts dry; the camp ledger dislikes smudges.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_bren.line.brn_1"
     },
     {
       "id": "BRN_2",
       "voiceCode": "V2",
       "text": "Trade fairly, and the watch will remember your name.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_bren.line.brn_2"
     },
     {
       "id": "BRN_3",
       "voiceCode": "V2",
       "text": "Word came down the ramp that the Bastion fell quiet. Stock up on wicks; the waterline will not wait for your thanks.",
-      "unlockCondition": "flag:ACT1_COMPLETE"
+      "unlockCondition": "flag:ACT1_COMPLETE",
+      "textKey": "loc.npc.npc_bren.line.brn_3"
     },
     {
       "id": "BRN_4",
       "voiceCode": "V2",
       "text": "The crypt crews came back with full packs and fewer names. Whatever you did below, the ledger finally balances.",
-      "unlockCondition": "flag:ACT2_COMPLETE"
+      "unlockCondition": "flag:ACT2_COMPLETE",
+      "textKey": "loc.npc.npc_bren.line.brn_4"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_bren.name",
+  "titleKey": "loc.npc.npc_bren.title",
+  "factionKey": "loc.faction.wardens.name"
 }
