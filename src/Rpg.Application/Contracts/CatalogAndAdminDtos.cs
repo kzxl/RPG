@@ -12,13 +12,17 @@ public sealed record CatalogSkillDto(
     float AreaOfEffect,
     float RangeMeters,
     IReadOnlyList<string> Tags,
-    int RequiredLevel);
+    int RequiredLevel,
+    string? NameKey = null,
+    string? DescriptionKey = null);
 
 public sealed record CatalogSupportDto(
     string Id,
     string Name,
     IReadOnlyList<string> RequiredTags,
-    IReadOnlyList<string> ExcludedTags);
+    IReadOnlyList<string> ExcludedTags,
+    string? NameKey = null,
+    string? DescriptionKey = null);
 
 public sealed record CatalogPassiveNodeDto(
     string Id,
@@ -30,7 +34,9 @@ public sealed record CatalogPassiveNodeDto(
     IReadOnlyList<string> AlternativeNodes,
     bool IsKeystone,
     float UiX,
-    float UiY);
+    float UiY,
+    string? NameKey = null,
+    string? DescriptionKey = null);
 
 public sealed record CatalogFishboneNodeDto(
     string Id,
@@ -46,7 +52,9 @@ public sealed record CatalogFishboneNodeDto(
     int AddedPiercePerRank,
     float AreaRadiusBonusPerRank,
     float CooldownReductionPerRank,
-    string? ConvertedDamageType);
+    string? ConvertedDamageType,
+    string? NameKey = null,
+    string? DescriptionKey = null);
 
 public sealed record CatalogMapDto(
     string Id,
@@ -68,7 +76,9 @@ public sealed record CatalogComponentDto(
     string Name,
     IReadOnlyList<string> ApplicableSlots,
     string Description,
-    IReadOnlyList<string>? TargetCoreSkillIds);
+    IReadOnlyList<string>? TargetCoreSkillIds,
+    string? NameKey = null,
+    string? DescriptionKey = null);
 
 public sealed record CatalogCanonicalCurrencyDto(
     string Id,
@@ -78,7 +88,9 @@ public sealed record CatalogCanonicalCurrencyDto(
     bool IsCraftingOrb,
     int BurnFeePercent,
     long SubunitValue,
-    bool IsPrimaryTradeUnit);
+    bool IsPrimaryTradeUnit,
+    string? NameKey = null,
+    string? DescriptionKey = null);
 
 public sealed record CatalogQuestDto(
     string Id,
@@ -86,7 +98,8 @@ public sealed record CatalogQuestDto(
     string Category,
     string Title,
     string? GiverNpcId,
-    string? TurnInNpcId);
+    string? TurnInNpcId,
+    string? TitleKey = null);
 
 public sealed record CatalogLoreEntryDto(
     string Id,
@@ -107,7 +120,17 @@ public sealed record CatalogAchievementDto(
     string DescriptionKey,
     string Category,
     bool Hidden,
-    string RewardText);
+    string RewardText,
+    string? RewardTextKey = null);
+
+public sealed record CatalogActDto(
+    string Id,
+    int Order,
+    string Title,
+    string TitleKey,
+    string Flavor,
+    string FlavorKey,
+    IReadOnlyList<string> AreaIds);
 
 public sealed record CatalogMonsterDto(
     string Id,
@@ -142,7 +165,8 @@ public sealed record CatalogResponseDto(
     IReadOnlyList<CatalogAchievementDto>? Achievements = null,
     IReadOnlyList<CatalogMonsterDto>? Monsters = null,
     IReadOnlyList<CatalogCrucibleRecipeDto>? CrucibleRecipes = null,
-    string? ContentHash = null);
+    string? ContentHash = null,
+    IReadOnlyList<CatalogActDto>? Acts = null);
 
 public sealed record LocaleResponseDto(string Locale, IReadOnlyDictionary<string, string> Entries);
 

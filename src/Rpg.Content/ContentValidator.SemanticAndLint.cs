@@ -272,7 +272,7 @@ public static partial class ContentValidator
         visitState[nodeId] = 2;
     }
 
-    private static void ValidateL4(ContentRegistry reg, List<string> errors, List<string> warnings, bool strictSliceCounts)
+    private static void ValidateL4(ContentRegistry reg, List<string> errors, List<string> warnings, bool strictSliceCounts, string? locale = null)
     {
         // Telegraph checklist (`15` §5.3): >=400 ms windup on non-basic monster skills
         foreach (var m in reg.Monsters.Values)
@@ -309,7 +309,7 @@ public static partial class ContentValidator
         {
             if (!lore.BodyKey.StartsWith("loc.", StringComparison.Ordinal))
                 errors.Add($"Lore {lore.Id} BodyKey must use Loc.Key() format (T-LORE6).");
-            string text = Loc.Key(lore.BodyKey);
+            string text = locale == null ? Loc.Key(lore.BodyKey) : Loc.Get(lore.BodyKey, locale);
             int words = text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
             if (words > lore.MaxWords)
                 errors.Add($"Lore {lore.Id} word count {words} exceeds MaxWords {lore.MaxWords} (T-LORE2).");

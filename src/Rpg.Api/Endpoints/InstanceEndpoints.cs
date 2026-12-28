@@ -19,7 +19,7 @@ public sealed record SalvageItemRequest(Guid ItemInstanceId);
 public sealed record CrucibleExperimentRequest(IReadOnlyList<string> InputMaterials);
 public sealed record CrucibleCraftRequest(string BlueprintId);
 public sealed record SpireEnterRequest(bool AdvanceNext = false, ulong? RunSeed = null);
-public sealed record CrucibleActionResponse(bool Success, string Message, string Outcome, string? BlueprintId, string? ProducedId, int MatchedMaterials, InventoryAndBuildSnapshot Build);
+public sealed record CrucibleActionResponse(bool Success, string Message, string Outcome, string? BlueprintId, string? ProducedId, int MatchedMaterials, InventoryAndBuildSnapshot Build, StatusToastDto? MessageStructured = null);
 public sealed record TownPortalRequest(bool ReturnToPrevious = false);
 public sealed record AllocateAttributeRequest(string Attribute, int Points = 1);
 public sealed record AllocateNodeRequest(string NodeId);
@@ -28,9 +28,9 @@ public sealed record WaypointRequest(string AreaId, int Tier = 1);
 public sealed record TurnInQuestRequest(string? NpcId = null);
 public sealed record NewMapInstanceRequest(string? AreaId = null, int? Tier = null);
 
-public sealed record ActionBuildResponse(bool Success, string Message, InventoryAndBuildSnapshot Build);
-public sealed record TalkNpcResponse(bool Success, string Message, InventoryAndBuildSnapshot Build, IReadOnlyList<Rpg.Core.World.NpcDialogueLine> Lines);
-public sealed record ActionWorldResponse(bool Success, string Message, MapTerrainSnapshot MapTerrain, WorldTickSnapshot WorldTick, InventoryAndBuildSnapshot Build);
+public sealed record ActionBuildResponse(bool Success, string Message, InventoryAndBuildSnapshot Build, StatusToastDto? MessageStructured = null);
+public sealed record TalkNpcResponse(bool Success, string Message, InventoryAndBuildSnapshot Build, IReadOnlyList<Rpg.Core.World.NpcDialogueLine> Lines, StatusToastDto? MessageStructured = null);
+public sealed record ActionWorldResponse(bool Success, string Message, MapTerrainSnapshot MapTerrain, WorldTickSnapshot WorldTick, InventoryAndBuildSnapshot Build, StatusToastDto? MessageStructured = null);
 
 public static class InstanceEndpoints
 {
@@ -50,7 +50,7 @@ public static class InstanceEndpoints
             var res = await manager.EnterWorldAsync(user.GetRequiredUserId(), req.CharacterId, req.ChannelId, ct);
             return res.Success
                 ? Results.Ok(res.Value)
-                : Results.Problem(title: "Cannot enter world", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Cannot enter world", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces<EnterWorldResponse>(200);
 
@@ -64,7 +64,7 @@ public static class InstanceEndpoints
             var res = await manager.SwitchChannelAsync(user.GetRequiredUserId(), instanceId, req.ChannelId, ct);
             return res.Success
                 ? Results.Ok(res.Value)
-                : Results.Problem(title: "Channel switch failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Channel switch failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces<SwitchChannelResponse>(200)
         .ProducesProblem(404)
@@ -79,7 +79,7 @@ public static class InstanceEndpoints
         {
             var owned = manager.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             string areaId = await actor.ExecuteAsync(s => s.WorldMap.CurrentArea?.Id ?? "AR01", ct);
@@ -96,7 +96,7 @@ public static class InstanceEndpoints
         {
             var owned = manager.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var snap = await actor.ExecuteAsync(s =>
@@ -119,10 +119,10 @@ public static class InstanceEndpoints
         {
             var owned = manager.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             bool ok = await manager.SaveInstanceAsync(instanceId, ct);
-            return ok ? Results.Ok(new { saved = true }) : Results.Problem(title: "Save failed", statusCode: 500);
+            return ok ? Results.Ok(new { saved = true }) : ApiProblemHelper.Problem("Save failed", "Could not save character progress.", 500, "err.instance.save_failed");
         });
 
         group.MapPost("/{instanceId:guid}/inventory/equip", (
@@ -138,7 +138,10 @@ public static class InstanceEndpoints
             RunBuildAction(instanceId, user, m, s =>
             {
                 if (!Enum.TryParse<ItemSlot>(req.Slot, ignoreCase: true, out var slot))
-                    return (false, $"Invalid slot '{req.Slot}'.");
+                {
+                    s.SetStatusToast($"Invalid slot '{req.Slot}'.", new StatusToastDto("err.item.invalid_slot", [new(req.Slot)]));
+                    return (false, s.LastStatusToast);
+                }
                 bool ok = s.UnequipToInventory(slot);
                 return (ok, s.LastStatusToast);
             }, ct));
@@ -156,7 +159,10 @@ public static class InstanceEndpoints
             RunBuildAction(instanceId, user, m, s =>
             {
                 if (!CurrencyAliasResolver.TryResolveLegacyOrb(req.OrbType, out var orb))
-                    return (false, $"Invalid currency '{req.OrbType}'.");
+                {
+                    s.SetStatusToast($"Invalid currency '{req.OrbType}'.", new StatusToastDto("err.economy.invalid_currency", [new(req.OrbType)]));
+                    return (false, s.LastStatusToast);
+                }
                 var r = s.CraftItemWithOrb(req.ItemInstanceId, orb);
                 return (r.Success, r.Message);
             }, ct));
@@ -182,10 +188,10 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             if (req.InputMaterials == null || req.InputMaterials.Count == 0 || req.InputMaterials.Count > 4)
-                return Results.Problem(title: "Invalid experiment", detail: "Provide 1 to 4 material IDs.", statusCode: 400);
+                return ApiProblemHelper.Problem("Invalid experiment", "Provide 1 to 4 material IDs.", 400, "err.crucible.invalid_material_count");
 
             var actor = owned.Value;
             var response = await actor.ExecuteAsync(s =>
@@ -193,7 +199,7 @@ public static class InstanceEndpoints
                 var r = s.ExperimentInCrucible(req.InputMaterials);
                 bool ok = !string.IsNullOrEmpty(r.ProducedMaterialOrComponentId) || r.Outcome == CrucibleOutcomeKind.PartialClue;
                 if (ok) actor.MarkDirty();
-                return new CrucibleActionResponse(ok, s.LastStatusToast, r.Outcome.ToString(), r.BlueprintId, r.ProducedMaterialOrComponentId, r.MatchedMaterials, GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId));
+                return new CrucibleActionResponse(ok, s.LastStatusToast, r.Outcome.ToString(), r.BlueprintId, r.ProducedMaterialOrComponentId, r.MatchedMaterials, GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), s.LastStatusToastStructured);
             }, ct);
 
             if (response.Success)
@@ -201,7 +207,7 @@ public static class InstanceEndpoints
                 await m.CheckpointSaveAsync(instanceId, "build_action", forceImmediate: true, ct);
                 return Results.Ok(response);
             }
-            return Results.Problem(title: "Experiment rejected", detail: response.Message, statusCode: 400);
+            return ApiProblemHelper.Problem("Experiment rejected", response.Message, 400, response.MessageStructured);
         })
         .Produces<CrucibleActionResponse>(200);
 
@@ -218,7 +224,7 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             await m.DetachCharacterFromFieldZoneAsync(actor, ct);
@@ -227,7 +233,7 @@ public static class InstanceEndpoints
                 s.EnterEndlessSpireFloor(req.AdvanceNext, req.RunSeed);
                 actor.MarkDirty();
                 var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
-                return new ActionWorldResponse(true, s.LastStatusToast, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                return new ActionWorldResponse(true, s.LastStatusToast, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId), s.LastStatusToastStructured);
             }, ct);
             await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             await m.PushSnapshotsAsync(actor, ct);
@@ -239,21 +245,21 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var outcome = await actor.ExecuteAsync(s =>
             {
                 s.AbandonSpireAndReturnToHub();
                 actor.MarkDirty();
-                return (Msg: s.LastStatusToast, AreaId: s.WorldMap.CurrentArea?.Id ?? "AR04", Tier: s.WorldMap.CurrentEndgameTier);
+                return (Msg: s.LastStatusToast, Structured: s.LastStatusToastStructured, AreaId: s.WorldMap.CurrentArea?.Id ?? "AR04", Tier: s.WorldMap.CurrentEndgameTier);
             }, ct);
 
             await m.BindActorToAreaAsync(actor, outcome.AreaId, outcome.Tier, ct: ct);
             var response = await actor.ExecuteAsync(s =>
             {
                 var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
-                return new ActionWorldResponse(true, outcome.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                return new ActionWorldResponse(true, outcome.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId), outcome.Structured);
             }, ct);
             await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             await m.PushSnapshotsAsync(actor, ct);
@@ -321,7 +327,7 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             return Results.Ok(m.GetActiveFieldInstances(owned.Value.CharacterId));
         })
@@ -332,26 +338,26 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var check = await actor.ExecuteAsync(s =>
             {
                 bool ok = s.TravelToWaypoint(req.AreaId, req.Tier);
                 if (ok) actor.MarkDirty();
-                return (Ok: ok, Msg: s.LastStatusToast);
+                return (Ok: ok, Msg: s.LastStatusToast, Structured: s.LastStatusToastStructured);
             }, ct);
             if (!check.Ok)
-                return Results.Problem(title: "World action rejected", detail: check.Msg, statusCode: 400);
+                return ApiProblemHelper.Problem("World action rejected", check.Msg, 400, check.Structured);
 
             var binding = await m.BindActorToAreaAsync(actor, req.AreaId, req.Tier, ct: ct);
             if (binding.CooldownRejected)
-                return Results.Problem(title: "New instance cooldown", detail: "Please wait before opening a new field instance.", statusCode: 429);
+                return ApiProblemHelper.Problem("New instance cooldown", "Please wait before opening a new field instance.", 429, "err.instance.cooldown");
 
             var response = await actor.ExecuteAsync(s =>
             {
                 var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
-                return new ActionWorldResponse(true, check.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                return new ActionWorldResponse(true, check.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId), check.Structured);
             }, ct);
             await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             await m.PushSnapshotsAsync(actor, ct);
@@ -363,7 +369,7 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var check = await actor.ExecuteAsync(s =>
@@ -371,24 +377,31 @@ public static class InstanceEndpoints
                 string targetArea = string.IsNullOrWhiteSpace(req.AreaId) ? (s.WorldMap.CurrentArea?.Id ?? "AR01") : req.AreaId;
                 int targetTier = req.Tier ?? s.WorldMap.CurrentEndgameTier;
                 if (!s.Catalog.Maps.ContainsKey(targetArea) && !s.UnlockedWaypointIds.Contains(targetArea))
-                    return (Ok: false, Msg: $"Unknown area '{targetArea}'.", AreaId: targetArea, Tier: targetTier);
+                    return (Ok: false, Msg: $"Unknown area '{targetArea}'.", ErrKey: (string?)"err.world.unknown_area", AreaId: targetArea, Tier: targetTier);
                 if (s.IsTownArea(targetArea))
-                    return (Ok: false, Msg: "Cannot force a private instance of a Town sanctuary.", AreaId: targetArea, Tier: targetTier);
-                return (Ok: true, Msg: string.Empty, AreaId: targetArea, Tier: targetTier);
+                    return (Ok: false, Msg: "Cannot force a private instance of a Town sanctuary.", ErrKey: (string?)"err.world.town_no_private", AreaId: targetArea, Tier: targetTier);
+                return (Ok: true, Msg: string.Empty, ErrKey: (string?)null, AreaId: targetArea, Tier: targetTier);
             }, ct);
             if (!check.Ok)
-                return Results.Problem(title: "World action rejected", detail: check.Msg, statusCode: 400);
+                return ApiProblemHelper.Problem("World action rejected", check.Msg, 400, check.ErrKey, check.ErrKey == "err.world.unknown_area" ? [new(check.AreaId)] : null);
 
             var binding = await m.BindActorToAreaAsync(actor, check.AreaId, check.Tier, forceNew: true, ct: ct);
             if (binding.CooldownRejected)
-                return Results.Problem(title: "New instance cooldown", detail: "Please wait 3 seconds before opening another new field instance.", statusCode: 429);
+                return ApiProblemHelper.Problem("New instance cooldown", "Please wait 3 seconds before opening another new field instance.", 429, "err.instance.cooldown_3s");
 
             var response = await actor.ExecuteAsync(s =>
             {
                 actor.MarkDirty();
+                string areaKey = s.Catalog.Maps.TryGetValue(check.AreaId, out var areaDef)
+                    ? areaDef.Name
+                    : $"loc.map.{check.AreaId.ToLowerInvariant()}.name";
+                string areaName = Rpg.Core.Common.Loc.Key(areaKey);
+                string seedHex = $"{s.WorldMap.CurrentAreaSeed:X8}";
+                s.SetStatusToast(
+                    $"Opened new instance of {check.AreaId} (Seed 0x{seedHex})",
+                    new StatusToastDto("toast.map.new_instance", [new(areaName, areaKey), new(seedHex)]));
                 var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
-                s.SetStatusToast($"Opened new instance of {check.AreaId} (Seed 0x{s.WorldMap.CurrentAreaSeed:X8})");
-                return new ActionWorldResponse(true, s.LastStatusToast, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                return new ActionWorldResponse(true, s.LastStatusToast, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId), s.LastStatusToastStructured);
             }, ct);
             await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             await m.PushSnapshotsAsync(actor, ct);
@@ -400,14 +413,14 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var local = await actor.ExecuteAsync(s =>
             {
                 s.RespawnAtCheckpoint();
                 actor.MarkDirty();
-                return (Msg: s.LastStatusToast, Pos: s.Player.Position, Checkpoint: s.WorldMap.ActiveCheckpoint);
+                return (Msg: s.LastStatusToast, Structured: s.LastStatusToastStructured, Pos: s.Player.Position, Checkpoint: s.WorldMap.ActiveCheckpoint);
             }, ct);
 
             if (actor.ActiveFieldZoneId is { } zoneId && m.FieldZones.GetZoneById(zoneId) is { } zone)
@@ -419,7 +432,7 @@ public static class InstanceEndpoints
             var response = await actor.ExecuteAsync(s =>
             {
                 var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
-                return new ActionWorldResponse(true, local.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                return new ActionWorldResponse(true, local.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId), local.Structured);
             }, ct);
             await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             return Results.Ok(response);
@@ -430,7 +443,7 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var outcome = await actor.ExecuteAsync(s =>
@@ -439,10 +452,10 @@ public static class InstanceEndpoints
                 var destPos = req.ReturnToPrevious ? s.TownReturnPosition : null;
                 bool ok = req.ReturnToPrevious ? s.TryReturnFromHubPortal() : s.TryReturnToHub();
                 if (ok) actor.MarkDirty();
-                return (Ok: ok, Msg: s.LastStatusToast, AreaId: s.WorldMap.CurrentArea?.Id ?? "AR04", Tier: s.WorldMap.CurrentEndgameTier, ReturnZoneId: returnZoneId, DestPos: destPos);
+                return (Ok: ok, Msg: s.LastStatusToast, Structured: s.LastStatusToastStructured, AreaId: s.WorldMap.CurrentArea?.Id ?? "AR04", Tier: s.WorldMap.CurrentEndgameTier, ReturnZoneId: returnZoneId, DestPos: destPos);
             }, ct);
             if (!outcome.Ok)
-                return Results.Problem(title: "World action rejected", detail: outcome.Msg, statusCode: 400);
+                return ApiProblemHelper.Problem("World action rejected", outcome.Msg, 400, outcome.Structured);
 
             var binding = await m.BindActorToAreaAsync(actor, outcome.AreaId, outcome.Tier, preferredZoneId: outcome.ReturnZoneId, ct: ct);
             if (req.ReturnToPrevious && binding.RejoinedExisting && outcome.DestPos.HasValue)
@@ -458,7 +471,7 @@ public static class InstanceEndpoints
             var response = await actor.ExecuteAsync(s =>
             {
                 var pair = actor.BuildCurrentSnapshots(s, includeExplored: true);
-                return new ActionWorldResponse(true, outcome.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                return new ActionWorldResponse(true, outcome.Msg, pair.Map, pair.Tick, m.BuildEnrichedBuildSnapshot(s, actor.CharacterId), outcome.Structured);
             }, ct);
             await m.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             await m.PushSnapshotsAsync(actor, ct);
@@ -470,14 +483,18 @@ public static class InstanceEndpoints
         {
             var owned = m.GetOwnedActor(user.GetRequiredUserId(), instanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var actor = owned.Value;
             var result = await actor.ExecuteAsync(s =>
             {
                 var r = s.TalkToNpc(npcId);
                 if (r.Success) actor.MarkDirty();
-                return new TalkNpcResponse(r.Success, r.Message, GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), r.Lines);
+                string npcSlug = npcId.Trim().ToLowerInvariant();
+                var enrichedLines = r.Lines
+                    .Select(l => l.TextKey != null ? l : l with { TextKey = $"loc.npc.{npcSlug}.line.{l.Id.ToLowerInvariant()}" })
+                    .ToList();
+                return new TalkNpcResponse(r.Success, r.Message, GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), enrichedLines, s.LastStatusToastStructured);
             }, ct);
 
             if (result.Success)
@@ -485,7 +502,7 @@ public static class InstanceEndpoints
                 await m.CheckpointSaveAsync(instanceId, "build_action", forceImmediate: true, ct);
                 return Results.Ok(result);
             }
-            return Results.Problem(title: "Action rejected", detail: result.Message, statusCode: 400);
+            return ApiProblemHelper.Problem("Action rejected", result.Message, 400, result.MessageStructured ?? new StatusToastDto("err.npc.not_found"));
         });
 
         group.MapPost("/{instanceId:guid}/quests/{questId}/accept", (
@@ -528,7 +545,7 @@ public static class InstanceEndpoints
         {
             var (ok, msg) = action(s);
             if (ok) actor.MarkDirty();
-            return new ActionBuildResponse(ok, msg, manager.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+            return new ActionBuildResponse(ok, msg, manager.BuildEnrichedBuildSnapshot(s, actor.CharacterId), s.LastStatusToastStructured);
         }, ct);
 
         if (result.Success)
@@ -536,7 +553,7 @@ public static class InstanceEndpoints
             await manager.CheckpointSaveAsync(instanceId, "build_action", forceImmediate: true, ct);
             return Results.Ok(result);
         }
-        return Results.Problem(title: "Action rejected", detail: result.Message, statusCode: 400);
+        return ApiProblemHelper.Problem("Action rejected", result.Message, 400, result.MessageStructured);
     }
 
     private static async Task<IResult> RunWorldAction(
@@ -548,7 +565,7 @@ public static class InstanceEndpoints
     {
         var owned = manager.GetOwnedActor(user.GetRequiredUserId(), instanceId);
         if (!owned.Success || owned.Value == null)
-            return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+            return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
         var actor = owned.Value;
         var result = await actor.ExecuteAsync(s =>
@@ -561,7 +578,8 @@ public static class InstanceEndpoints
                 msg,
                 pair.Map,
                 pair.Tick,
-                manager.BuildEnrichedBuildSnapshot(s, actor.CharacterId));
+                manager.BuildEnrichedBuildSnapshot(s, actor.CharacterId),
+                s.LastStatusToastStructured);
         }, ct);
 
         if (result.Success)
@@ -569,6 +587,6 @@ public static class InstanceEndpoints
             await manager.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true, ct);
             return Results.Ok(result);
         }
-        return Results.Problem(title: "World action rejected", detail: result.Message, statusCode: 400);
+        return ApiProblemHelper.Problem("World action rejected", result.Message, 400, result.MessageStructured);
     }
 }

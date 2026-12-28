@@ -50,8 +50,16 @@ public static class GameSnapshotMapper
         }
 
         var exitPos = session.GetExitPortalWorldPosition();
+        string? nextExitAreaId = session.GetNextExitAreaId();
+        string? nextExitAreaNameKey = !string.IsNullOrWhiteSpace(nextExitAreaId)
+            ? (session.Catalog.Maps.TryGetValue(nextExitAreaId, out var nextMap)
+                ? nextMap.Name
+                : $"loc.map.{nextExitAreaId.ToLowerInvariant()}.name")
+            : null;
         bool isExitUnlocked = map != null && map.Exits.Count > 0 &&
             session.WorldMap.CanUseExit(map.Exits[0], session.Catalog.Acts);
+        var trackedQuest = BuildTrackedQuestSummary(session);
+        var mapModKeys = session.WorldMap.ActiveMapModifiers.Select(m => m.NameKey).ToList();
 
         return new MapTerrainSnapshot(
             AreaId: areaId,
@@ -65,7 +73,7 @@ public static class GameSnapshotMapper
             TilesBase64: tilesBase64,
             ActiveCheckpoint: ToDto(session.WorldMap.ActiveCheckpoint),
             ExitPortalPosition: exitPos.HasValue ? ToDto(exitPos.Value) : null,
-            NextExitAreaId: session.GetNextExitAreaId(),
+            NextExitAreaId: nextExitAreaId,
             IsExitUnlocked: isExitUnlocked,
             EffectiveMonsterLevel: session.WorldMap.EffectiveMonsterLevel,
             CurrentEndgameTier: session.WorldMap.CurrentEndgameTier,
@@ -80,7 +88,11 @@ public static class GameSnapshotMapper
             ChannelId: channelId,
             ChannelName: channelName,
             IsPrivateInstance: session.IsPrivateMapInstance,
-            IsTown: isTown);
+            IsTown: isTown,
+            QuestObjectiveKey: trackedQuest == null ? "quest.explore_complete" : null,
+            AreaNameKey: map?.Name ?? $"loc.map.{areaId.ToLowerInvariant()}.name",
+            ActiveMapModifierKeys: mapModKeys.Count > 0 ? mapModKeys : null,
+            NextExitAreaNameKey: nextExitAreaNameKey);
     }
 
     public static WorldTickSnapshot BuildWorldTick(
@@ -128,7 +140,8 @@ public static class GameSnapshotMapper
                 Loc.Key(rawActiveCast.Skill.Name),
                 MathF.Max(0f, (float)(now - rawActiveCast.StartedAt)),
                 MathF.Max(0.01f, (float)(rawActiveCast.CompletesAt - rawActiveCast.StartedAt)),
-                ToDto(rawActiveCast.TargetPosition));
+                ToDto(rawActiveCast.TargetPosition),
+                rawActiveCast.Skill.Name);
 
         bool esRecharging = player.MaxEnergyShield > 0f &&
             player.EnergyShield < player.MaxEnergyShield - 0.1f &&
@@ -187,14 +200,21 @@ public static class GameSnapshotMapper
             var affixNames = m.AppliedModIds
                 .Select(id => session.Catalog.MonsterMods.TryGetValue(id, out var mod) ? Loc.Key(mod.Name) : id)
                 .ToList();
+            var affixNameKeys = m.AppliedModIds
+                .Select(id => session.Catalog.MonsterMods.TryGetValue(id, out var mod) ? mod.Name : id)
+                .ToList();
             var mRes = m.Combatant.Derived.Resistances.Count > 0
                 ? m.Combatant.Derived.Resistances.ToDictionary(kv => kv.Key.ToString(), kv => MathF.Round(kv.Value, 1))
                 : null;
             string? teleSkill = m.PendingSkill != null
-                ? (session.Catalog.Skills.TryGetValue(m.PendingSkill.SkillId, out var msk) ? Loc.Key(msk.Name) : m.PendingSkill.SkillId)
+                ? ResolveMonsterSkillName(session.Catalog, m.PendingSkill.SkillId)
+                : null;
+            string? teleSkillKey = m.PendingSkill != null
+                ? ResolveMonsterSkillNameKey(session.Catalog, m.PendingSkill.SkillId)
                 : null;
             float teleTotal = m.PendingSkill != null ? MathF.Max(0.05f, m.PendingSkill.WindupMs / 1000f) : 0f;
             float teleRem = m.PendingSkill != null ? MathF.Max(0f, (float)m.StateRemainingSeconds) : 0f;
+            float teleRadius = m.PendingSkill != null ? Rpg.Core.AI.EnemyAiSystem.ComputeHitReachMeters(m.PendingSkill) : 0f;
             bool isBoss = m.Template.Kind == CombatantKind.Boss;
             session.ActiveRarePacks.TryGetValue(m.Combatant.Id, out var rarePack);
             var choreo = isBoss ? session.ActiveBossChoreographer : null;
@@ -228,7 +248,11 @@ public static class GameSnapshotMapper
                 BossChoreographyState: choreo?.State.ToString(),
                 BossIsVulnerable: choreo?.IsVulnerable ?? false,
                 BossIsEnraged: choreo?.IsEnraged ?? false,
-                Rarity: m.Rarity.ToString()));
+                Rarity: m.Rarity.ToString(),
+                TelegraphRadiusMeters: teleRadius,
+                TelegraphSkillNameKey: teleSkillKey,
+                NameKey: m.Template.Name,
+                AffixNameKeys: affixNameKeys.Count > 0 ? affixNameKeys : null));
         }
 
         var loot = session.GroundLoot
@@ -246,7 +270,8 @@ public static class GameSnapshotMapper
                 g.Item.BaseItem.ItemClass.ToString(),
                 g.Item.BaseItem.RequiredLevel,
                 g.Item.AttachedComponentId,
-                BuildAffixPreview(g.Item)))
+                BuildAffixPreview(g.Item),
+                BuildItemNameParts(g.Item, session.Catalog)))
             .ToList();
 
         var hazards = session.HazardSystem.Zones
@@ -257,6 +282,11 @@ public static class GameSnapshotMapper
                     : z.IsActive
                         ? (z.Data.WindupSeconds + z.Data.ActiveSeconds) - z.CycleElapsed
                         : (z.Data.WindupSeconds + z.Data.ActiveSeconds + z.Data.CooldownSeconds) - z.CycleElapsed;
+                float phaseTotal = z.IsTelegraphing
+                    ? z.Data.WindupSeconds
+                    : z.IsActive
+                        ? z.Data.ActiveSeconds
+                        : z.Data.CooldownSeconds;
                 return new ActiveHazardDto(
                     z.Data.Id,
                     Loc.Key(z.Data.Name),
@@ -265,7 +295,10 @@ public static class GameSnapshotMapper
                     z.Data.DamageType.ToString(),
                     z.IsTelegraphing,
                     z.IsActive,
-                    MathF.Max(0f, (float)phaseRem));
+                    MathF.Max(0f, (float)phaseRem),
+                    MathF.Max(0f, phaseTotal),
+                    z.ZoneIndex,
+                    $"loc.hz.{z.Data.Id.ToLowerInvariant()}.name");
             })
             .ToList();
 
@@ -278,7 +311,9 @@ public static class GameSnapshotMapper
                 f.IsImmune,
                 f.RemainingSeconds,
                 f.TotalSeconds,
-                f.DelaySeconds))
+                f.DelaySeconds,
+                f.Structured?.MessageKey,
+                f.Structured?.Args))
             .ToList();
 
         var pings = session.VisualPings
@@ -295,7 +330,10 @@ public static class GameSnapshotMapper
                 p.HitTargetIds,
                 p.HitPositions?.Select(ToDto).ToList(),
                 p.AnyCritical,
-                p.Sequence))
+                p.Sequence,
+                p.RangeMeters,
+                p.LineWidthMeters,
+                p.ConeAngleDegrees))
             .ToList();
 
         string? exploredBase64 = includeExplored ? EncodeExplored(session.WorldMap.CurrentMapInstance) : null;
@@ -328,7 +366,9 @@ public static class GameSnapshotMapper
             TrackedQuest: BuildTrackedQuestSummary(session),
             AudioVfxEvents: session.SequencedAudioVfxEvents.TakeLast(12).ToList(),
             SpireFloor: MapSpireFloor(session),
-            Breakables: session.WorldMap.CurrentMapInstance?.Breakables.Select(b => new MapBreakableDto(b.Id, b.BreakableType, ToDto(b.Position), b.IsBroken)).ToList());
+            Breakables: session.WorldMap.CurrentMapInstance?.Breakables.Select(b => new MapBreakableDto(b.Id, b.BreakableType, ToDto(b.Position), b.IsBroken)).ToList(),
+            LastStatusToastStructured: session.LastStatusToastStructured,
+            LastStatusToastSequence: session.LastStatusToastSequence);
     }
 
     public static InventoryAndBuildSnapshot BuildInventoryAndBuild(GameSessionController session, Guid characterId)
@@ -375,7 +415,8 @@ public static class GameSnapshotMapper
                     composed?.EffectiveCastTime ?? sk?.CastTime ?? 0f,
                     (sk?.ResourceType ?? Rpg.Core.Stats.ResourceType.Mana).ToString(),
                     (sk?.Targeting ?? Rpg.Core.Skills.SkillTargeting.SingleTarget).ToString(),
-                    sk?.Tags.ToList());
+                    sk?.Tags.ToList(),
+                    sk?.Name);
             })
             .ToList();
 
@@ -441,14 +482,16 @@ public static class GameSnapshotMapper
                     .Select(o =>
                     {
                         int cur = st?.ObjectiveCounts.GetValueOrDefault(o.Id, 0) ?? 0;
-                        string desc = !string.IsNullOrEmpty(o.DescriptionKey) ? Loc.Key(o.DescriptionKey) : $"{o.Kind}: {o.RefId}";
-                        return new QuestObjectiveSnapshotDto(o.Id, desc, cur, o.RequiredCount, o.Optional, cur >= o.RequiredCount);
+                        string? descKey = !string.IsNullOrEmpty(o.DescriptionKey) ? o.DescriptionKey : null;
+                        string desc = descKey != null ? Loc.Key(descKey) : $"{o.Kind}: {o.RefId}";
+                        return new QuestObjectiveSnapshotDto(o.Id, desc, cur, o.RequiredCount, o.Optional, cur >= o.RequiredCount, descKey);
                     })
                     .ToList();
                 return new QuestSnapshotDto(
                     q.Id, q.ActId, q.Category.ToString(), Loc.Key(q.TitleKey), Loc.Key(q.SummaryKey),
                     (st?.Status ?? Rpg.Core.World.QuestStatus.Locked).ToString(),
-                    q.GiverNpcId, q.TurnInNpcId, step?.TargetAreaId, objs, q.Rewards.Xp, q.Rewards.FlameDust);
+                    q.GiverNpcId, q.TurnInNpcId, step?.TargetAreaId, objs, q.Rewards.Xp, q.Rewards.FlameDust,
+                    q.TitleKey, q.SummaryKey);
             })
             .ToList();
 
@@ -498,7 +541,9 @@ public static class GameSnapshotMapper
                 .ToList(),
             UnlockedBlueprintIds: session.UnlockedCraftingBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             HighestSpireFloor: session.SpireRun.HighestFloorCleared,
-            ActiveSpireFloor: MapSpireFloor(session));
+            ActiveSpireFloor: MapSpireFloor(session),
+            LastStatusToastStructured: session.LastStatusToastStructured,
+            LastStatusToastSequence: session.LastStatusToastSequence);
     }
 
     private static SpireFloorDto? MapSpireFloor(GameSessionController session)
@@ -515,6 +560,59 @@ public static class GameSnapshotMapper
             f.MilestoneBossId,
             f.RewardComponentCount,
             session.IsCurrentSpireFloorCleared);
+    }
+
+    public static ItemNamePartsDto BuildItemNameParts(ItemInstance item, Rpg.Content.ContentRegistry? catalog)
+    {
+        string baseNameKey = item.BaseItem.Name;
+        string? uniqueNameKey = null;
+        string? uniqueFlavorKey = null;
+        if (!string.IsNullOrWhiteSpace(item.UniqueId))
+        {
+            if (catalog != null && catalog.UniqueItems.TryGetValue(item.UniqueId, out var uDef))
+            {
+                uniqueNameKey = uDef.Name;
+                uniqueFlavorKey = !string.IsNullOrWhiteSpace(uDef.FlavorText) ? uDef.FlavorText : null;
+            }
+            else
+            {
+                string uidLower = item.UniqueId.ToLowerInvariant();
+                uniqueNameKey = $"loc.uni.{uidLower}.name";
+                uniqueFlavorKey = $"loc.uni.{uidLower}.flavor";
+            }
+        }
+
+        var (topPrefix, topSuffix) = AffixAndLootGenerator.SelectDisplayNameAffixes(item);
+
+        bool isMi = item.IsMonsterInfrequent || !string.IsNullOrWhiteSpace(item.MonsterInfrequentId);
+        bool hasMiPrefix = isMi || item.DisplayName.StartsWith("[MI] ", StringComparison.Ordinal);
+        string? miNameKey = null;
+        string? miNameFallback = null;
+        string? miFlavorKey = null;
+
+        if (!string.IsNullOrWhiteSpace(item.MonsterInfrequentId))
+        {
+            string miLower = item.MonsterInfrequentId.ToLowerInvariant();
+            miFlavorKey = $"loc.mi.{miLower}.flavor";
+            if (catalog != null && catalog.MonsterInfrequents.TryGetValue(item.MonsterInfrequentId, out var miDef) &&
+                !string.IsNullOrWhiteSpace(miDef.Name) &&
+                item.DisplayName.StartsWith($"[MI] {miDef.Name} (", StringComparison.Ordinal))
+            {
+                miNameKey = $"loc.mi.{miLower}.name";
+                miNameFallback = miDef.Name;
+            }
+        }
+
+        return new ItemNamePartsDto(
+            BaseNameKey: baseNameKey,
+            TopPrefixNameKey: topPrefix?.DisplayName,
+            TopSuffixNameKey: topSuffix?.DisplayName,
+            UniqueNameKey: uniqueNameKey,
+            UniqueFlavorKey: uniqueFlavorKey,
+            HasMiPrefix: hasMiPrefix,
+            MiNameKey: miNameKey,
+            MiNameFallback: miNameFallback,
+            MiFlavorKey: miFlavorKey);
     }
 
     private static ItemSummaryDto MapItem(GameSessionController session, ItemInstance item, int gridX, int gridY)
@@ -536,12 +634,37 @@ public static class GameSnapshotMapper
             item.AttachedComponentId,
             item.MonsterInfrequentId,
             item.BaseItem.RequiredLevel,
-            tooltip.Lines.Select(l => new TooltipLineDto(
+            MapTooltipLines(tooltip.Lines),
+            MapTooltipLines(tooltip.CompareDiffLines),
+            BuildItemNameParts(item, session.Catalog));
+    }
+
+    public static IReadOnlyList<TooltipLineDto> MapTooltipLines(IReadOnlyList<TooltipLine> lines)
+    {
+        var result = new List<TooltipLineDto>(lines.Count);
+        foreach (var l in lines)
+        {
+            IReadOnlyList<StatusToastArgDto>? mappedArgs = null;
+            if (l.MessageArgs is { Count: > 0 })
+            {
+                mappedArgs = l.MessageArgs.Select(MapTooltipArg).ToList();
+            }
+            result.Add(new TooltipLineDto(
                 l.Text, l.ColorHex, l.ModeLabel,
-                l.Section, l.AffixSlot, l.AffixName, l.Tier, l.Scope, l.RollRange, l.IsAugmented)).ToList(),
-            tooltip.CompareDiffLines.Select(l => new TooltipLineDto(
-                l.Text, l.ColorHex, l.ModeLabel,
-                l.Section, l.AffixSlot, l.AffixName, l.Tier, l.Scope, l.RollRange, l.IsAugmented)).ToList());
+                l.Section, l.AffixSlot, l.AffixName, l.Tier, l.Scope, l.RollRange, l.IsAugmented,
+                l.MessageKey, mappedArgs));
+        }
+        return result;
+    }
+
+    private static StatusToastArgDto MapTooltipArg(TooltipMessageArg a)
+    {
+        IReadOnlyList<StatusToastDto>? items = a.Items is { Count: > 0 }
+            ? a.Items.Select(sub => new StatusToastDto(
+                sub.MessageKey,
+                sub.Args is { Count: > 0 } ? sub.Args.Select(MapTooltipArg).ToList() : null)).ToList()
+            : null;
+        return new StatusToastArgDto(a.Value, a.Key, Items: items);
     }
 
     private static List<MapInteractiveDto> MapInteractives(GameSessionController session)
@@ -558,27 +681,41 @@ public static class GameSnapshotMapper
                 "Wayfarer Supply Cache",
                 false,
                 false,
-                false));
+                false,
+                "loc.world.supply_cache"));
         }
         else if (session.WorldMap.CurrentArea?.Layout == MapLayoutKey.Hub || areaId == "AR04")
         {
-            var (wellLabel, stashLabel, crucibleLabel, obeliskLabel) = areaId.ToUpperInvariant() switch
+            var (wellLabel, wellKey, stashLabel, stashKey, crucibleLabel, crucibleKey, obeliskLabel, obeliskKey) = areaId.ToUpperInvariant() switch
             {
-                "AR15" => ("Ironwatch Basin", "Camp Quartermaster Stash", "Camp Field Crucible", "Ironwatch Waygate Obelisk"),
-                "AR16" => ("Frosthollow Spring", "Courier Stash", "Sanctum Ash Crucible", "Frosthollow Waygate Obelisk"),
-                _ => ("Hearthfall Wellspring", "Caravan Stash", "Ash Crucible", "Hearthfall Waygate Obelisk")
+                "AR15" => (
+                    "Ironwatch Basin", "loc.world.ironwatch_basin",
+                    "Camp Quartermaster Stash", "loc.world.camp_stash",
+                    "Camp Field Crucible", "loc.world.field_crucible",
+                    "Ironwatch Waygate Obelisk", "loc.world.ironwatch_obelisk"),
+                "AR16" => (
+                    "Frosthollow Spring", "loc.world.frosthollow_spring",
+                    "Courier Stash", "loc.world.courier_stash",
+                    "Sanctum Ash Crucible", "loc.world.sanctum_crucible",
+                    "Frosthollow Waygate Obelisk", "loc.world.frosthollow_obelisk"),
+                _ => (
+                    "Hearthfall Wellspring", "loc.world.hearthfall_wellspring",
+                    "Caravan Stash", "loc.world.caravan_stash",
+                    "Ash Crucible", "loc.world.ash_crucible",
+                    "Hearthfall Waygate Obelisk", "loc.world.hearthfall_obelisk")
             };
-            list.Add(new MapInteractiveDto($"{areaId}_WELL", "Wellspring", new Vec2Dto(-2.2f, 3.8f), wellLabel, false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_STASH", "Stash", new Vec2Dto(-0.8f, -5.2f), stashLabel, false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_VAULT", "AccountVault", new Vec2Dto(2.4f, -5.4f), "Account Shared Vault", false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_CRUCIBLE", "Crucible", new Vec2Dto(5.4f, -2.4f), crucibleLabel, false, false, false));
-            list.Add(new MapInteractiveDto($"{areaId}_OBELISK", "Obelisk", new Vec2Dto(5.2f, 3.2f), obeliskLabel, false, false, false));
+            list.Add(new MapInteractiveDto($"{areaId}_WELL", "Wellspring", new Vec2Dto(-2.2f, 3.8f), wellLabel, false, false, false, wellKey));
+            list.Add(new MapInteractiveDto($"{areaId}_STASH", "Stash", new Vec2Dto(-0.8f, -5.2f), stashLabel, false, false, false, stashKey));
+            list.Add(new MapInteractiveDto($"{areaId}_VAULT", "AccountVault", new Vec2Dto(2.4f, -5.4f), "Account Shared Vault", false, false, false, "loc.world.account_vault"));
+            list.Add(new MapInteractiveDto($"{areaId}_CRUCIBLE", "Crucible", new Vec2Dto(5.4f, -2.4f), crucibleLabel, false, false, false, crucibleKey));
+            list.Add(new MapInteractiveDto($"{areaId}_OBELISK", "Obelisk", new Vec2Dto(5.2f, 3.2f), obeliskLabel, false, false, false, obeliskKey));
         }
 
         if (session.WorldMap.CurrentMapInstance is { } inst)
         {
             foreach (var obj in inst.Interactives)
             {
+                string? displayNameKey = ResolveInteractiveDisplayNameKey(obj, areaId);
                 list.Add(new MapInteractiveDto(
                     obj.Id,
                     obj.Kind.ToString(),
@@ -586,10 +723,34 @@ public static class GameSnapshotMapper
                     obj.DisplayName,
                     obj.IsActivated,
                     obj.IsCorruptedShrine,
-                    obj.GuardingWaveSpawned));
+                    obj.GuardingWaveSpawned,
+                    displayNameKey));
             }
         }
         return list;
+    }
+
+    private static string? ResolveInteractiveDisplayNameKey(MapInteractiveObject obj, string areaId)
+    {
+        if (obj.Id == "SHRINE_HUB_BLESSING")
+        {
+            return areaId.ToUpperInvariant() switch
+            {
+                "AR15" => "loc.world.ironwatch_shrine",
+                "AR16" => "loc.world.frosthollow_shrine",
+                _ => "loc.world.hearthfall_shrine"
+            };
+        }
+        return obj.Kind switch
+        {
+            MapInteractiveKind.AmbushBeacon => "loc.world.ambush_beacon",
+            MapInteractiveKind.FlameVein => "loc.world.flame_vein",
+            MapInteractiveKind.HealingWell => "loc.world.healing_well",
+            MapInteractiveKind.DevotionShrine => "loc.world.devotion_shrine",
+            MapInteractiveKind.SecretBarrier => "loc.world.secret_wall",
+            MapInteractiveKind.TreasureTrove => "loc.world.treasure_trove",
+            _ => null
+        };
     }
 
     private static List<ActiveStatusDto> MapActiveStatuses(GameSessionController session, Guid targetId)
@@ -602,6 +763,9 @@ public static class GameSnapshotMapper
             {
                 var best = g.OrderByDescending(x => x.RemainingSeconds).First();
                 float totalDps = g.Sum(x => x.SnapshottedDps);
+                string statusNameKey = !string.IsNullOrWhiteSpace(best.Name) && best.Name.StartsWith("loc.", StringComparison.Ordinal)
+                    ? best.Name
+                    : $"loc.ste.{best.StatusId.ToLowerInvariant()}.name";
                 return new ActiveStatusDto(
                     best.StatusId,
                     string.IsNullOrWhiteSpace(best.Name) ? best.StatusId : Loc.Key(best.Name),
@@ -610,7 +774,8 @@ public static class GameSnapshotMapper
                     MathF.Max(0f, MathF.Round(best.RemainingSeconds, 2)),
                     MathF.Max(0.1f, MathF.Round(best.DurationSeconds, 2)),
                     g.Count(),
-                    MathF.Round(totalDps, 1));
+                    MathF.Round(totalDps, 1),
+                    statusNameKey);
             })
             .ToList();
     }
@@ -643,9 +808,16 @@ public static class GameSnapshotMapper
         string? turnInNpc = !string.IsNullOrWhiteSpace(q.TurnInNpcId) && session.Catalog.Npcs.TryGetValue(q.TurnInNpcId, out var npc)
             ? npc.Name
             : q.TurnInNpcId;
+        string? turnInNpcKey = !string.IsNullOrWhiteSpace(q.TurnInNpcId)
+            ? $"loc.npc.{q.TurnInNpcId.ToLowerInvariant()}.name"
+            : null;
 
         string summary;
-        if (st.Status == Rpg.Core.World.QuestStatus.ReadyToTurnIn)
+        string? objKey = null;
+        int? objCur = null;
+        int? objReq = null;
+        bool isReady = st.Status == Rpg.Core.World.QuestStatus.ReadyToTurnIn;
+        if (isReady)
         {
             summary = !string.IsNullOrWhiteSpace(turnInNpc) ? $"Return to {turnInNpc}" : "Ready to turn in";
         }
@@ -653,7 +825,10 @@ public static class GameSnapshotMapper
         {
             var nextObj = step.Objectives.FirstOrDefault(o => (st.ObjectiveCounts.GetValueOrDefault(o.Id, 0)) < o.RequiredCount) ?? step.Objectives[0];
             int cur = st.ObjectiveCounts.GetValueOrDefault(nextObj.Id, 0);
-            string desc = !string.IsNullOrEmpty(nextObj.DescriptionKey) ? Loc.Key(nextObj.DescriptionKey) : $"{nextObj.Kind}: {nextObj.RefId}";
+            objKey = !string.IsNullOrEmpty(nextObj.DescriptionKey) ? nextObj.DescriptionKey : null;
+            objCur = cur;
+            objReq = nextObj.RequiredCount;
+            string desc = objKey != null ? Loc.Key(objKey) : $"{nextObj.Kind}: {nextObj.RefId}";
             summary = $"{desc} ({cur}/{nextObj.RequiredCount})";
         }
         else
@@ -667,7 +842,66 @@ public static class GameSnapshotMapper
             st.Status.ToString(),
             step?.TargetAreaId,
             turnInNpc,
-            summary);
+            summary,
+            q.TitleKey,
+            objKey,
+            objCur,
+            objReq,
+            isReady,
+            q.SummaryKey,
+            turnInNpcKey);
+    }
+
+    public static string ResolveMonsterSkillNameKey(Rpg.Content.ContentRegistry catalog, string? skillId)
+    {
+        if (string.IsNullOrWhiteSpace(skillId)) return "loc.skill.basic_melee.name";
+        if (catalog.Skills.TryGetValue(skillId, out var skill) && !string.IsNullOrWhiteSpace(skill.Name))
+            return skill.Name;
+        return $"loc.skill.{skillId.ToLowerInvariant()}.name";
+    }
+
+    public static string ResolveMonsterSkillName(Rpg.Content.ContentRegistry catalog, string? skillId, string? locale = null)
+    {
+        if (string.IsNullOrWhiteSpace(skillId)) return "Strike";
+
+        if (catalog.Skills.TryGetValue(skillId, out var skill))
+        {
+            string resolved = locale == null ? Loc.Key(skill.Name) : Loc.Get(skill.Name, locale);
+            if (!string.IsNullOrWhiteSpace(resolved) &&
+                !string.Equals(resolved, skill.Name, StringComparison.Ordinal) &&
+                !string.Equals(resolved, skillId, StringComparison.Ordinal))
+            {
+                return resolved;
+            }
+        }
+
+        string locKey = $"loc.skill.{skillId.ToLowerInvariant()}.name";
+        string localized = locale == null ? Loc.Key(locKey) : Loc.Get(locKey, locale);
+        if (!string.IsNullOrWhiteSpace(localized) &&
+            !string.Equals(localized, locKey, StringComparison.Ordinal))
+        {
+            return localized;
+        }
+
+        return HumanizeSkillId(skillId);
+    }
+
+    private static string HumanizeSkillId(string skillId)
+    {
+        var parts = skillId.Split('_', StringSplitOptions.RemoveEmptyEntries);
+        int start = parts.Length > 1 && parts[0].Equals("MS", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        var sb = new System.Text.StringBuilder(skillId.Length);
+        for (int i = start; i < parts.Length; i++)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            string part = parts[i];
+            sb.Append(char.ToUpperInvariant(part[0]));
+            if (part.Length > 1) sb.Append(part[1..].ToLowerInvariant());
+        }
+        string readable = sb.ToString();
+        return string.IsNullOrWhiteSpace(readable) || string.Equals(readable, skillId, StringComparison.Ordinal)
+            ? "Monster Strike"
+            : readable;
     }
 
     private static string ClassifyLootCategory(ItemInstance item)

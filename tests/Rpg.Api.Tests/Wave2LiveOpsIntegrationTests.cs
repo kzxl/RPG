@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Rpg.Api.Data;
@@ -30,6 +31,7 @@ public sealed class Wave2LiveOpsIntegrationTests
         {
             base.Dispose(disposing);
             if (!disposing) return;
+            SqliteConnection.ClearAllPools();
             foreach (string path in new[] { DbPath, DbPath + "-wal", DbPath + "-shm" })
             {
                 try { if (File.Exists(path)) File.Delete(path); } catch { }

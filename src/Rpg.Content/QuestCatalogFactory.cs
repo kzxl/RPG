@@ -160,7 +160,7 @@ public static class QuestCatalogFactory
                 new QuestStepDef("STP_PRO_1", "loc.qst.pro01.step1", "AR01",
                 [
                     RegObj("OBJ_PRO_CACHE", QuestObjectiveKind.InteractProp, "SUPPLY_CACHE", 1, optional: true, "Open the Wayfarer Supply Cache"),
-                    RegObj("OBJ_PRO_HUB", QuestObjectiveKind.EnterArea, "AR04", 1, optional: false, "Reach Hearthfall Sanctuary (AR04)")
+                    RegObj("OBJ_PRO_HUB", QuestObjectiveKind.EnterArea, "AR04", 1, optional: false, "Reach Hearthfall Sanctuary")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 120, FlameDust: 50, UnlockWaypointIds: ["AR04", "AR05"], SetFlags: ["PROLOGUE_DONE"]));
@@ -174,91 +174,91 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_A1_01", "loc.qst.a1_01.step1", "AR05",
                 [
-                    RegObj("OBJ_A1_SB01", QuestObjectiveKind.KillBoss, "SB01", 1, false, "Defeat Furnace-Speaker Vael (AR05)"),
-                    RegObj("OBJ_A1_AR06", QuestObjectiveKind.EnterArea, "AR06", 1, false, "Reach Cinderwatch Bastion (AR06)")
+                    RegObj("OBJ_A1_SB01", QuestObjectiveKind.KillBoss, "SB01", 1, false, "Defeat Furnace-Speaker Vael"),
+                    RegObj("OBJ_A1_AR06", QuestObjectiveKind.EnterArea, "AR06", 1, false, "Reach Cinderwatch Bastion")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 260, FlameDust: 100, UnlockWaypointIds: ["AR06"], SetFlags: ["ACT1_ROAD_CLEARED"]));
 
         AddQuest(reg, "QST_ACT1_02", "ACT01", QuestCategory.Main,
             "The Answering Flame",
-            "Confront B02 The Answering Flame inside Cinderwatch Bastion as Corvin withdraws east, then report to Captain Ilyen Rook.",
+            "Confront The Answering Flame inside Cinderwatch Bastion as Corvin withdraws east, then report to Captain Ilyen Rook.",
             minLevel: 1, prereqs: ["QST_ACT1_01"], reqFlags: [],
             giverNpc: "NPC_ODVAR", turnInNpc: "NPC_ROOK", autoAccept: true,
             steps:
             [
                 new QuestStepDef("STP_A1_02", "loc.qst.a1_02.step1", "AR06",
                 [
-                    RegObj("OBJ_A1_B02", QuestObjectiveKind.KillBoss, "B02", 1, false, "Slay B02 The Answering Flame (AR06)", ["B02_DEFEATED"])
+                    RegObj("OBJ_A1_B02", QuestObjectiveKind.KillBoss, "B02", 1, false, "Slay The Answering Flame", ["B02_DEFEATED"])
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 500, FlameDust: 150, PassivePoints: 1, UnlockActId: "ACT01", UnlockWaypointIds: ["AR15", "AR02"], SetFlags: ["ACT1_COMPLETE"]));
 
         AddQuest(reg, "QST_ACT2_01", "ACT02", QuestCategory.Main,
             "Beneath the Waterline",
-            "Recover Ilvara's marginalia, clear Kennel-Master Vorn in AR02, defeat B03 The Ossuary King in AR07, and hear Rook's Account of the skipped hour.",
+            "Recover Ilvara's marginalia, clear Kennel-Master Vorn in the Sunken Crypt, defeat The Ossuary King in the Drowned Ossuary, and hear Rook's Account of the skipped hour.",
             minLevel: 1, prereqs: ["QST_ACT1_02"], reqFlags: [],
             giverNpc: "NPC_ROOK", turnInNpc: "NPC_ROOK", autoAccept: false,
             steps:
             [
                 new QuestStepDef("STP_A2_01", "loc.qst.a2_01.step1", "AR02",
                 [
-                    RegObj("OBJ_A2_ILVARA", QuestObjectiveKind.TalkNpc, "NPC_ILVARA_LECTERN", 1, false, "Inspect Ilvara's Marginalia (AR02)"),
-                    RegObj("OBJ_A2_SB02", QuestObjectiveKind.KillBoss, "SB02", 1, false, "Slay Kennel-Master Vorn (AR02)")
+                    RegObj("OBJ_A2_ILVARA", QuestObjectiveKind.TalkNpc, "NPC_ILVARA_LECTERN", 1, false, "Inspect Ilvara's Marginalia"),
+                    RegObj("OBJ_A2_SB02", QuestObjectiveKind.KillBoss, "SB02", 1, false, "Slay Kennel-Master Vorn")
                 ]),
                 new QuestStepDef("STP_A2_02", "loc.qst.a2_01.step2", "AR07",
                 [
-                    RegObj("OBJ_A2_B03", QuestObjectiveKind.KillBoss, "B03", 1, false, "Slay B03 The Ossuary King (AR07) and return for Rook's Account", ["B03_DEFEATED"])
+                    RegObj("OBJ_A2_B03", QuestObjectiveKind.KillBoss, "B03", 1, false, "Slay The Ossuary King and return for Rook's Account", ["B03_DEFEATED"])
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 900, FlameDust: 250, PassivePoints: 1, UnlockActId: "ACT02", UnlockWaypointIds: ["AR16", "AR08"], SetFlags: ["ACT2_COMPLETE"]));
 
         AddQuest(reg, "QST_ACT3_01", "ACT03", QuestCategory.Main,
             "The Bound Gate",
-            "Cross the Pass of Spears (AR08) to inspect the gate's two closure times, then shatter the shard binding Draeven, The Warlord (B01), inside Warlord's Keep (AR03).",
+            "Cross the Pass of Spears to inspect the gate's two closure times, then shatter the shard binding Draeven, The Warlord, inside Warlord's Keep.",
             minLevel: 1, prereqs: ["QST_ACT2_01"], reqFlags: [],
             giverNpc: "NPC_ROOK", turnInNpc: "NPC_ODVAR", autoAccept: false,
             steps:
             [
                 new QuestStepDef("STP_A3_01", "loc.qst.a3_01.step1", "AR08",
                 [
-                    RegObj("OBJ_A3_AR08", QuestObjectiveKind.EnterArea, "AR08", 1, false, "Cross the Pass of Spears (AR08) and inspect the double-scratched gate")
+                    RegObj("OBJ_A3_AR08", QuestObjectiveKind.EnterArea, "AR08", 1, false, "Cross the Pass of Spears and inspect the double-scratched gate")
                 ]),
                 new QuestStepDef("STP_A3_02", "loc.qst.a3_01.step2", "AR03",
                 [
-                    RegObj("OBJ_A3_B01", QuestObjectiveKind.KillBoss, "B01", 1, false, "Break the shard binding B01 The Warlord (AR03)", ["B01_DEFEATED"])
+                    RegObj("OBJ_A3_B01", QuestObjectiveKind.KillBoss, "B01", 1, false, "Break the shard binding The Warlord", ["B01_DEFEATED"])
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 1500, FlameDust: 400, PassivePoints: 2, UnlockActId: "ACT03", UnlockWaypointIds: ["AR09"], SetFlags: ["ACT3_COMPLETE"]));
 
         AddQuest(reg, "QST_ENDGAME_01", "ACT03", QuestCategory.Main,
             "Resonance Sites",
-            "Enter Ashglass Caldera (AR09) via the Resonance Dial and defeat B04 The Cinder-Stuck to unseal the northern four breaches.",
+            "Enter Ashglass Caldera via the Resonance Dial and defeat The Cinder-Stuck to unseal the northern four breaches.",
             minLevel: 1, prereqs: ["QST_ACT3_01"], reqFlags: [],
             giverNpc: "NPC_ASSAYER", turnInNpc: "NPC_ASSAYER", autoAccept: false,
             steps:
             [
                 new QuestStepDef("STP_END_01", "loc.qst.end01.step1", "AR09",
                 [
-                    RegObj("OBJ_END_B04", QuestObjectiveKind.KillBoss, "B04", 1, false, "Defeat B04 The Cinder-Stuck (AR09)")
+                    RegObj("OBJ_END_B04", QuestObjectiveKind.KillBoss, "B04", 1, false, "Defeat The Cinder-Stuck")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 2000, FlameDust: 600, DropTableId: DropTableCatalogFactory.IdCurrencyPool, UnlockWaypointIds: ["AR10", "AR11", "AR12", "AR13"], SetFlags: ["ENDGAME_INITIATED"]));
 
         AddQuest(reg, "QST_ENDGAME_02", "ACT03", QuestCategory.Main,
             "Chorus of the Breaches",
-            "Silence B05 The Plane-Bound Chorus across AR10-AR13, then cross The Sundered Mile (AR14) to defeat B06 The Mile-Warden.",
+            "Silence The Plane-Bound Chorus across the northern breaches, then cross The Sundered Mile to defeat The Mile-Warden.",
             minLevel: 1, prereqs: ["QST_ENDGAME_01"], reqFlags: [],
             giverNpc: "NPC_ASSAYER", turnInNpc: "NPC_ASSAYER", autoAccept: false,
             steps:
             [
                 new QuestStepDef("STP_END_02A", "loc.qst.end02.step1", "AR10",
                 [
-                    RegObj("OBJ_END_B05", QuestObjectiveKind.KillBoss, "B05", 1, false, "Silence B05 The Plane-Bound Chorus (AR10-AR13)")
+                    RegObj("OBJ_END_B05", QuestObjectiveKind.KillBoss, "B05", 1, false, "Silence The Plane-Bound Chorus")
                 ]),
                 new QuestStepDef("STP_END_02B", "loc.qst.end02.step2", "AR14",
                 [
-                    RegObj("OBJ_END_B06", QuestObjectiveKind.KillBoss, "B06", 1, false, "Defeat B06 The Mile-Warden (AR14)")
+                    RegObj("OBJ_END_B06", QuestObjectiveKind.KillBoss, "B06", 1, false, "Defeat The Mile-Warden")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 3000, FlameDust: 900, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["ENDGAME_BREACHES_SEALED"]));
@@ -300,8 +300,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_HL_1", "loc.qst.side_hl.step1", "AR05",
                 [
-                    RegObj("OBJ_SIDE_HL_MON006", QuestObjectiveKind.KillMonster, "MON006", 6, false, "Slay 6 Ash Skitterers (AR05)"),
-                    RegObj("OBJ_SIDE_HL_MON007", QuestObjectiveKind.KillMonster, "MON007", 4, false, "Slay 4 Glass-Shard Stalkers (AR05)")
+                    RegObj("OBJ_SIDE_HL_MON006", QuestObjectiveKind.KillMonster, "MON006", 6, false, "Slay 6 Ash Skitterers"),
+                    RegObj("OBJ_SIDE_HL_MON007", QuestObjectiveKind.KillMonster, "MON007", 4, false, "Slay 4 Glass-Shard Stalkers")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 240, FlameDust: 80, SetFlags: ["SIDE_HEARTH_LAMPS_DONE"]));
@@ -315,8 +315,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_IW_1", "loc.qst.side_iw.step1", "AR02",
                 [
-                    RegObj("OBJ_SIDE_IW_MON011", QuestObjectiveKind.KillMonster, "MON011", 6, false, "Slay 6 Grave Leeches (AR02)"),
-                    RegObj("OBJ_SIDE_IW_MON010", QuestObjectiveKind.KillMonster, "MON010", 2, false, "Slay 2 Ossuary Weavers (AR02)")
+                    RegObj("OBJ_SIDE_IW_MON011", QuestObjectiveKind.KillMonster, "MON011", 6, false, "Slay 6 Grave Leeches"),
+                    RegObj("OBJ_SIDE_IW_MON010", QuestObjectiveKind.KillMonster, "MON010", 2, false, "Slay 2 Ossuary Weavers")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 420, FlameDust: 140, DropTableId: DropTableCatalogFactory.IdCurrencyPool, SetFlags: ["SIDE_IRONWATCH_TALLY_DONE"]));
@@ -330,8 +330,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_WA_1", "loc.qst.side_wa.step1", "AR07",
                 [
-                    RegObj("OBJ_SIDE_WA_AR07", QuestObjectiveKind.EnterArea, "AR07", 1, false, "Descend into the Drowned Ossuary (AR07)"),
-                    RegObj("OBJ_SIDE_WA_MON004", QuestObjectiveKind.KillMonster, "MON004", 4, false, "Slay 4 alembic guardians (AR07)")
+                    RegObj("OBJ_SIDE_WA_AR07", QuestObjectiveKind.EnterArea, "AR07", 1, false, "Descend into the Drowned Ossuary"),
+                    RegObj("OBJ_SIDE_WA_MON004", QuestObjectiveKind.KillMonster, "MON004", 4, false, "Slay 4 alembic guardians")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 520, FlameDust: 180, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_WATERLINE_ALEMBIC_DONE"]));
@@ -345,8 +345,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_PB_1", "loc.qst.side_pb.step1", "AR08",
                 [
-                    RegObj("OBJ_SIDE_PB_MON012", QuestObjectiveKind.KillMonster, "MON012", 4, false, "Slay 4 Ward Phalanxes (AR08)"),
-                    RegObj("OBJ_SIDE_PB_MON007", QuestObjectiveKind.KillMonster, "MON007", 6, false, "Slay 6 Glass-Shard Stalkers (AR08)")
+                    RegObj("OBJ_SIDE_PB_MON012", QuestObjectiveKind.KillMonster, "MON012", 4, false, "Slay 4 Ward Phalanxes"),
+                    RegObj("OBJ_SIDE_PB_MON007", QuestObjectiveKind.KillMonster, "MON007", 6, false, "Slay 6 Glass-Shard Stalkers")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 820, FlameDust: 260, PassivePoints: 1, SetFlags: ["SIDE_PASS_BANNERS_DONE"]));
@@ -360,8 +360,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_SF_1", "loc.qst.side_sf.step1", "AR10",
                 [
-                    RegObj("OBJ_SIDE_SF_MON014", QuestObjectiveKind.KillMonster, "MON014", 6, false, "Slay 6 Rime Wraiths (AR10)"),
-                    RegObj("OBJ_SIDE_SF_MON015", QuestObjectiveKind.KillMonster, "MON015", 2, false, "Slay 2 Glacier Brutes (AR10)")
+                    RegObj("OBJ_SIDE_SF_MON014", QuestObjectiveKind.KillMonster, "MON014", 6, false, "Slay 6 Rime Wraiths"),
+                    RegObj("OBJ_SIDE_SF_MON015", QuestObjectiveKind.KillMonster, "MON015", 2, false, "Slay 2 Glacier Brutes")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 1200, FlameDust: 350, DropTableId: DropTableCatalogFactory.IdCurrencyPool, SetFlags: ["SIDE_STILLMERE_FROST_DONE"]));
@@ -375,8 +375,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_FS_1", "loc.qst.side_fs.step1", "AR12",
                 [
-                    RegObj("OBJ_SIDE_FS_MON016", QuestObjectiveKind.KillMonster, "MON016", 6, false, "Slay 6 Blight Spitters (AR12)"),
-                    RegObj("OBJ_SIDE_FS_MON017", QuestObjectiveKind.KillMonster, "MON017", 2, false, "Slay 2 Mire Hulks (AR12)")
+                    RegObj("OBJ_SIDE_FS_MON016", QuestObjectiveKind.KillMonster, "MON016", 6, false, "Slay 6 Blight Spitters"),
+                    RegObj("OBJ_SIDE_FS_MON017", QuestObjectiveKind.KillMonster, "MON017", 2, false, "Slay 2 Mire Hulks")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 1200, FlameDust: 350, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_FEN_SEEPAGE_DONE"]));
@@ -390,8 +390,8 @@ public static class QuestCatalogFactory
             [
                 new QuestStepDef("STP_SIDE_RE_1", "loc.qst.side_re.step1", "AR14",
                 [
-                    RegObj("OBJ_SIDE_RE_AR14", QuestObjectiveKind.EnterArea, "AR14", 1, false, "Cross into the Sundered Mile (AR14)"),
-                    RegObj("OBJ_SIDE_RE_MON018", QuestObjectiveKind.KillMonster, "MON018", 4, false, "Slay 4 Rift Shades (AR14)")
+                    RegObj("OBJ_SIDE_RE_AR14", QuestObjectiveKind.EnterArea, "AR14", 1, false, "Cross into the Sundered Mile"),
+                    RegObj("OBJ_SIDE_RE_MON018", QuestObjectiveKind.KillMonster, "MON018", 4, false, "Slay 4 Rift Shades")
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 1500, FlameDust: 450, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_RIFT_ECHOES_DONE"]));

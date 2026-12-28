@@ -78,29 +78,28 @@ internal static class EconomyPersistenceHelper
             return true;
         }, CancellationToken.None);
 
-    public static (string ItemClass, int RequiredLevel, string? AttachedComponentId, string? MonsterInfrequentId, IReadOnlyList<TooltipLineDto>? AffixLines)
+    public static (string ItemClass, int RequiredLevel, string? AttachedComponentId, string? MonsterInfrequentId, IReadOnlyList<TooltipLineDto>? AffixLines, ItemNamePartsDto? NameParts)
         HydrateItemPreview(string? savedItemJson, ContentRegistry? catalog)
     {
         if (catalog == null || string.IsNullOrWhiteSpace(savedItemJson))
-            return (string.Empty, 1, null, null, null);
+            return (string.Empty, 1, null, null, null, null);
         try
         {
             var dto = JsonSerializer.Deserialize<SavedItemDto>(savedItemJson, JsonOptions);
-            if (dto == null) return (string.Empty, 1, null, null, null);
+            if (dto == null) return (string.Empty, 1, null, null, null, null);
             var warnings = new List<string>();
             var inst = SaveManager.FromSavedItem(
                 dto, catalog.BaseItems, catalog.Affixes, catalog.UniqueItems,
                 catalog.Components, catalog.MonsterInfrequents, warnings);
-            if (inst == null) return (string.Empty, 1, dto.AttachedComponentId, dto.MonsterInfrequentId, null);
+            if (inst == null) return (string.Empty, 1, dto.AttachedComponentId, dto.MonsterInfrequentId, null, null);
             var tooltip = TooltipBuilder.BuildItemTooltip(inst, null, null, catalog.Affixes);
-            var lines = tooltip.Lines.Select(l => new TooltipLineDto(
-                l.Text, l.ColorHex, l.ModeLabel,
-                l.Section, l.AffixSlot, l.AffixName, l.Tier, l.Scope, l.RollRange, l.IsAugmented)).ToList();
-            return (inst.BaseItem.ItemClass.ToString(), inst.BaseItem.RequiredLevel, inst.AttachedComponentId, inst.MonsterInfrequentId, lines);
+            var lines = GameSnapshotMapper.MapTooltipLines(tooltip.Lines);
+            var nameParts = GameSnapshotMapper.BuildItemNameParts(inst, catalog);
+            return (inst.BaseItem.ItemClass.ToString(), inst.BaseItem.RequiredLevel, inst.AttachedComponentId, inst.MonsterInfrequentId, lines, nameParts);
         }
         catch (Exception)
         {
-            return (string.Empty, 1, null, null, null);
+            return (string.Empty, 1, null, null, null, null);
         }
     }
 

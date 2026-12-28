@@ -10,6 +10,20 @@ namespace Rpg.Tests;
 
 public sealed class SceneAndBreakableTests
 {
+    [Fact]
+    public void BreakableById_RequiresPlayerRange_AndBreaksOnlyTheRequestedObject()
+    {
+        var session = new GameSessionController(seed: 1037UL);
+        session.EnterArea("AR02", tier: 1);
+        var br = session.WorldMap.CurrentMapInstance!.Breakables.First();
+        session.Player.Position = br.Position + new Vector2(20, 0);
+        Assert.False(session.TryInteractById(br.Id, out _));
+        Assert.False(br.IsBroken);
+        session.Player.Position = br.Position + new Vector2(2, 0);
+        Assert.True(session.TryInteractById(br.Id, out _));
+        Assert.True(br.IsBroken);
+    }
+
     [Theory]
     [InlineData("AR10", "frost")]
     [InlineData("AR12", "fen")]

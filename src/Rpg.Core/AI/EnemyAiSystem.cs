@@ -239,20 +239,41 @@ public sealed partial class EnemyAiSystem
                             var nextPos = resolveMove != null ? resolveMove(prevPos, desiredPos) : desiredPos;
                             monster.Combatant.Position = nextPos;
                             float actualMoved = Vector2.Distance(prevPos, nextPos);
-                            if (actualMoved < desiredStep * 0.25f && distToPlayer > BasicMeleeRangeMeters)
+                            float postDist = Vector2.Distance(nextPos, player.Position);
+                            bool stalledOnObstacle = actualMoved < desiredStep * 0.25f;
+
+                            if (!monster.HasChaseLastGoal || Vector2.DistanceSquared(player.Position, monster.ChaseLastGoal) > 0.25f * 0.25f)
+                            {
+                                monster.ChaseLastGoal = player.Position;
+                                monster.HasChaseLastGoal = true;
+                                monster.ChaseBestDist = postDist;
+                                if (!stalledOnObstacle) monster.ChaseStuckSeconds = 0f;
+                            }
+                            else if (postDist < monster.ChaseBestDist - 0.05f)
+                            {
+                                monster.ChaseBestDist = postDist;
+                                monster.ChaseStuckSeconds = 0f;
+                            }
+                            else if (distToPlayer > BasicMeleeRangeMeters)
                             {
                                 monster.ChaseStuckSeconds += dt;
-                                if (monster.Template.GetEffectiveLeashMode() == MonsterLeashMode.HomeRadius &&
-                                    monster.ChaseStuckSeconds >= RuntimeConfig.MonsterChaseStuckSeconds &&
-                                    distToSpawn > monster.Template.AggroRadiusMeters * 0.5f)
+                                float orbitThreshold = MathF.Max(
+                                    RuntimeConfig.MonsterChaseStuckSeconds,
+                                    MathF.PI * (0.9f + RuntimeConfig.PlayerCollisionRadiusMeters) / MathF.Max(1.0f, monster.Template.MoveSpeedMeters));
+                                float stuckThreshold = stalledOnObstacle ? RuntimeConfig.MonsterChaseStuckSeconds : orbitThreshold;
+                                if (monster.ChaseStuckSeconds >= stuckThreshold)
                                 {
-                                    EnterReturning(monster, intents);
-                                    break;
+                                    if (monster.Template.GetEffectiveLeashMode() == MonsterLeashMode.HomeRadius &&
+                                        distToSpawn > monster.Template.AggroRadiusMeters * 0.5f)
+                                    {
+                                        EnterReturning(monster, intents);
+                                        break;
+                                    }
+                                    if (!stalledOnObstacle)
+                                    {
+                                        monster.Combatant.Position = prevPos;
+                                    }
                                 }
-                            }
-                            else
-                            {
-                                monster.ChaseStuckSeconds = 0f;
                             }
                             intents.Add(new AiIntent(monster.Combatant.Id, AiIntentKind.MoveIntent, player.Position, player.Id));
                         }
@@ -384,6 +405,13 @@ public sealed partial class EnemyAiSystem
         float distToTarget = toTarget.Length();
         if (distToTarget > 0.001f)
         {
+            if (!monster.HasReturnLastTarget || Vector2.DistanceSquared(target, monster.ReturnLastTarget) > 0.01f)
+            {
+                monster.ReturnLastTarget = target;
+                monster.HasReturnLastTarget = true;
+                monster.ReturnBestDist = distToTarget;
+            }
+
             float desiredStep = MathF.Min(step, distToTarget);
             var dir = toTarget / distToTarget;
             var desiredPos = pos + dir * desiredStep;
@@ -398,7 +426,6 @@ public sealed partial class EnemyAiSystem
                 if (Vector2.Distance(pos, altA) >= desiredStep * 0.25f)
                 {
                     nextPos = altA;
-                    monster.ReturnStuckSeconds = 0f;
                 }
                 else
                 {
@@ -407,17 +434,19 @@ public sealed partial class EnemyAiSystem
                     if (Vector2.Distance(pos, altB) >= desiredStep * 0.25f)
                     {
                         nextPos = altB;
-                        monster.ReturnStuckSeconds = 0f;
-                    }
-                    else
-                    {
-                        monster.ReturnStuckSeconds += dt;
                     }
                 }
             }
+
+            float postDist = Vector2.Distance(nextPos, target);
+            if (postDist < monster.ReturnBestDist - 0.05f)
+            {
+                monster.ReturnBestDist = postDist;
+                monster.ReturnStuckSeconds = 0f;
+            }
             else
             {
-                monster.ReturnStuckSeconds = 0f;
+                monster.ReturnStuckSeconds += dt;
             }
 
             monster.Combatant.Position = nextPos;

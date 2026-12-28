@@ -14,7 +14,8 @@ public sealed record NpcDialogueLine(
     string Id,
     string VoiceCode,
     string Text,
-    string? UnlockCondition = null);
+    string? UnlockCondition = null,
+    string? TextKey = null);
 
 public sealed record NpcDefinition(
     string Id,
@@ -27,7 +28,10 @@ public sealed record NpcDefinition(
     NpcRole Role,
     string? QuickActionScreen,
     string SpriteId,
-    IReadOnlyList<NpcDialogueLine> Lines);
+    IReadOnlyList<NpcDialogueLine> Lines,
+    string? NameKey = null,
+    string? TitleKey = null,
+    string? FactionKey = null);
 
 /// <summary>
 /// Canonical NPC roster aligned to docs/21_Narrative_Bible.md and docs/27_Canonical_Ash_Lore_and_Flame_Crystal_Economy.md.

@@ -111,8 +111,14 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 
-// SignalR with UA rate-limit & coordinate validation filter
-builder.Services.AddSignalR(o => o.AddFilter<GameHubGuardFilter>())
+// SignalR with UA rate-limit & coordinate validation filter.
+// ClientTimeoutInterval (90s) exceeds browser background-tab timer throttling (60s) so idle tabs do not enter a 31s disconnect loop.
+builder.Services.AddSignalR(o =>
+    {
+        o.AddFilter<GameHubGuardFilter>();
+        o.KeepAliveInterval = TimeSpan.FromSeconds(15);
+        o.ClientTimeoutInterval = TimeSpan.FromSeconds(90);
+    })
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // RFC 7807 ProblemDetails & Rate Limiting
@@ -128,6 +134,18 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/problem+json";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            title = "Too many requests",
+            detail = "Rate limit exceeded. Please wait a moment and try again.",
+            status = StatusCodes.Status429TooManyRequests,
+            errorKey = "err.rate_limited"
+        }, ct);
+    };
     options.AddPolicy("auth", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -249,7 +267,11 @@ app.Use(async (ctx, next) =>
             {
                 title = "Server in maintenance",
                 detail = lifecycle.MaintenanceReason ?? "Server is currently closed for maintenance.",
-                status = StatusCodes.Status503ServiceUnavailable
+                status = StatusCodes.Status503ServiceUnavailable,
+                errorKey = string.IsNullOrWhiteSpace(lifecycle.MaintenanceReason) ? "err.maintenance" : "err.maintenance_reason",
+                errorArgs = string.IsNullOrWhiteSpace(lifecycle.MaintenanceReason)
+                    ? null
+                    : new[] { new Rpg.Application.Contracts.StatusToastArgDto(lifecycle.MaintenanceReason!) }
             }, ctx.RequestAborted);
             return;
         }

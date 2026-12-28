@@ -342,6 +342,7 @@ public sealed partial class HazardSystem
 {
     public sealed class ActiveHazardZone
     {
+        public int ZoneIndex { get; init; }
         public required HazardData Data { get; init; }
         public Vector2 Center { get; init; }
         public double CycleElapsed { get; set; }
@@ -350,16 +351,22 @@ public sealed partial class HazardSystem
     }
 
     private readonly List<ActiveHazardZone> _zones = [];
+    private int _nextZoneIndex;
     private readonly Combatant _scratchSource = new("Hazard", CombatantKind.NormalMonster, 1);
     public IReadOnlyList<ActiveHazardZone> Zones => _zones;
 
-    public void Clear() => _zones.Clear();
+    public void Clear()
+    {
+        _zones.Clear();
+        _nextZoneIndex = 0;
+    }
 
     public void AddDynamicHazard(HazardData hazard, Vector2 center)
     {
         if (_zones.Count >= 16) return;
         _zones.Add(new ActiveHazardZone
         {
+            ZoneIndex = _nextZoneIndex++,
             Data = hazard,
             Center = center,
             CycleElapsed = 0.0
@@ -369,6 +376,7 @@ public sealed partial class HazardSystem
     public void InitializeAreaHazards(string areaId, IReadOnlyList<HazardData> allHazards, SeededRng rng)
     {
         _zones.Clear();
+        _nextZoneIndex = 0;
         int idx = 0;
         foreach (var hz in allHazards)
         {
@@ -376,6 +384,7 @@ public sealed partial class HazardSystem
             {
                 _zones.Add(new ActiveHazardZone
                 {
+                    ZoneIndex = _nextZoneIndex++,
                     Data = hz,
                     Center = new Vector2(12f + idx * 8f, idx % 2 == 0 ? 2f : -2f),
                     CycleElapsed = rng.NextRange(0f, 1.0f)

@@ -8,6 +8,27 @@ namespace Rpg.Application.Session;
 
 public sealed partial class GameSessionController
 {
+    public enum InteractiveCreditKind
+    {
+        SupplyCache,
+        AmbushBeaconClear,
+        FlameVein,
+        HealingWell,
+        DevotionShrine,
+        TreasureTrove
+    }
+
+    public sealed record InteractivePersonalCredit(
+        InteractiveCreditKind Kind,
+        string? InteractiveId = null,
+        int FlameDust = 0,
+        string? MaterialId = null,
+        int OrbCount = 0,
+        int ComponentCount = 0,
+        long Experience = 0,
+        string? Toast = null,
+        Rpg.Application.Contracts.StatusToastDto? ToastStructured = null);
+
     public bool IsTrueStarterMode { get; private set; }
     public bool IntroSupplyCacheOpened { get; private set; }
     private readonly Dictionary<string, HashSet<Guid>> _ambushGuardianIds = [];
@@ -30,6 +51,7 @@ public sealed partial class GameSessionController
         Player.Name = string.IsNullOrWhiteSpace(characterName) ? "Ashwalker" : characterName.Trim();
         IsTrueStarterMode = trueLevel1Starter;
         IntroSupplyCacheOpened = false;
+        StoryFlags.Remove("AR01_SUPPLY_CACHE_CREDITED");
 
         foreach (var slot in Equipment.EquippedItems.Keys.ToList())
         {
@@ -126,13 +148,149 @@ public sealed partial class GameSessionController
         UnlockedWaypointIds.Add("AR01");
         EnterArea("AR01", tier: 1);
         Player.RestoreFullResources();
-        LastStatusToast = $"Started Lv.1 {ActiveBuildArchetype} expedition in Ashen Fields (AR01).";
+        string ar01Key = "loc.map.ar01.name";
+        string ar01Name = Loc.Key(ar01Key);
+        string archKey = $"loc.arch.{ActiveBuildArchetype.ToLowerInvariant()}.name";
+        SetStatusToast(
+            $"Started Lv.1 {ActiveBuildArchetype} expedition in {ar01Name}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.expedition.started", [new(ActiveBuildArchetype, archKey), new(ar01Name, ar01Key)]));
+    }
+
+    public bool HasClaimedSupplyCacheCredit()
+    {
+        if (StoryFlags.Contains("AR01_SUPPLY_CACHE_CREDITED") || StoryFlags.Contains("PROLOGUE_DONE"))
+            return true;
+        if (Quests.States.TryGetValue("QST_PROLOGUE_01", out var st))
+        {
+            if (st.Status == QuestStatus.Completed) return true;
+            if (st.ObjectiveCounts.GetValueOrDefault("OBJ_PRO_CACHE", 0) >= 1) return true;
+        }
+        return false;
+    }
+
+    public void ApplyInteractivePersonalCredit(
+        InteractivePersonalCredit credit,
+        string? fallbackToast = null,
+        Rpg.Application.Contracts.StatusToastDto? fallbackStructured = null)
+    {
+        void ApplyToast(string defaultText, Rpg.Application.Contracts.StatusToastDto defaultDto)
+        {
+            string msg = credit.Toast ?? fallbackToast ?? defaultText;
+            var dto = credit.ToastStructured ?? fallbackStructured ?? defaultDto;
+            SetStatusToast(msg, dto);
+        }
+
+        switch (credit.Kind)
+        {
+            case InteractiveCreditKind.SupplyCache:
+                if (!HasClaimedSupplyCacheCredit())
+                {
+                    UnlockManualLore("LRE013");
+                    Events.Publish(new Rpg.Core.Events.CombatEvent(Rpg.Core.Events.CombatEventKind.PropInteracted, Player.Id, Guid.Empty, RefId: "SUPPLY_CACHE"));
+                    foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.InteractProp, "SUPPLY_CACHE", 1, playerLevel: Progression.Level))
+                        ApplyQuestRewards(grant);
+                    if (credit.Experience > 0)
+                        Progression.GrantExperience(credit.Experience, Player, Events);
+                    StoryFlags.Add("AR01_SUPPLY_CACHE_CREDITED");
+                    BumpBuildVersion();
+                }
+                RecordAudioVfx("SFX_LOOT_DROP");
+                ApplyToast("Opened Wayfarer Supply Cache! Starter gear dropped.", new("toast.world.supply_cache_opened"));
+                break;
+
+            case InteractiveCreditKind.AmbushBeaconClear:
+                if (credit.FlameDust > 0) FlameDustBalance += credit.FlameDust;
+                if (credit.OrbCount > 0 || credit.ComponentCount > 0)
+                    GrantRandomOrbAndComponent(orbCount: credit.OrbCount, componentCount: credit.ComponentCount);
+                if (credit.Experience > 0) Progression.GrantExperience(credit.Experience, Player, Events);
+                BumpBuildVersion();
+                RecordAudioVfx("SFX_LEVEL_UP");
+                ApplyToast("Ambush cleared! Claimed cache and Flame Dust.", new("toast.world.ambush_cleared"));
+                break;
+
+            case InteractiveCreditKind.FlameVein:
+                if (credit.FlameDust > 0) FlameDustBalance += credit.FlameDust;
+                if (!string.IsNullOrEmpty(credit.MaterialId))
+                    ComponentStash[credit.MaterialId] = ComponentStash.GetValueOrDefault(credit.MaterialId) + 1;
+                BumpBuildVersion();
+                RecordAudioVfx("SFX_LOOT_DROP");
+                var (matLabel, matKey) = ResolveStashRewardLabelAndKey(credit.MaterialId ?? "MAT_FALLGLASSDUST");
+                ApplyToast(
+                    $"Flame Vein gathered: +{matLabel}.",
+                    new("toast.world.flame_vein_gathered", [new(matLabel, string.IsNullOrEmpty(matKey) ? null : matKey)]));
+                break;
+
+            case InteractiveCreditKind.HealingWell:
+                DoTs.ClearTarget(Player.Id);
+                Player.RestoreFullResources();
+                FlaskCooldownUntil.Clear();
+                RefillAllFlaskCharges();
+                RecordAudioVfx("SFX_LEVEL_UP");
+                ApplyToast("Healing Well restored your resources and flasks.", new("toast.world.healing_well_restored"));
+                break;
+
+            case InteractiveCreditKind.DevotionShrine:
+                if (credit.InteractiveId == "SHRINE_HUB_BLESSING" && !StoryFlags.Add("SHRINE_HUB_BLESSING_CLAIMED"))
+                {
+                    Player.RestoreFullResources();
+                    FlaskCooldownUntil.Clear();
+                    RefillAllFlaskCharges();
+                    RecordAudioVfx("SFX_LEVEL_UP");
+                    SetStatusToast(
+                        "Sanctuary Blessing restored vitals and flasks (blessing already claimed).",
+                        new Rpg.Application.Contracts.StatusToastDto("toast.world.sanctuary_blessing_claimed"));
+                    break;
+                }
+                bool firstTimeShrine = credit.InteractiveId == "SHRINE_HUB_BLESSING" || StoryFlags.Add($"SHRINE_CLAIMED_{credit.InteractiveId}");
+                bool grantedPoint = false;
+                if (firstTimeShrine && Progression.BonusPassivePoints < RuntimeConfig.MaxBonusPassivePoints)
+                {
+                    Progression.GrantBonusPassivePoints(1);
+                    grantedPoint = true;
+                }
+                Player.RestoreFullResources();
+                if (credit.OrbCount > 0 || credit.ComponentCount > 0)
+                    GrantRandomOrbAndComponent(orbCount: credit.OrbCount, componentCount: credit.ComponentCount);
+                BumpBuildVersion();
+                RecordAudioVfx("SFX_LEVEL_UP");
+                if (grantedPoint)
+                {
+                    SetStatusToast(
+                        $"Devotion Shrine cleansed! +1 Devotion Point ({Progression.TotalPassivePointsEarned} total) & +Orbs/Component.",
+                        new Rpg.Application.Contracts.StatusToastDto("toast.world.shrine_cleansed_point", [new(Progression.TotalPassivePointsEarned.ToString())]));
+                }
+                else
+                {
+                    SetStatusToast(
+                        "Devotion Shrine cleansed! (Passive point already claimed for this area) +Orbs/Component.",
+                        new Rpg.Application.Contracts.StatusToastDto("toast.world.shrine_cleansed_repeat"));
+                }
+                break;
+
+            case InteractiveCreditKind.TreasureTrove:
+                if (credit.OrbCount > 0 || credit.ComponentCount > 0)
+                    GrantRandomOrbAndComponent(orbCount: credit.OrbCount, componentCount: credit.ComponentCount);
+                if (credit.Experience > 0) Progression.GrantExperience(credit.Experience, Player, Events);
+                BumpBuildVersion();
+                RecordAudioVfx("SFX_LOOT_DROP");
+                ApplyToast("Unlocked Ancient Treasure Trove!", new("toast.world.trove_unlocked"));
+                break;
+        }
     }
 
     /// <summary>Handles clicking signature interactive stations in Prologue `AR01` and Safe Hub `AR04`.</summary>
     public bool TryInteractWorldObjectAt(Vector2 worldPos, out string? navigateScreen, float radiusMeters = 2.6f)
+        => TryInteractWorldObjectAt(worldPos, out navigateScreen, out _, radiusMeters, applyPersonalCredit: true);
+
+    public bool TryInteractWorldObjectAt(
+        Vector2 worldPos,
+        out string? navigateScreen,
+        out InteractivePersonalCredit? personalCredit,
+        float radiusMeters = 2.6f,
+        bool applyPersonalCredit = true)
     {
         navigateScreen = null;
+        personalCredit = null;
         string? areaId = WorldMap.CurrentArea?.Id;
         float rSq = radiusMeters * radiusMeters;
 
@@ -142,18 +300,23 @@ public sealed partial class GameSessionController
             if (Vector2.DistanceSquared(worldPos, cachePos) <= rSq)
             {
                 IntroSupplyCacheOpened = true;
-                UnlockManualLore("LRE013");
-                Events.Publish(new Rpg.Core.Events.CombatEvent(Rpg.Core.Events.CombatEventKind.PropInteracted, Player.Id, Guid.Empty, RefId: "SUPPLY_CACHE"));
-                foreach (var grant in Quests.RecordProgress(QuestObjectiveKind.InteractProp, "SUPPLY_CACHE", 1, playerLevel: Progression.Level))
-                    ApplyQuestRewards(grant);
                 var affixes = Catalog.AffixPool;
                 var armor = AffixAndLootGenerator.GenerateItem(Catalog.BaseItems["BASE010"], ItemRarity.Rare, 2, affixes, Rng);
                 var charm = AffixAndLootGenerator.GenerateItem(Catalog.BaseItems["BASE019"], ItemRarity.Magic, 2, affixes, Rng);
                 GroundLoot.Add(new GroundLootEntry(armor, cachePos + new Vector2(0.8f, 0.3f)));
                 GroundLoot.Add(new GroundLootEntry(charm, cachePos + new Vector2(-0.8f, 0.5f)));
-                Progression.GrantExperience(60, Player, Events);
-                RecordAudioVfx("SFX_LOOT_DROP");
-                LastStatusToast = "Opened Wayfarer Supply Cache! Starter gear dropped.";
+                const string toast = "Opened Wayfarer Supply Cache! Starter gear dropped.";
+                var toastDto = new Rpg.Application.Contracts.StatusToastDto("toast.world.supply_cache_opened");
+                personalCredit = new InteractivePersonalCredit(InteractiveCreditKind.SupplyCache, "AR01_CACHE", Experience: 60, Toast: toast, ToastStructured: toastDto);
+                if (applyPersonalCredit)
+                {
+                    ApplyInteractivePersonalCredit(personalCredit, toast, toastDto);
+                }
+                else
+                {
+                    RecordAudioVfx("SFX_LOOT_DROP");
+                    SetStatusToast(toast, toastDto);
+                }
                 return true;
             }
         }
@@ -168,21 +331,21 @@ public sealed partial class GameSessionController
             if (Vector2.DistanceSquared(worldPos, new Vector2(-0.8f, -5.2f)) <= rSq)
             {
                 navigateScreen = "Inventory";
-                LastStatusToast = "Opened Caravan Stash & Equipment.";
+                SetStatusToast("Opened Caravan Stash & Equipment.", new Rpg.Application.Contracts.StatusToastDto("toast.town.opened_stash"));
                 return true;
             }
 
             if (Vector2.DistanceSquared(worldPos, new Vector2(2.4f, -5.4f)) <= rSq)
             {
                 navigateScreen = "Stash";
-                LastStatusToast = "Opened Account Shared Vault.";
+                SetStatusToast("Opened Account Shared Vault.", new Rpg.Application.Contracts.StatusToastDto("toast.town.opened_vault"));
                 return true;
             }
 
             if (Vector2.DistanceSquared(worldPos, new Vector2(5.4f, -2.4f)) <= rSq)
             {
                 navigateScreen = "Crucible";
-                LastStatusToast = "Opened Ash Crucible.";
+                SetStatusToast("Opened Ash Crucible.", new Rpg.Application.Contracts.StatusToastDto("toast.town.opened_crucible"));
                 return true;
             }
 
@@ -194,10 +357,11 @@ public sealed partial class GameSessionController
                 if (WorldMap.CompletedActIds.Contains("ACT02")) UnlockedWaypointIds.UnionWith(["AR16", "AR08"]);
                 if (WorldMap.CompletedActIds.Contains("ACT03")) UnlockedWaypointIds.Add("AR09");
                 navigateScreen = "Map";
-                string townName = !string.IsNullOrWhiteSpace(areaId) && Catalog.Maps.TryGetValue(areaId, out var tm)
-                    ? Loc.Key(tm.Name)
-                    : "Hearthfall";
-                LastStatusToast = $"Activated {townName} Waygate Obelisk.";
+                string? townKey = !string.IsNullOrWhiteSpace(areaId) && Catalog.Maps.TryGetValue(areaId, out var tm) ? tm.Name : null;
+                string townName = townKey != null ? Loc.Key(townKey) : "Hearthfall";
+                SetStatusToast(
+                    $"Activated {townName} Waygate Obelisk.",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.town.activated_obelisk", [new(townName, townKey)]));
                 return true;
             }
         }
@@ -208,7 +372,9 @@ public sealed partial class GameSessionController
             if (mapInst.TryBreakSecretWallAt(worldPos, radiusMeters + 0.6f))
             {
                 RecordAudioVfx("SFX_HIT_PHYS");
-                LastStatusToast = "Collapsed secret ruin wall! Hidden chamber revealed.";
+                SetStatusToast(
+                    "Collapsed secret ruin wall! Hidden chamber revealed.",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.world.secret_wall_collapsed"));
                 return true;
             }
 
@@ -218,7 +384,7 @@ public sealed partial class GameSessionController
                 Vector2.DistanceSquared(o.Position, worldPos) <= rSq);
             if (targetObj != null)
             {
-                return ActivateProceduralInteractive(targetObj);
+                return ActivateProceduralInteractive(targetObj, out personalCredit, applyPersonalCredit);
             }
             if (areaId == "AR01" && IntroSupplyCacheOpened && Vector2.DistanceSquared(worldPos, new Vector2(6f, 2f)) <= 1.5f * 1.5f)
             {
@@ -244,15 +410,28 @@ public sealed partial class GameSessionController
         FlaskCooldownUntil.Clear();
         RefillAllFlaskCharges();
         RecordAudioVfx("SFX_LEVEL_UP");
-        string townLabel = WorldMap.CurrentArea != null ? Loc.Key(WorldMap.CurrentArea.Name) : "Sanctuary";
-        LastStatusToast = $"{townLabel} Wellspring: Vitals restored & Flasks recharged.";
+        string? townKey = WorldMap.CurrentArea?.Name;
+        string townLabel = townKey != null ? Loc.Key(townKey) : "Sanctuary";
+        SetStatusToast(
+            $"{townLabel} Wellspring: Vitals restored & Flasks recharged.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.town.wellspring_restored", [new(townLabel, townKey)]));
     }
 
     public bool TryInteractById(string interactiveId, out string? navigateScreen, float playerRangeMeters = RuntimeConfig.WorldInteractRangeMeters + 0.6f)
+        => TryInteractById(interactiveId, out navigateScreen, out _, applyPersonalCredit: true, playerRangeMeters: playerRangeMeters);
+
+    public bool TryInteractById(
+        string interactiveId,
+        out string? navigateScreen,
+        out InteractivePersonalCredit? personalCredit,
+        bool applyPersonalCredit = true,
+        float playerRangeMeters = RuntimeConfig.WorldInteractRangeMeters + 0.6f)
     {
         navigateScreen = null;
+        personalCredit = null;
         if (string.IsNullOrWhiteSpace(interactiveId)) return false;
 
+        var breakable = WorldMap.CurrentMapInstance?.Breakables.FirstOrDefault(b => !b.IsBroken && b.Id.Equals(interactiveId, StringComparison.OrdinalIgnoreCase));
         string areaId = WorldMap.CurrentArea?.Id ?? string.Empty;
         Vector2? targetPos = interactiveId switch
         {
@@ -262,12 +441,14 @@ public sealed partial class GameSessionController
             _ when IsTownArea(areaId) && interactiveId.Equals($"{areaId}_VAULT", StringComparison.OrdinalIgnoreCase) => new Vector2(2.4f, -5.4f),
             _ when IsTownArea(areaId) && interactiveId.Equals($"{areaId}_CRUCIBLE", StringComparison.OrdinalIgnoreCase) => new Vector2(5.4f, -2.4f),
             _ when IsTownArea(areaId) && interactiveId.Equals($"{areaId}_OBELISK", StringComparison.OrdinalIgnoreCase) => new Vector2(5.2f, 3.2f),
-            _ => WorldMap.CurrentMapInstance?.Interactives.FirstOrDefault(o => !o.IsActivated && o.Id.Equals(interactiveId, StringComparison.OrdinalIgnoreCase))?.Position
+            _ => breakable?.Position ?? WorldMap.CurrentMapInstance?.Interactives.FirstOrDefault(o => !o.IsActivated && o.Id.Equals(interactiveId, StringComparison.OrdinalIgnoreCase))?.Position
         };
 
         if (!targetPos.HasValue)
         {
-            LastStatusToast = "Object is no longer available.";
+            SetStatusToast(
+                "Object is no longer available.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.world.object_unavailable"));
             return false;
         }
 
@@ -275,11 +456,19 @@ public sealed partial class GameSessionController
         if (distSq > playerRangeMeters * playerRangeMeters)
         {
             MoveTargetWorld = targetPos.Value;
-            LastStatusToast = "Moving closer to interact...";
+            SetStatusToast(
+                "Moving closer to interact...",
+                new Rpg.Application.Contracts.StatusToastDto("toast.world.moving_to_interact"));
             return false;
         }
 
-        return TryInteractWorldObjectAt(targetPos.Value, out navigateScreen, radiusMeters: 1.5f);
+        if (breakable != null)
+        {
+            bool broken = ShatterBreakable(breakable);
+            if (broken) BumpBuildVersion();
+            return broken;
+        }
+        return TryInteractWorldObjectAt(targetPos.Value, out navigateScreen, out personalCredit, radiusMeters: 1.5f, applyPersonalCredit: applyPersonalCredit);
     }
 
     public bool TryReturnToHub()
@@ -287,11 +476,20 @@ public sealed partial class GameSessionController
         string curArea = WorldMap.CurrentArea?.Id ?? "AR01";
         string targetTown = ResolveTownForArea(curArea);
         if (!UnlockedWaypointIds.Contains(targetTown)) targetTown = "AR04";
-        if (!UnlockedWaypointIds.Contains(targetTown)) return false;
-        string townName = Catalog.Maps.TryGetValue(targetTown, out var tm) ? Loc.Key(tm.Name) : "Town";
+        string? townKey = Catalog.Maps.TryGetValue(targetTown, out var tm) ? tm.Name : null;
+        string townName = townKey != null ? Loc.Key(townKey) : "Town";
+        if (!UnlockedWaypointIds.Contains(targetTown))
+        {
+            SetStatusToast(
+                $"Reach {townName} on foot first to unlock the way back.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.portal.town_locked", [new(townName, townKey)]));
+            return false;
+        }
         if (IsTownArea(curArea))
         {
-            LastStatusToast = $"Already in {townName}.";
+            SetStatusToast(
+                $"Already in {townName}.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.portal.already_in_town", [new(townName, townKey)]));
             return false;
         }
 
@@ -299,7 +497,9 @@ public sealed partial class GameSessionController
         TownReturnPosition = Player.Position;
         TownReturnFieldZoneId = ActiveFieldZoneId;
         EnterArea(targetTown, WorldMap.CurrentEndgameTier);
-        LastStatusToast = $"Opened Town Portal to {townName}.";
+        SetStatusToast(
+            $"Opened Town Portal to {townName}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.portal.opened_to_town", [new(townName, townKey)]));
         return true;
     }
 
@@ -308,7 +508,9 @@ public sealed partial class GameSessionController
         string curArea = WorldMap.CurrentArea?.Id ?? "AR01";
         if (!IsTownArea(curArea) || string.IsNullOrWhiteSpace(TownReturnAreaId))
         {
-            LastStatusToast = "No active return portal.";
+            SetStatusToast(
+                "No active return portal.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.portal.no_return"));
             return false;
         }
 
@@ -324,12 +526,20 @@ public sealed partial class GameSessionController
             Player.Position = ResolveMapMovement(Player.Position, destPos.Value);
             WorldMap.CurrentMapInstance?.RevealAround(Player.Position);
         }
-        LastStatusToast = $"Returned via Town Portal to {destArea}.";
+        string? destKey = Catalog.Maps.TryGetValue(destArea, out var dm) ? dm.Name : null;
+        string destName = destKey != null ? Loc.Key(destKey) : destArea;
+        SetStatusToast(
+            $"Returned via Town Portal to {destName}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.portal.returned", [new(destName, destKey)]));
         return true;
     }
 
-    private bool ActivateProceduralInteractive(MapInteractiveObject obj)
+    private bool ActivateProceduralInteractive(
+        MapInteractiveObject obj,
+        out InteractivePersonalCredit? personalCredit,
+        bool applyPersonalCredit)
     {
+        personalCredit = null;
         if (obj.Kind == MapInteractiveKind.AmbushBeacon)
         {
             if (obj.IsActivated) return false;
@@ -362,42 +572,55 @@ public sealed partial class GameSessionController
                 ActiveRarePacks[leader.Combatant.Id] = rarePack;
                 _ambushGuardianIds[obj.Id] = spawnedIds;
                 RecordAudioVfx("SFX_BOSS_PHASE");
-                LastStatusToast = "Ambush awakened! Slay the guardians to claim the cache.";
+                SetStatusToast(
+                    "Ambush awakened! Slay the guardians to claim the cache.",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.world.ambush_awakened"));
                 return true;
             }
             if (_ambushGuardianIds.TryGetValue(obj.Id, out var guardianIds) &&
                 ActiveMonsters.Any(m => m.Combatant.IsAlive && guardianIds.Contains(m.Combatant.Id)))
             {
-                LastStatusToast = "Defeat the ambush guardians first!";
+                SetStatusToast(
+                    "Defeat the ambush guardians first!",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.world.ambush_guardians_first"));
                 return false;
             }
             obj.IsActivated = true;
             _ambushGuardianIds.Remove(obj.Id);
-            FlameDustBalance += Rng.NextInt(45, 76);
-            GrantRandomOrbAndComponent(orbCount: 1, componentCount: 1);
+            int dust = Rng.NextInt(45, 76);
             var ambushBases = Catalog.BaseItemPool;
             if (ambushBases.Count > 0)
             {
                 GroundLoot.Add(new GroundLootEntry(AffixAndLootGenerator.GenerateItem(ambushBases[Rng.NextInt(0, ambushBases.Count)], ItemRarity.Rare, Math.Max(1, WorldMap.MinimumLootItemLevel), Catalog.AffixPool, Rng), obj.Position + new Vector2(0.8f, 0.4f)));
             }
-            Progression.GrantExperience(100, Player, Events);
-            BumpBuildVersion(); RecordAudioVfx("SFX_LEVEL_UP");
-            LastStatusToast = "Ambush cleared! Claimed cache and Flame Dust.";
+            const string ambushToast = "Ambush cleared! Claimed cache and Flame Dust.";
+            var ambushDto = new Rpg.Application.Contracts.StatusToastDto("toast.world.ambush_cleared");
+            personalCredit = new InteractivePersonalCredit(InteractiveCreditKind.AmbushBeaconClear, obj.Id, FlameDust: dust, OrbCount: 1, ComponentCount: 1, Experience: 100, Toast: ambushToast, ToastStructured: ambushDto);
+            if (applyPersonalCredit) ApplyInteractivePersonalCredit(personalCredit, ambushToast, ambushDto);
+            else { RecordAudioVfx("SFX_LEVEL_UP"); SetStatusToast(ambushToast, ambushDto); }
             return true;
         }
         if (obj.Kind == MapInteractiveKind.FlameVein)
         {
             obj.IsActivated = true;
-            FlameDustBalance += Rng.NextInt(15, 36);
+            int dust = Rng.NextInt(15, 36);
             string material = Rng.NextInt(0, 2) == 0 ? "MAT_FALLGLASSDUST" : "MAT_IRONSHARD";
-            ComponentStash[material] = ComponentStash.GetValueOrDefault(material) + 1;
-            BumpBuildVersion(); RecordAudioVfx("SFX_LOOT_DROP"); LastStatusToast = $"Flame Vein gathered: +{material}.";
+            var (matLabel, matKey) = ResolveStashRewardLabelAndKey(material);
+            string veinToast = $"Flame Vein gathered: +{matLabel}.";
+            var veinDto = new Rpg.Application.Contracts.StatusToastDto("toast.world.flame_vein_gathered", [new(matLabel, string.IsNullOrEmpty(matKey) ? null : matKey)]);
+            personalCredit = new InteractivePersonalCredit(InteractiveCreditKind.FlameVein, obj.Id, FlameDust: dust, MaterialId: material, Toast: veinToast, ToastStructured: veinDto);
+            if (applyPersonalCredit) ApplyInteractivePersonalCredit(personalCredit, veinToast, veinDto);
+            else { RecordAudioVfx("SFX_LOOT_DROP"); SetStatusToast(veinToast, veinDto); }
             return true;
         }
         if (obj.Kind == MapInteractiveKind.HealingWell)
         {
-            obj.IsActivated = true; DoTs.ClearTarget(Player.Id); Player.RestoreFullResources(); FlaskCooldownUntil.Clear(); RefillAllFlaskCharges();
-            RecordAudioVfx("SFX_LEVEL_UP"); LastStatusToast = "Healing Well restored your resources and flasks.";
+            obj.IsActivated = true;
+            const string wellToast = "Healing Well restored your resources and flasks.";
+            var wellDto = new Rpg.Application.Contracts.StatusToastDto("toast.world.healing_well_restored");
+            personalCredit = new InteractivePersonalCredit(InteractiveCreditKind.HealingWell, obj.Id, Toast: wellToast, ToastStructured: wellDto);
+            if (applyPersonalCredit) ApplyInteractivePersonalCredit(personalCredit, wellToast, wellDto);
+            else { RecordAudioVfx("SFX_LEVEL_UP"); SetStatusToast(wellToast, wellDto); }
             return true;
         }
         var affixes = Catalog.AffixPool;
@@ -420,7 +643,9 @@ public sealed partial class GameSessionController
                         guardTemplate, lvl, obj.Position + offset, 9000 + i, mapMods));
                 }
                 RecordAudioVfx("SFX_BOSS_PHASE");
-                LastStatusToast = "Corrupted Devotion Shrine awakened guardians! Slay them to purify it.";
+                SetStatusToast(
+                    "Corrupted Devotion Shrine awakened guardians! Slay them to purify it.",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.world.shrine_awakened"));
                 return true;
             }
 
@@ -429,53 +654,54 @@ public sealed partial class GameSessionController
                 Vector2.DistanceSquared(m.Combatant.Position, obj.Position) <= 100f);
             if (obj.IsCorruptedShrine && guardsNearbyAlive)
             {
-                LastStatusToast = "Defeat nearby Shrine Guardians first to cleanse the Devotion Shrine!";
+                SetStatusToast(
+                    "Defeat nearby Shrine Guardians first to cleanse the Devotion Shrine!",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.world.shrine_guardians_first"));
                 return false;
             }
 
             obj.IsActivated = true;
-            if (obj.Id == "SHRINE_HUB_BLESSING" && !StoryFlags.Add("SHRINE_HUB_BLESSING_CLAIMED"))
+            if (obj.Id != "SHRINE_HUB_BLESSING")
             {
-                Player.RestoreFullResources();
-                FlaskCooldownUntil.Clear();
-                RefillAllFlaskCharges();
+                var reward = AffixAndLootGenerator.GenerateItem(
+                    bases[Rng.NextInt(0, bases.Count)], ItemRarity.Rare, Math.Max(1, WorldMap.MinimumLootItemLevel), affixes, Rng);
+                GroundLoot.Add(new GroundLootEntry(reward, obj.Position + new Vector2(0.9f, 0.4f)));
+            }
+            personalCredit = new InteractivePersonalCredit(InteractiveCreditKind.DevotionShrine, obj.Id, OrbCount: 2, ComponentCount: 1);
+            if (applyPersonalCredit)
+            {
+                if (obj.Id == "SHRINE_HUB_BLESSING" && !StoryFlags.Contains("SHRINE_HUB_BLESSING_CLAIMED"))
+                {
+                    var reward = AffixAndLootGenerator.GenerateItem(
+                        bases[Rng.NextInt(0, bases.Count)], ItemRarity.Rare, Math.Max(1, WorldMap.MinimumLootItemLevel), affixes, Rng);
+                    GroundLoot.Add(new GroundLootEntry(reward, obj.Position + new Vector2(0.9f, 0.4f)));
+                }
+                ApplyInteractivePersonalCredit(personalCredit);
+            }
+            else
+            {
                 RecordAudioVfx("SFX_LEVEL_UP");
-                LastStatusToast = "Sanctuary Blessing restored vitals and flasks (blessing already claimed).";
-                return true;
+                SetStatusToast(
+                    "Devotion Shrine cleansed!",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.world.shrine_cleansed"));
             }
-            bool firstTimeShrine = obj.Id == "SHRINE_HUB_BLESSING" || StoryFlags.Add($"SHRINE_CLAIMED_{obj.Id}");
-            bool grantedPoint = false;
-            if (firstTimeShrine && Progression.BonusPassivePoints < RuntimeConfig.MaxBonusPassivePoints)
-            {
-                Progression.GrantBonusPassivePoints(1);
-                grantedPoint = true;
-            }
-            Player.RestoreFullResources();
-            GrantRandomOrbAndComponent(orbCount: 2, componentCount: 1);
-            var reward = AffixAndLootGenerator.GenerateItem(
-                bases[Rng.NextInt(0, bases.Count)], ItemRarity.Rare, Math.Max(1, WorldMap.MinimumLootItemLevel), affixes, Rng);
-            GroundLoot.Add(new GroundLootEntry(reward, obj.Position + new Vector2(0.9f, 0.4f)));
-            BumpBuildVersion();
-            RecordAudioVfx("SFX_LEVEL_UP");
-            LastStatusToast = grantedPoint
-                ? $"Devotion Shrine cleansed! +1 Devotion Point ({Progression.TotalPassivePointsEarned} total) & +Orbs/Component."
-                : "Devotion Shrine cleansed! (Passive point already claimed for this area) +Orbs/Component.";
             return true;
         }
 
         if (obj.Kind == MapInteractiveKind.TreasureTrove)
         {
             obj.IsActivated = true;
-            GrantRandomOrbAndComponent(orbCount: 2, componentCount: 1);
             for (int i = 0; i < 2; i++)
             {
                 var rareItem = AffixAndLootGenerator.GenerateItem(
                     bases[Rng.NextInt(0, bases.Count)], ItemRarity.Rare, Math.Max(2, WorldMap.MinimumLootItemLevel + 2), affixes, Rng);
                 GroundLoot.Add(new GroundLootEntry(rareItem, obj.Position + new Vector2((i - 0.5f) * 1.1f, 0.4f)));
             }
-            Progression.GrantExperience(80, Player, Events);
-            RecordAudioVfx("SFX_LOOT_DROP");
-            LastStatusToast = "Unlocked Ancient Treasure Trove!";
+            const string troveToast = "Unlocked Ancient Treasure Trove!";
+            var troveDto = new Rpg.Application.Contracts.StatusToastDto("toast.world.trove_unlocked");
+            personalCredit = new InteractivePersonalCredit(InteractiveCreditKind.TreasureTrove, obj.Id, OrbCount: 2, ComponentCount: 1, Experience: 80, Toast: troveToast, ToastStructured: troveDto);
+            if (applyPersonalCredit) ApplyInteractivePersonalCredit(personalCredit, troveToast, troveDto);
+            else { RecordAudioVfx("SFX_LOOT_DROP"); SetStatusToast(troveToast, troveDto); }
             return true;
         }
 

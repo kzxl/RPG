@@ -37,7 +37,7 @@ internal sealed class AccountStashService
             var meta = EconomyPersistenceHelper.HydrateItemPreview(x.SavedItemJson, _catalog);
             return new StashItemDto(
                 x.Id, x.BaseItemId, x.UniqueId, x.DisplayName, x.Slot, x.Rarity, x.ItemLevel, UtcTime.ToOffset(x.StoredAtUtc),
-                meta.ItemClass, meta.RequiredLevel, meta.AttachedComponentId, meta.MonsterInfrequentId, meta.AffixLines);
+                meta.ItemClass, meta.RequiredLevel, meta.AttachedComponentId, meta.MonsterInfrequentId, meta.AffixLines, meta.NameParts);
         }).ToList();
     }
 
@@ -45,7 +45,7 @@ internal sealed class AccountStashService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var userGate = await _writeCoordinator.AcquireResourceAsync(userId, ct);
@@ -64,7 +64,7 @@ internal sealed class AccountStashService
         }, ct);
 
         if (removed.Item == null || removed.Dto == null)
-            return new(false, "Item not found in satchel.", 404);
+            return new(false, "Item not found in satchel.", 404, null, new StatusToastDto("toast.item.not_in_satchel"));
 
         try
         {
@@ -101,14 +101,16 @@ internal sealed class AccountStashService
             throw;
         }
 
-        return new(true, $"Deposited {removed.Item.DisplayName} to shared stash.", 200, removed.Build);
+        var depParts = GameSnapshotMapper.BuildItemNameParts(removed.Item, _catalog);
+        return new(true, $"Deposited {removed.Item.DisplayName} to shared stash.", 200, removed.Build,
+            new StatusToastDto("toast.economy.stash_deposited", [new(removed.Item.DisplayName, null, depParts)]));
     }
 
     public async Task<EconomyActionResult> WithdrawFromStashAsync(Guid userId, Guid instanceId, Guid stashItemId, CancellationToken ct = default)
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var gate = await _writeCoordinator.AcquireResourceAsync(stashItemId, ct);
@@ -119,10 +121,10 @@ internal sealed class AccountStashService
         {
             row = await readDb.AccountStashItems.AsNoTracking().FirstOrDefaultAsync(x => x.Id == stashItemId, ct);
         }
-        if (row == null) return new(false, "Stash item not found.", 404);
-        if (row.UserId != userId) return new(false, "You do not own this stash item.", 403);
+        if (row == null) return new(false, "Stash item not found.", 404, null, new StatusToastDto("err.economy.stash_not_found"));
+        if (row.UserId != userId) return new(false, "You do not own this stash item.", 403, null, new StatusToastDto("err.economy.stash_not_owner"));
         var dto = JsonSerializer.Deserialize<SavedItemDto>(row.SavedItemJson, EconomyPersistenceHelper.JsonOptions);
-        if (dto == null) return new(false, "Corrupt stash item payload.", 500);
+        if (dto == null) return new(false, "Corrupt stash item payload.", 500, null, new StatusToastDto("err.economy.corrupt_payload"));
 
         var added = await actor.ExecuteAsync(s =>
         {
@@ -138,7 +140,7 @@ internal sealed class AccountStashService
         }, ct);
 
         if (added.Item == null)
-            return new(false, "Failed to reconstruct item from stash.", 400);
+            return new(false, "Failed to reconstruct item from stash.", 400, null, new StatusToastDto("err.economy.reconstruct_failed"));
 
         try
         {
@@ -152,7 +154,7 @@ internal sealed class AccountStashService
             {
                 await tx.RollbackAsync(ct);
                 await EconomyPersistenceHelper.RemoveActorItemAsync(actor, added.Item.InstanceId);
-                return new(false, "Stash item was already withdrawn.", 409);
+                return new(false, "Stash item was already withdrawn.", 409, null, new StatusToastDto("err.economy.stash_already_withdrawn"));
             }
 
             db.EconomyAuditLogs.Add(EconomyPersistenceHelper.NewAuditLog(
@@ -171,6 +173,8 @@ internal sealed class AccountStashService
             throw;
         }
 
-        return new(true, $"Withdrew {row.DisplayName} from shared stash.", 200, added.Build);
+        var wdParts = GameSnapshotMapper.BuildItemNameParts(added.Item, _catalog);
+        return new(true, $"Withdrew {row.DisplayName} from shared stash.", 200, added.Build,
+            new StatusToastDto("toast.economy.stash_withdrew", [new(row.DisplayName, null, wdParts)]));
     }
 }

@@ -88,23 +88,39 @@ public sealed partial class GameSessionController
         }
 
         var unlockedLines = npc.Lines.Where(l => Quests.EvaluateCondition(l.UnlockCondition)).ToList();
-        LastStatusToast = completed.Count > 0
-            ? $"Quest completed: {completed[0].Title}"
-            : $"Spoke with {npc.Name}.";
+        if (completed.Count > 0)
+        {
+            var doneTitleKey = Catalog.Quests.TryGetValue(completed[0].QuestId, out var cDef) ? cDef.TitleKey : null;
+            SetStatusToast(
+                $"Quest completed: {completed[0].Title}",
+                new Rpg.Application.Contracts.StatusToastDto("toast.quest.completed", [new(completed[0].Title, doneTitleKey)]));
+        }
+        else
+        {
+            string npcKey = $"loc.npc.{npc.Id.ToLowerInvariant()}.name";
+            SetStatusToast(
+                $"Spoke with {npc.Name}.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.npc.spoke", [new(npc.Name, npcKey)]));
+        }
         return (true, LastStatusToast, unlockedLines);
     }
 
     public (bool Success, string Message) AcceptQuest(string questId)
     {
         bool ok = Quests.AcceptQuest(questId, Progression.Level);
+        bool foundDef = Catalog.Quests.TryGetValue(questId, out var def);
+        string title = foundDef && def != null ? Loc.Key(def.TitleKey) : questId;
         if (!ok)
         {
-            LastStatusToast = $"Cannot accept quest '{questId}'.";
+            SetStatusToast(
+                $"Cannot accept quest '{questId}'.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.quest.cannot_accept", [new(title, def?.TitleKey)]));
             return (false, LastStatusToast);
         }
-        string title = Catalog.Quests.TryGetValue(questId, out var def) ? Loc.Key(def.TitleKey) : questId;
         BumpBuildVersion();
-        LastStatusToast = $"Accepted quest: {title}";
+        SetStatusToast(
+            $"Accepted quest: {title}",
+            new Rpg.Application.Contracts.StatusToastDto("toast.quest.accepted", [new(title, def?.TitleKey)]));
         return (true, LastStatusToast);
     }
 
@@ -113,13 +129,20 @@ public sealed partial class GameSessionController
         var grant = Quests.TurnInQuest(questId, npcId, Progression.Level);
         if (grant == null)
         {
-            LastStatusToast = $"Quest '{questId}' is not ready to turn in.";
+            bool foundDef = Catalog.Quests.TryGetValue(questId, out var nrDef);
+            string title = foundDef && nrDef != null ? Loc.Key(nrDef.TitleKey) : questId;
+            SetStatusToast(
+                $"Quest '{questId}' is not ready to turn in.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.quest.not_ready", [new(title, nrDef?.TitleKey)]));
             return (false, LastStatusToast);
         }
         ApplyQuestRewards(grant);
         BumpBuildVersion();
         Events.Publish(new CombatEvent(CombatEventKind.QuestCompleted, Player.Id, Guid.Empty, RefId: grant.QuestId));
-        LastStatusToast = $"Completed quest: {grant.Title} (+{grant.Rewards.Xp} XP)";
+        string? doneKey = Catalog.Quests.TryGetValue(grant.QuestId, out var doneDef) ? doneDef.TitleKey : null;
+        SetStatusToast(
+            $"Completed quest: {grant.Title} (+{grant.Rewards.Xp} XP)",
+            new Rpg.Application.Contracts.StatusToastDto("toast.quest.completed_xp", [new(grant.Title, doneKey), new(grant.Rewards.Xp.ToString())]));
         return (true, LastStatusToast);
     }
 

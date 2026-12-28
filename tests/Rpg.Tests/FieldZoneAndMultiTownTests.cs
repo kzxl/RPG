@@ -264,10 +264,11 @@ public sealed class FieldZoneAndMultiTownTests
             return s.ActiveMonsters.First().Combatant.Position;
         });
 
+        Assert.Null(await zone.ClaimGroundLootAsync(item.InstanceId, new Vector2(100, 100)));
         // Two concurrent claims must succeed exactly once (no dupe)
         var claims = await Task.WhenAll(
-            zone.ClaimGroundLootAsync(item.InstanceId),
-            zone.ClaimGroundLootAsync(item.InstanceId));
+            zone.ClaimGroundLootAsync(item.InstanceId, Vector2.Zero),
+            zone.ClaimGroundLootAsync(item.InstanceId, Vector2.Zero));
         Assert.Equal(1, claims.Count(c => c != null));
 
         // Skill impact damages monster and refreshes LatestSnapshot

@@ -286,6 +286,8 @@ public sealed class SkillExecutor
                     };
 
                     var hit = DamagePipeline.CalculateHit(caster, target, hitReq, rng);
+                    hit.TargetId = target.Id;
+                    hit.MultihitIndex = hitIdx;
                     preModBaseForEffects = hit.BaseDamage;
                     result.Hits.Add(hit);
 

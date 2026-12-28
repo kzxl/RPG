@@ -36,7 +36,7 @@ internal sealed class PayoutSettlementService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var gate = await _writeCoordinator.AcquireResourceAsync(userId, ct);
@@ -52,7 +52,7 @@ internal sealed class PayoutSettlementService
         }
 
         if (pending.Count == 0)
-            return new(true, "No pending sales payouts.", 200);
+            return new(true, "No pending sales payouts.", 200, null, new StatusToastDto("toast.economy.no_payouts"));
 
         var ids = pending.Select(x => x.Id).ToList();
         var now = DateTime.UtcNow;
@@ -80,7 +80,7 @@ internal sealed class PayoutSettlementService
             {
                 await tx.RollbackAsync(ct);
                 await RevertPayoutCreditAsync(actor, pending);
-                return new(false, "Payouts already claimed.", 409);
+                return new(false, "Payouts already claimed.", 409, null, new StatusToastDto("err.economy.payouts_already_claimed"));
             }
 
             foreach (var p in pending)
@@ -103,7 +103,8 @@ internal sealed class PayoutSettlementService
             throw;
         }
 
-        return new(true, $"Claimed {pending.Count} market payout(s).", 200, credit.Build);
+        return new(true, $"Claimed {pending.Count} market payout(s).", 200, credit.Build,
+            new StatusToastDto("toast.economy.payouts_claimed", [new(pending.Count.ToString())]));
     }
 
     private static Task RevertPayoutCreditAsync(GameInstanceActor actor, IReadOnlyList<PendingCurrencyPayoutEntity> payouts)

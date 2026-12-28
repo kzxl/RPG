@@ -31,11 +31,11 @@ public sealed partial class AuthService
         string password = req.Password ?? string.Empty;
 
         if (!UsernameRegex().IsMatch(username))
-            return new AuthOperationResult(false, null, 400, "Username must be 3-24 characters using letters, digits, or underscore.");
+            return new AuthOperationResult(false, null, 400, "Username must be 3-24 characters using letters, digits, or underscore.", "err.auth.invalid_username");
         if (!IsValidEmail(email))
-            return new AuthOperationResult(false, null, 400, "Please provide a valid email address.");
+            return new AuthOperationResult(false, null, 400, "Please provide a valid email address.", "err.auth.invalid_email");
         if (password.Length < 8 || password.Length > 128)
-            return new AuthOperationResult(false, null, 400, "Password must be between 8 and 128 characters.");
+            return new AuthOperationResult(false, null, 400, "Password must be between 8 and 128 characters.", "err.auth.invalid_password");
 
         string normUser = username.ToUpperInvariant();
         string normEmail = email.ToUpperInvariant();
@@ -43,7 +43,7 @@ public sealed partial class AuthService
         bool exists = await _db.Users.AnyAsync(
             u => u.NormalizedUsername == normUser || u.NormalizedEmail == normEmail, ct);
         if (exists)
-            return new AuthOperationResult(false, null, 409, "Username or email is already registered.");
+            return new AuthOperationResult(false, null, 409, "Username or email is already registered.", "err.auth.already_registered");
 
         var user = new UserEntity
         {
@@ -69,16 +69,16 @@ public sealed partial class AuthService
         string key = (req.UsernameOrEmail ?? string.Empty).Trim().ToUpperInvariant();
         string password = req.Password ?? string.Empty;
         if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(password))
-            return new AuthOperationResult(false, null, 400, "Username/email and password are required.");
+            return new AuthOperationResult(false, null, 400, "Username/email and password are required.", "err.auth.credentials_required");
 
         var user = await _db.Users.FirstOrDefaultAsync(
             u => u.NormalizedUsername == key || u.NormalizedEmail == key, ct);
         if (user == null)
-            return new AuthOperationResult(false, null, 401, "Invalid credentials.");
+            return new AuthOperationResult(false, null, 401, "Invalid credentials.", "err.auth.invalid_credentials");
 
         var verify = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
         if (verify == PasswordVerificationResult.Failed)
-            return new AuthOperationResult(false, null, 401, "Invalid credentials.");
+            return new AuthOperationResult(false, null, 401, "Invalid credentials.", "err.auth.invalid_credentials");
 
         if (verify == PasswordVerificationResult.SuccessRehashNeeded)
         {
@@ -93,7 +93,7 @@ public sealed partial class AuthService
     public async Task<AuthOperationResult> RefreshAsync(string rawRefreshToken, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken))
-            return new AuthOperationResult(false, null, 400, "Refresh token is required.");
+            return new AuthOperationResult(false, null, 400, "Refresh token is required.", "err.auth.refresh_required");
 
         string hash = HashToken(rawRefreshToken.Trim());
         var now = DateTime.UtcNow;
@@ -103,13 +103,13 @@ public sealed partial class AuthService
             .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
 
         if (tokenRow == null || tokenRow.RevokedAtUtc != null || tokenRow.ExpiresAtUtc <= now)
-            return new AuthOperationResult(false, null, 401, "Refresh token is invalid or expired.");
+            return new AuthOperationResult(false, null, 401, "Refresh token is invalid or expired.", "err.auth.refresh_invalid");
 
         int revoked = await _db.RefreshTokens
             .Where(t => t.Id == tokenRow.Id && t.RevokedAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAtUtc, (DateTime?)now), ct);
         if (revoked != 1)
-            return new AuthOperationResult(false, null, 401, "Refresh token is invalid or expired.");
+            return new AuthOperationResult(false, null, 401, "Refresh token is invalid or expired.", "err.auth.refresh_invalid");
 
         var response = await IssueTokensAsync(tokenRow.User, ct);
         return new AuthOperationResult(true, response, 200);

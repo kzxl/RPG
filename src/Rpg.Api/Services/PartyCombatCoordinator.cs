@@ -254,18 +254,18 @@ public sealed class PartyCombatCoordinator
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, null, owned.StatusCode, owned.ErrorMessage);
+            return new(false, null, owned.StatusCode, owned.ErrorMessage, owned.ErrorKey, owned.ErrorArgs);
 
         var memberActor = owned.Value;
         var party = _parties.GetPartyForCharacter(memberActor.CharacterId);
         if (party == null)
-            return new(false, null, 400, "You are not in a party.");
+            return new(false, null, 400, "You are not in a party.", "err.party.not_in_party");
         if (party.LeaderCharacterId == memberActor.CharacterId)
-            return new(false, null, 400, "You are the party leader.");
+            return new(false, null, 400, "You are the party leader.", "err.party.already_leader");
 
         var leaderActor = _instances.GetActorByCharacterId(party.LeaderCharacterId);
         if (leaderActor == null)
-            return new(false, null, 404, "Party leader is currently offline.");
+            return new(false, null, 404, "Party leader is currently offline.", "err.party.leader_offline");
 
         var leaderPos = await leaderActor.ExecuteAsync(s => (
             AreaId: s.WorldMap.CurrentArea?.Id ?? "AR01",
@@ -308,11 +308,12 @@ public sealed class PartyCombatCoordinator
 
         return new(true, new SwitchChannelResponse(
             true,
-            $"Warped to party leader in {leaderPos.AreaId}.",
+            $"Warped to party leader in {warped.Map.AreaName}.",
             summary,
             warped.Map,
             warped.Tick,
             warped.build,
-            []), 200);
+            [],
+            new StatusToastDto("toast.party.warped_to_leader", [new(warped.Map.AreaName, warped.Map.AreaNameKey)])), 200);
     }
 }

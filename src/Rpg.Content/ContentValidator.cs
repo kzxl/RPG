@@ -42,7 +42,7 @@ public static partial class ContentValidator
     private static readonly Regex QuestIdRx = GeneratedQuestRegex();
     private static readonly Regex NpcIdRx = GeneratedNpcRegex();
 
-    public static ContentValidationReport Validate(ContentRegistry reg, bool strictSliceCounts = false)
+    public static ContentValidationReport Validate(ContentRegistry reg, bool strictSliceCounts = false, string? locale = null)
     {
         var l1Errors = new List<string>();
         var l2Errors = new List<string>();
@@ -53,7 +53,7 @@ public static partial class ContentValidator
         ValidateL1(reg, l1Errors);
         ValidateL2(reg, l2Errors);
         ValidateL3(reg, l3Errors);
-        ValidateL4(reg, l4Errors, warnings, strictSliceCounts);
+        ValidateL4(reg, l4Errors, warnings, strictSliceCounts, locale);
 
         var allErrors = new List<string>(l1Errors.Count + l2Errors.Count + l3Errors.Count + l4Errors.Count);
         allErrors.AddRange(l1Errors.Select(e => $"[L1] {e}"));

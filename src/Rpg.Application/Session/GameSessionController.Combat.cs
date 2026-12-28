@@ -60,7 +60,7 @@ public sealed partial class GameSessionController
             if (isMelee && !standStill && targetIsMonster && dist > maxRange)
             {
                 MoveTargetWorld = targetWorldMeters.Value;
-                LastStatusToast = "Moving into range...";
+                SetStatusToast("Moving into range...", new Rpg.Application.Contracts.StatusToastDto("toast.skill.moving_into_range"));
                 return new MirroredSkillCastPrep(false, "Moving into melee range.", null, null, null, aimPos, weaponAvg);
             }
             aimPos = SkillExecutor.ClampTargetToRange(Player.Position, targetWorldMeters.Value, maxRange);
@@ -84,14 +84,18 @@ public sealed partial class GameSessionController
 
         if (!res.Success)
         {
-            if (!isBasic) LastStatusToast = $"{Loc.Key(skill.Name)}: {res.FailureReason}";
+            if (!isBasic) SetStatusToast($"{Loc.Key(skill.Name)}: {res.FailureReason}", BuildSkillFailureToast(skill, res.FailureReason));
             return new MirroredSkillCastPrep(false, res.FailureReason, null, null, null, aimPos, weaponAvg);
         }
 
         if (string.Equals(skill.Id, "SKL001", StringComparison.OrdinalIgnoreCase))
             UnlockManualLore("LRE013");
 
-        if (!isBasic) LastStatusToast = $"Cast {Loc.Key(skill.Name)}";
+        if (!isBasic)
+        {
+            string skillName = Loc.Key(skill.Name);
+            SetStatusToast($"Cast {skillName}", new Rpg.Application.Contracts.StatusToastDto("toast.skill.cast", [new(skillName, skill.Name)]));
+        }
         return new MirroredSkillCastPrep(true, null, Player.CreateCombatSnapshot(), skill, composed, aimPos, weaponAvg);
     }
 
@@ -199,7 +203,7 @@ public sealed partial class GameSessionController
                 if (clickedNearMonster)
                 {
                     MoveTargetWorld = targetWorldMeters.Value;
-                    LastStatusToast = "Moving into range...";
+                    SetStatusToast("Moving into range...", new Rpg.Application.Contracts.StatusToastDto("toast.skill.moving_into_range"));
                     return new SkillExecutionResult { Success = false, FailureReason = "Moving into melee range." };
                 }
             }
@@ -213,11 +217,15 @@ public sealed partial class GameSessionController
         {
             if (!SkillExecutor.BeginCast(Player, skill, sups, aimPos, Clock, out string failureReason, FishboneTree, equippedGems))
             {
-                LastStatusToast = $"{Loc.Key(skill.Name)}: {failureReason}";
+                SetStatusToast($"{Loc.Key(skill.Name)}: {failureReason}", BuildSkillFailureToast(skill, failureReason));
                 return new SkillExecutionResult { Success = false, FailureReason = failureReason };
             }
 
-            LastStatusToast = $"Channeling {Loc.Key(skill.Name)} ({composed.EffectiveCastTime:F2}s)...";
+            string chSkillName = Loc.Key(skill.Name);
+            string chSeconds = $"{composed.EffectiveCastTime:F2}";
+            SetStatusToast(
+                $"Channeling {chSkillName} ({chSeconds}s)...",
+                new Rpg.Application.Contracts.StatusToastDto("toast.skill.channeling", [new(chSkillName, skill.Name), new(chSeconds)]));
             return new SkillExecutionResult { Success = true };
         }
 
@@ -239,7 +247,7 @@ public sealed partial class GameSessionController
 
         if (!res.Success)
         {
-            if (!isBasic) LastStatusToast = $"{Loc.Key(skill.Name)}: {res.FailureReason}";
+            if (!isBasic) SetStatusToast($"{Loc.Key(skill.Name)}: {res.FailureReason}", BuildSkillFailureToast(skill, res.FailureReason));
             return res;
         }
 
@@ -267,12 +275,26 @@ public sealed partial class GameSessionController
         bool snapsToTarget = skill.Targeting is SkillTargeting.Projectile or SkillTargeting.SingleTarget;
         var impactPos = snapsToTarget && hitPositions.Count > 0 ? hitPositions[0] : aimPos;
         TryShatterBreakablesAlongImpact(originPos, impactPos, composed.EffectiveAreaOfEffect);
+        float maxRange = SkillExecutor.ResolveCastRangeMeters(skill);
+        float effectiveRadius = skill.Targeting is SkillTargeting.SingleTarget or SkillTargeting.Projectile
+            ? MathF.Max(2.6f, composed.EffectiveAreaOfEffect)
+            : MathF.Max(1.6f, composed.EffectiveAreaOfEffect);
+        float rangeMeters = skill.Targeting is SkillTargeting.Line or SkillTargeting.Cone
+            ? MathF.Max(1.6f, maxRange)
+            : maxRange;
+        float lineWidthMeters = skill.Targeting == SkillTargeting.Line
+            ? MathF.Max(1.0f, skill.LineWidth > 0f ? skill.LineWidth : RuntimeConfig.DefaultSkillLineWidthMeters)
+            : 0f;
+        float coneAngleDegrees = skill.Targeting == SkillTargeting.Cone
+            ? MathF.Max(50f, skill.ConeAngleDegrees)
+            : 0f;
         float impactDelay = SkillPresentationTiming.ImpactDelaySeconds(skill, System.Numerics.Vector2.Distance(originPos, impactPos));
-        float pingSeconds = MathF.Max(0.75f, impactDelay + 0.4f);
+        float multihitSpan = Math.Max(0, skill.MultihitCount - 1) * skill.MultihitInterval;
+        float pingSeconds = MathF.Max(0.75f, impactDelay + multihitSpan + 0.4f);
 
         VisualPings.Add(new SkillVisualPing(
             impactPos,
-            MathF.Max(1.6f, composed.EffectiveAreaOfEffect),
+            effectiveRadius,
             composed.EffectiveDamageType,
             IsBeneficial: true,
             RemainingSeconds: pingSeconds,
@@ -283,13 +305,17 @@ public sealed partial class GameSessionController
             HitTargetIds: res.AffectedTargetIds.ToList(),
             HitPositions: hitPositions,
             AnyCritical: res.Hits.Any(h => h.IsCritical),
-            Sequence: ++_visualSequence));
+            Sequence: ++_visualSequence,
+            RangeMeters: rangeMeters,
+            LineWidthMeters: lineWidthMeters,
+            ConeAngleDegrees: coneAngleDegrees));
 
-        for (int i = 0; i < res.AffectedTargetIds.Count; i++)
+        var monstersById = new Dictionary<Guid, MonsterEntity>(res.AffectedTargetIds.Count);
+        foreach (Guid tid in res.AffectedTargetIds)
         {
-            Guid tid = res.AffectedTargetIds[i];
             var targetMonster = ActiveMonsters.FirstOrDefault(m => m.Combatant.Id == tid);
             if (targetMonster == null) continue;
+            monstersById[tid] = targetMonster;
 
             targetMonster.RegisterThreat(casterId, 25f, Clock.ElapsedSeconds);
             if (targetMonster.Template.Kind == CombatantKind.Boss)
@@ -297,45 +323,65 @@ public sealed partial class GameSessionController
                 WorldMap.CurrentBossController?.OnBossAggro(targetMonster, Events);
                 AnnounceBossAggro(targetMonster);
             }
+        }
 
-            if (i < res.Hits.Count)
+        for (int i = 0; i < res.Hits.Count; i++)
+        {
+            var h = res.Hits[i];
+            Guid tid = h.TargetId != Guid.Empty
+                ? h.TargetId
+                : (i < res.AffectedTargetIds.Count ? res.AffectedTargetIds[i] : Guid.Empty);
+            if (tid == Guid.Empty || !monstersById.TryGetValue(tid, out var targetMonster)) continue;
+
+            float appliedBonusDamage = 0f;
+            if (!h.Immune && h.FinalDamage > 0f)
             {
-                var h = res.Hits[i];
                 float bonusFactor = 1f;
-                if (!h.Immune && h.FinalDamage > 0f)
+                if (targetMonster.Template.Kind == CombatantKind.Boss && ActiveBossChoreographer?.IsVulnerable == true)
+                    bonusFactor *= 1.25f;
+                var bestiaryMods = BestiaryMastery.GetModifiersAgainst(targetMonster.Template.Id);
+                if (bestiaryMods.Count > 0)
                 {
-                    if (targetMonster.Template.Kind == CombatantKind.Boss && ActiveBossChoreographer?.IsVulnerable == true)
-                        bonusFactor *= 1.25f;
-                    var bestiaryMods = BestiaryMastery.GetModifiersAgainst(targetMonster.Template.Id);
-                    if (bestiaryMods.Count > 0)
+                    float inc = bestiaryMods.Where(x => x.Mode == ModifierMode.Increased).Sum(x => x.Value);
+                    float more = bestiaryMods.Where(x => x.Mode == ModifierMode.More).Aggregate(1f, (acc, x) => acc * (1f + x.Value));
+                    bonusFactor *= (1f + inc) * more;
+                }
+                if (h.MultihitIndex == 0 && bonusFactor > 1.001f && targetMonster.Combatant.IsAlive)
+                {
+                    bool wasAlive = targetMonster.Combatant.IsAlive;
+                    appliedBonusDamage = h.FinalDamage * (bonusFactor - 1f);
+                    targetMonster.Combatant.ApplyDamage(appliedBonusDamage);
+                    if (wasAlive && !targetMonster.Combatant.IsAlive)
                     {
-                        float inc = bestiaryMods.Where(x => x.Mode == ModifierMode.Increased).Sum(x => x.Value);
-                        float more = bestiaryMods.Where(x => x.Mode == ModifierMode.More).Aggregate(1f, (acc, x) => acc * (1f + x.Value));
-                        bonusFactor *= (1f + inc) * more;
-                    }
-                    if (bonusFactor > 1.001f && targetMonster.Combatant.IsAlive)
-                    {
-                        bool wasAlive = targetMonster.Combatant.IsAlive;
-                        targetMonster.Combatant.ApplyDamage(h.FinalDamage * (bonusFactor - 1f));
-                        if (wasAlive && !targetMonster.Combatant.IsAlive)
-                        {
-                            Events.Publish(new CombatEvent(CombatEventKind.OnKill, casterId, targetMonster.Combatant.Id, h.FinalDamage * bonusFactor, h.Type, RefId: skill.Id, MonsterId: targetMonster.Template.Id), Player, targetMonster.Combatant);
-                        }
+                        Events.Publish(new CombatEvent(CombatEventKind.OnKill, casterId, targetMonster.Combatant.Id, h.FinalDamage + appliedBonusDamage, h.Type, RefId: skill.Id, MonsterId: targetMonster.Template.Id), Player, targetMonster.Combatant);
                     }
                 }
-                float displayed = h.FinalDamage * bonusFactor;
-                AddFloatingNumber(
-                    h.Immune ? (targetMonster.State == MonsterAiState.Returning ? "EVADE" : "IMMUNE") : h.IsCritical ? $"CRIT {displayed:F0}!" : $"{displayed:F0}",
-                    targetMonster.Combatant.Position + new System.Numerics.Vector2(Rng.NextRange(-0.4f, 0.4f), -0.8f),
-                    h.IsCritical,
-                    isDot: false,
-                    isImmune: h.Immune,
-                    delaySeconds: impactDelay);
             }
+            float displayed = h.FinalDamage + appliedBonusDamage;
+            float hitDelay = impactDelay + h.MultihitIndex * skill.MultihitInterval;
+            var hitFloat = h.Immune
+                ? (targetMonster.State == MonsterAiState.Returning
+                    ? new Rpg.Application.Contracts.StatusToastDto("float.evade")
+                    : new Rpg.Application.Contracts.StatusToastDto("float.immune"))
+                : h.IsCritical
+                    ? new Rpg.Application.Contracts.StatusToastDto("float.crit_dmg", [new($"{displayed:F0}")])
+                    : null;
+            AddFloatingNumber(
+                h.Immune ? (targetMonster.State == MonsterAiState.Returning ? "EVADE" : "IMMUNE") : h.IsCritical ? $"CRIT {displayed:F0}!" : $"{displayed:F0}",
+                targetMonster.Combatant.Position + new System.Numerics.Vector2(Rng.NextRange(-0.4f, 0.4f), -0.8f),
+                h.IsCritical,
+                isDot: false,
+                isImmune: h.Immune,
+                delaySeconds: hitDelay,
+                structured: hitFloat);
         }
 
         HandleDefeatedMonsters();
-        if (!BasicAttack.IsBasicAttack(skill.Id)) LastStatusToast = $"Cast {Loc.Key(skill.Name)}";
+        if (!BasicAttack.IsBasicAttack(skill.Id))
+        {
+            string castName = Loc.Key(skill.Name);
+            SetStatusToast($"Cast {castName}", new Rpg.Application.Contracts.StatusToastDto("toast.skill.cast", [new(castName, skill.Name)]));
+        }
     }
 
     internal bool ShatterBreakable(MapBreakableObject breakable)
@@ -377,7 +423,13 @@ public sealed partial class GameSessionController
             }
         }
 
-        AddFloatingNumber($"+{dust} Dust", breakable.Position, isCritical: false, isDot: false, isImmune: false);
+        AddFloatingNumber(
+            $"+{dust} Dust",
+            breakable.Position,
+            isCritical: false,
+            isDot: false,
+            isImmune: false,
+            structured: new Rpg.Application.Contracts.StatusToastDto("float.flame_dust", [new(dust.ToString())]));
         RecordAudioVfx("SFX_HIT_PHYS");
         return true;
     }
@@ -441,25 +493,66 @@ public sealed partial class GameSessionController
 
             if (MoveTargetWorld.HasValue && Player.IsAlive && !Player.IsStunned && !Player.IsFrozen)
             {
+                const float moveProgressImprovementMeters = 0.05f;
+                const float defaultMaxBlockingPropRadiusMeters = 0.9f;
+
                 var prevPos = Player.Position;
-                var toDest = MoveTargetWorld.Value - prevPos;
+                var rawDest = MoveTargetWorld.Value;
+                var map = WorldMap.CurrentMapInstance;
+                bool bossDoorLocked = WorldMap.IsBossDoorLocked;
+
+                var effectiveDest = rawDest;
+                if (map != null && map.TryResolveBlockedPropStopPoint(prevPos, rawDest, bossDoorLocked, out var propStop))
+                {
+                    effectiveDest = propStop;
+                }
+
+                if (float.IsPositiveInfinity(_moveTargetBestDist))
+                {
+                    _moveTargetBestDist = System.Numerics.Vector2.Distance(prevPos, rawDest);
+                }
+
+                var toDest = effectiveDest - prevPos;
+                float distToEffective = toDest.Length();
                 float step = Player.BaseMoveSpeed * dt;
-                var candidate = toDest.Length() <= step
-                    ? MoveTargetWorld.Value
-                    : prevPos + System.Numerics.Vector2.Normalize(toDest) * step;
+                var candidate = distToEffective <= step
+                    ? effectiveDest
+                    : prevPos + (toDest / distToEffective) * step;
 
                 var resolved = ResolveMapMovement(prevPos, candidate);
                 Player.Position = resolved;
-                if (System.Numerics.Vector2.DistanceSquared(resolved, prevPos) > 0.00001f &&
+                float movedSq = System.Numerics.Vector2.DistanceSquared(resolved, prevPos);
+                if (movedSq > 0.00001f &&
                     Player.IsImmuneToDamage &&
                     RespawnGraceUntilSeconds > 0)
                 {
                     ClearRespawnGrace();
                 }
-                WorldMap.CurrentMapInstance?.RevealAround(Player.Position);
+                map?.RevealAround(Player.Position);
 
-                bool blockedCompletely = System.Numerics.Vector2.DistanceSquared(resolved, prevPos) < 0.00001f;
-                if (toDest.Length() <= step || blockedCompletely)
+                float distToRawAfter = System.Numerics.Vector2.Distance(resolved, rawDest);
+                if (distToRawAfter < _moveTargetBestDist - moveProgressImprovementMeters)
+                {
+                    _moveTargetBestDist = distToRawAfter;
+                    _moveTargetNoProgressSeconds = 0f;
+                }
+                else
+                {
+                    _moveTargetNoProgressSeconds += dt;
+                }
+
+                bool blockedCompletely = movedSq < 0.00001f;
+                bool arrived = distToEffective <= step;
+                bool stalled = false;
+                if (!arrived && !blockedCompletely && _moveTargetNoProgressSeconds > 0f)
+                {
+                    float maxPropRadius = MathF.Max(defaultMaxBlockingPropRadiusMeters, map?.GetMaxBlockingPropCollisionRadius() ?? 0f);
+                    float halfCircumference = MathF.PI * (maxPropRadius + GeneratedMapInstance.PlayerCollisionRadiusMeters);
+                    float stallTimeoutSeconds = MathF.Max(0.5f, halfCircumference / MathF.Max(1.0f, Player.BaseMoveSpeed));
+                    stalled = _moveTargetNoProgressSeconds >= stallTimeoutSeconds;
+                }
+
+                if (arrived || blockedCompletely || stalled)
                 {
                     MoveTargetWorld = null;
                 }
@@ -485,7 +578,7 @@ public sealed partial class GameSessionController
                 }
                 else if (castRes.Interrupted)
                 {
-                    LastStatusToast = $"{Loc.Key(activeCast.Skill.Name)}: {castRes.FailureReason}";
+                    SetStatusToast($"{Loc.Key(activeCast.Skill.Name)}: {castRes.FailureReason}", BuildSkillFailureToast(activeCast.Skill, castRes.FailureReason));
                 }
             }
 
@@ -655,7 +748,10 @@ public sealed partial class GameSessionController
                     AddFloatingNumber(
                         buffed > 0 ? $"+WARD ({buffed})" : "+WARD",
                         attacker.Combatant.Position + new System.Numerics.Vector2(0f, -0.9f),
-                        isCritical: false, isDot: false, isImmune: false);
+                        isCritical: false, isDot: false, isImmune: false,
+                        structured: buffed > 0
+                            ? new Rpg.Application.Contracts.StatusToastDto("float.ward_count", [new(buffed.ToString())])
+                            : new Rpg.Application.Contracts.StatusToastDto("float.ward"));
                     continue;
                 }
 
@@ -688,7 +784,11 @@ public sealed partial class GameSessionController
                         VisualPings.Add(new SkillVisualPing(
                             spawnPos, 1.8f, DamageType.Chaos, IsBeneficial: false,
                             0.65f, 0.65f, SkillId: "MS_OSSUARY_RAISE", OriginMeters: attacker.Combatant.Position));
-                        AddFloatingNumber("RAISE!", spawnPos + new System.Numerics.Vector2(0f, -0.8f), isCritical: false, isDot: false, isImmune: false);
+                        AddFloatingNumber(
+                            "RAISE!",
+                            spawnPos + new System.Numerics.Vector2(0f, -0.8f),
+                            isCritical: false, isDot: false, isImmune: false,
+                            structured: new Rpg.Application.Contracts.StatusToastDto("float.raise"));
                     }
                     continue;
                 }
@@ -814,7 +914,10 @@ public sealed partial class GameSessionController
                             m.Combatant.Position + new System.Numerics.Vector2(0.3f, -1.1f),
                             isCritical: false,
                             isDot: true,
-                            isImmune: m.Combatant.IsImmuneToDamage);
+                            isImmune: m.Combatant.IsImmuneToDamage,
+                            structured: m.Combatant.IsImmuneToDamage
+                                ? new Rpg.Application.Contracts.StatusToastDto("float.immune")
+                                : new Rpg.Application.Contracts.StatusToastDto("float.dot_dmg", [new($"{dps * 0.5f:F0}")]));
                     }
                 }
             }
@@ -915,6 +1018,9 @@ public sealed partial class GameSessionController
             }
 
             _pendingDeathBursts.RemoveAt(i);
+            VisualPings.Add(new SkillVisualPing(
+                burst.Position, burst.RadiusMeters, burst.DamageType, IsBeneficial: false,
+                0.28f, 0.28f, SkillId: "VOLATILE_BURST", OriginMeters: burst.Position));
             if (ExternalPlayerDamageSink != null)
             {
                 ExternalPlayerDamageSink(new ExternalPlayerDamageEvent(
@@ -1015,6 +1121,10 @@ public sealed partial class GameSessionController
 
         if (evt.IsAttack && evt.RawDamage > 0f)
         {
+            if (evt.RadiusMeters > 0f &&
+                System.Numerics.Vector2.Distance(Player.Position, evt.SourcePosition) > evt.RadiusMeters + Rpg.Application.Runtime.SharedFieldZoneActor.MonsterDamageSyncAllowanceMeters)
+                return;
+
             _externalAttackerScratch.Name = evt.SourceName ?? "Enemy";
             _externalAttackerScratch.Level = Math.Max(1, evt.SourceLevel);
             _externalAttackerScratch.Position = evt.SourcePosition;
@@ -1051,7 +1161,13 @@ public sealed partial class GameSessionController
         {
             FlameDustBalance += reward.FlameDust;
             BumpBuildVersion();
-            AddFloatingNumber($"+{reward.FlameDust} Dust", reward.Position, isCritical: false, isDot: false, isImmune: false);
+            AddFloatingNumber(
+                $"+{reward.FlameDust} Dust",
+                reward.Position,
+                isCritical: false,
+                isDot: false,
+                isImmune: false,
+                structured: new Rpg.Application.Contracts.StatusToastDto("float.flame_dust", [new(reward.FlameDust.ToString())]));
         }
 
         if (reward.FlaskCharges > 0)
@@ -1097,42 +1213,59 @@ public sealed partial class GameSessionController
             {
                 Progression.UnlockedSkillIds.Add(gemId);
                 BumpBuildVersion();
-                LastStatusToast = $"Unlocked Skill Gem: {Loc.Key(Catalog.Skills[gemId].Name)}";
+                string gName = Loc.Key(Catalog.Skills[gemId].Name);
+                SetStatusToast($"Unlocked Skill Gem: {gName}", new Rpg.Application.Contracts.StatusToastDto("toast.skill.unlocked_skill_gem", [new(gName, Catalog.Skills[gemId].Name)]));
             }
             else if (Catalog.Supports.ContainsKey(gemId) && !Progression.UnlockedSupportIds.Contains(gemId))
             {
                 Progression.UnlockedSupportIds.Add(gemId);
                 BumpBuildVersion();
-                LastStatusToast = $"Unlocked Support Gem: {Loc.Key(Catalog.Supports[gemId].Name)}";
+                string sName = Loc.Key(Catalog.Supports[gemId].Name);
+                SetStatusToast($"Unlocked Support Gem: {sName}", new Rpg.Application.Contracts.StatusToastDto("toast.skill.unlocked_support_gem", [new(sName, Catalog.Supports[gemId].Name)]));
             }
         }
 
-        var grantedLabels = new List<string>();
+        var grants = new List<(int Count, string Name, string Key)>();
         foreach (var (orb, count) in reward.Currencies)
         {
             if (count <= 0) continue;
             CurrencyStash[orb] = CurrencyStash.GetValueOrDefault(orb, 0) + count;
             BumpBuildVersion();
-            string curLabel = CurrencyAliasResolver.GetDisplayName(orb.ToString());
-            grantedLabels.Add($"+{count} {curLabel}");
+            var (curLabel, curKey) = ResolveStashRewardLabelAndKey(orb.ToString());
+            grants.Add((count, curLabel, curKey));
             if (orb is CurrencyOrbType.Chaos or CurrencyOrbType.Exalted)
-                AddFloatingNumber($"+{count} {curLabel}", Player.Position, isCritical: true, isDot: false, isImmune: false);
+                AddFloatingNumber(
+                    $"+{count} {curLabel}",
+                    Player.Position,
+                    isCritical: true, isDot: false, isImmune: false,
+                    structured: new Rpg.Application.Contracts.StatusToastDto("float.loot_grant", [new(count.ToString()), new(curLabel, curKey)]));
         }
 
         foreach (var (cid, count) in reward.Components)
         {
             if (count <= 0) continue;
             ComponentStash[cid] = ComponentStash.GetValueOrDefault(cid, 0) + count;
-            string compName = Catalog.Components.TryGetValue(cid, out var cDef) ? cDef.Name : cid;
-            grantedLabels.Add($"+{count} {compName}");
-            AddFloatingNumber($"+{count} {compName}", Player.Position, isCritical: false, isDot: true, isImmune: false);
+            var (compName, compKey) = ResolveStashRewardLabelAndKey(cid);
+            grants.Add((count, compName, compKey));
+            AddFloatingNumber(
+                $"+{count} {compName}",
+                Player.Position,
+                isCritical: false, isDot: true, isImmune: false,
+                structured: new Rpg.Application.Contracts.StatusToastDto("float.loot_grant", [new(count.ToString()), new(compName, compKey)]));
         }
 
-        if (grantedLabels.Count > 0)
-            LastStatusToast = $"Loot: {string.Join(", ", grantedLabels)}";
+        if (grants.Count > 0)
+            SetLootGrantToast(grants);
     }
 
-    private void AddFloatingNumber(string text, System.Numerics.Vector2 worldPos, bool isCritical, bool isDot, bool isImmune, float delaySeconds = 0f)
+    private void AddFloatingNumber(
+        string text,
+        System.Numerics.Vector2 worldPos,
+        bool isCritical,
+        bool isDot,
+        bool isImmune,
+        float delaySeconds = 0f,
+        Rpg.Application.Contracts.StatusToastDto? structured = null)
     {
         while (FloatingNumbers.Count >= 30)
         {
@@ -1149,7 +1282,8 @@ public sealed partial class GameSessionController
             IsImmune = isImmune,
             RemainingSeconds = 1.6f,
             TotalSeconds = 1.6f,
-            DelaySeconds = delaySeconds
+            DelaySeconds = delaySeconds,
+            Structured = structured
         });
     }
 
@@ -1182,7 +1316,11 @@ public sealed partial class GameSessionController
                 VisualPings.Add(new SkillVisualPing(
                     m.Combatant.Position, radiusMeters, burstType, IsBeneficial: false,
                     delaySeconds, delaySeconds, SkillId: "VOLATILE_DEATH", OriginMeters: m.Combatant.Position));
-                AddFloatingNumber("VOLATILE!", m.Combatant.Position + new System.Numerics.Vector2(0f, -0.9f), isCritical: true, isDot: false, isImmune: false);
+                AddFloatingNumber(
+                    "VOLATILE!",
+                    m.Combatant.Position + new System.Numerics.Vector2(0f, -0.9f),
+                    isCritical: true, isDot: false, isImmune: false,
+                    structured: new Rpg.Application.Contracts.StatusToastDto("float.volatile"));
             }
             var unlockedLoreIds = new List<string>();
             foreach (var lore in Catalog.LoreEntries.Values)
@@ -1312,7 +1450,11 @@ public sealed partial class GameSessionController
                 GroundLoot.Add(new GroundLootEntry(
                     AffixAndLootGenerator.GenerateItem(uBase, ItemRarity.Unique, Math.Max(areaLevel, uDef.RequiredItemLevel), affixes, Rng, uDef),
                     pos + new System.Numerics.Vector2(Rng.NextRange(-1f, 1f), Rng.NextRange(-0.5f, 0.5f))));
-                AddFloatingNumber("UNIQUE DROP!", pos, isCritical: true, isDot: false, isImmune: false);
+                AddFloatingNumber(
+                    "UNIQUE DROP!",
+                    pos,
+                    isCritical: true, isDot: false, isImmune: false,
+                    structured: new Rpg.Application.Contracts.StatusToastDto("float.unique_drop"));
             }
         }
 
@@ -1362,13 +1504,15 @@ public sealed partial class GameSessionController
                 {
                     Progression.UnlockedSkillIds.Add(gemId);
                     BumpBuildVersion();
-                    LastStatusToast = $"Unlocked Skill Gem: {Loc.Key(Catalog.Skills[gemId].Name)}";
+                    string gName = Loc.Key(Catalog.Skills[gemId].Name);
+                    SetStatusToast($"Unlocked Skill Gem: {gName}", new Rpg.Application.Contracts.StatusToastDto("toast.skill.unlocked_skill_gem", [new(gName, Catalog.Skills[gemId].Name)]));
                 }
                 else if (Catalog.Supports.ContainsKey(gemId) && !Progression.UnlockedSupportIds.Contains(gemId))
                 {
                     Progression.UnlockedSupportIds.Add(gemId);
                     BumpBuildVersion();
-                    LastStatusToast = $"Unlocked Support Gem: {Loc.Key(Catalog.Supports[gemId].Name)}";
+                    string sName = Loc.Key(Catalog.Supports[gemId].Name);
+                    SetStatusToast($"Unlocked Support Gem: {sName}", new Rpg.Application.Contracts.StatusToastDto("toast.skill.unlocked_support_gem", [new(sName, Catalog.Supports[gemId].Name)]));
                 }
             }
         }
@@ -1385,7 +1529,7 @@ public sealed partial class GameSessionController
                 GroundLoot.Add(new GroundLootEntry(relic, pos + new System.Numerics.Vector2(0.4f, -0.5f)));
         }
 
-        var grantedLabels = new List<string>();
+        var grants = new List<(int Count, string Name, string Key)>();
         foreach (var (orb, count) in drop.Currencies)
         {
             currenciesOut[orb] = currenciesOut.GetValueOrDefault(orb, 0) + count;
@@ -1393,10 +1537,14 @@ public sealed partial class GameSessionController
             {
                 CurrencyStash[orb] = CurrencyStash.GetValueOrDefault(orb, 0) + count;
                 BumpBuildVersion();
-                string curLabel = CurrencyAliasResolver.GetDisplayName(orb.ToString());
-                grantedLabels.Add($"+{count} {curLabel}");
+                var (curLabel, curKey) = ResolveStashRewardLabelAndKey(orb.ToString());
+                grants.Add((count, curLabel, curKey));
                 if (orb is CurrencyOrbType.Chaos or CurrencyOrbType.Exalted)
-                    AddFloatingNumber($"+{count} {curLabel}", Player.Position, isCritical: true, isDot: false, isImmune: false);
+                    AddFloatingNumber(
+                        $"+{count} {curLabel}",
+                        Player.Position,
+                        isCritical: true, isDot: false, isImmune: false,
+                        structured: new Rpg.Application.Contracts.StatusToastDto("float.loot_grant", [new(count.ToString()), new(curLabel, curKey)]));
             }
         }
         foreach (var (cid, count) in drop.Components)
@@ -1405,13 +1553,17 @@ public sealed partial class GameSessionController
             if (ExternalKillRewardSink == null)
             {
                 ComponentStash[cid] = ComponentStash.GetValueOrDefault(cid, 0) + count;
-                string compName = Catalog.Components.TryGetValue(cid, out var cDef) ? cDef.Name : cid;
-                grantedLabels.Add($"+{count} {compName}");
-                AddFloatingNumber($"+{count} {compName}", Player.Position, isCritical: false, isDot: true, isImmune: false);
+                var (compName, compKey) = ResolveStashRewardLabelAndKey(cid);
+                grants.Add((count, compName, compKey));
+                AddFloatingNumber(
+                    $"+{count} {compName}",
+                    Player.Position,
+                    isCritical: false, isDot: true, isImmune: false,
+                    structured: new Rpg.Application.Contracts.StatusToastDto("float.loot_grant", [new(count.ToString()), new(compName, compKey)]));
             }
         }
-        if (ExternalKillRewardSink == null && grantedLabels.Count > 0)
-            LastStatusToast = $"Loot: {string.Join(", ", grantedLabels)}";
+        if (ExternalKillRewardSink == null && grants.Count > 0)
+            SetLootGrantToast(grants);
 
         return (currenciesOut, componentsOut, gemIdsOut);
     }
@@ -1434,7 +1586,11 @@ public sealed partial class GameSessionController
                 GroundLoot.Add(new GroundLootEntry(
                     AffixAndLootGenerator.GenerateItem(uBase, ItemRarity.Unique, Math.Max(areaLevel, uDef.RequiredItemLevel), affixes, Rng, uDef),
                     pos));
-                AddFloatingNumber("UNIQUE DROP!", pos, isCritical: true, isDot: false, isImmune: false);
+                AddFloatingNumber(
+                    "UNIQUE DROP!",
+                    pos,
+                    isCritical: true, isDot: false, isImmune: false,
+                    structured: new Rpg.Application.Contracts.StatusToastDto("float.unique_drop"));
                 return;
             }
             rarity = ItemRarity.Rare;

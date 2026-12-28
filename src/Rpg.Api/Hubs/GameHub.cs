@@ -178,24 +178,12 @@ public sealed class GameHub : Hub
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null) return;
 
-        var navScreen = await owned.Value.ExecuteAsync(session =>
+        await owned.Value.ExecuteAsync(session =>
         {
-            var pt = new System.Numerics.Vector2(x, y);
-            string? nav = null;
-            if (!session.TryPickupGroundLootAt(pt) &&
-                !session.TryInteractWorldObjectAt(pt, out nav) &&
-                !session.TryUseExitPortalAt(pt))
-            {
-                session.MoveTargetWorld = pt;
-            }
+            session.MoveTargetWorld = new System.Numerics.Vector2(x, y);
             owned.Value.MarkDirty();
-            return nav;
+            return true;
         });
-
-        if (!string.IsNullOrEmpty(navScreen))
-        {
-            await Clients.Caller.SendAsync("NavigateScreen", navScreen);
-        }
     }
 
     public async Task ForceMove(Guid instanceId, float x, float y)
@@ -239,9 +227,17 @@ public sealed class GameHub : Hub
                 {
                     bool stowed = s.Inventory.TryAddItem(zRes.ClaimedItem);
                     s.RecordAudioVfx("SFX_LOOT_PICKUP");
-                    s.SetStatusToast(stowed
-                        ? $"Picked up {zRes.ClaimedItem.DisplayName}"
-                        : $"Picked up {zRes.ClaimedItem.DisplayName} -> Overflow Tray");
+                    var itemArg = new Rpg.Application.Contracts.StatusToastArgDto(
+                        zRes.ClaimedItem.DisplayName,
+                        null,
+                        Rpg.Application.Contracts.GameSnapshotMapper.BuildItemNameParts(zRes.ClaimedItem, s.Catalog));
+                    s.SetStatusToast(
+                        stowed
+                            ? $"Picked up {zRes.ClaimedItem.DisplayName}"
+                            : $"Picked up {zRes.ClaimedItem.DisplayName} -> Overflow Tray",
+                        new Rpg.Application.Contracts.StatusToastDto(
+                            stowed ? "toast.loot.picked_up" : "toast.loot.picked_up_overflow",
+                            [itemArg]));
                     actor.MarkDirty();
                     return true;
                 });
@@ -250,9 +246,17 @@ public sealed class GameHub : Hub
 
             if (zRes.Interacted)
             {
-                if (!string.IsNullOrEmpty(zRes.Toast))
+                if (zRes.PersonalCredit != null || !string.IsNullOrEmpty(zRes.Toast))
                 {
-                    await actor.ExecuteAsync(s => { s.SetStatusToast(zRes.Toast); actor.MarkDirty(); return true; });
+                    await actor.ExecuteAsync(s =>
+                    {
+                        if (zRes.PersonalCredit != null)
+                            s.ApplyInteractivePersonalCredit(zRes.PersonalCredit, zRes.Toast, zRes.ToastStructured);
+                        else if (!string.IsNullOrEmpty(zRes.Toast))
+                            s.SetStatusToast(zRes.Toast, zRes.ToastStructured);
+                        actor.MarkDirty();
+                        return true;
+                    });
                 }
                 if (!string.IsNullOrEmpty(zRes.NavigateScreen))
                 {
@@ -313,8 +317,26 @@ public sealed class GameHub : Hub
         var actor = owned.Value;
         if (actor.ActiveFieldZoneId is { } zoneId && _instances.FieldZones.GetZoneById(zoneId) is { } zone)
         {
-            var claimed = await zone.ClaimGroundLootAsync(itemInstanceId);
-            if (claimed != null) await actor.ExecuteAsync(session => { session.Inventory.TryAddItem(claimed); actor.MarkDirty(); return true; });
+            var playerPos = await actor.ExecuteAsync(s => s.Player.Position);
+            var claimed = await zone.ClaimGroundLootAsync(itemInstanceId, playerPos);
+            if (claimed != null) await actor.ExecuteAsync(session =>
+            {
+                bool stowed = session.Inventory.TryAddItem(claimed);
+                session.RecordAudioVfx("SFX_LOOT_PICKUP");
+                var itemArg = new Rpg.Application.Contracts.StatusToastArgDto(
+                    claimed.DisplayName,
+                    null,
+                    Rpg.Application.Contracts.GameSnapshotMapper.BuildItemNameParts(claimed, session.Catalog));
+                session.SetStatusToast(
+                    stowed
+                        ? $"Picked up {claimed.DisplayName}"
+                        : $"Picked up {claimed.DisplayName} -> Overflow Tray",
+                    new Rpg.Application.Contracts.StatusToastDto(
+                        stowed ? "toast.loot.picked_up" : "toast.loot.picked_up_overflow",
+                        [itemArg]));
+                actor.MarkDirty();
+                return true;
+            });
             return;
         }
         await owned.Value.ExecuteAsync(session =>
@@ -336,7 +358,15 @@ public sealed class GameHub : Hub
         {
             var playerPos = await owned.Value.ExecuteAsync(s => s.Player.Position);
             var res = await zone.InteractByIdAsync(interactiveId, playerPos);
-            await owned.Value.ExecuteAsync(s => { s.SetStatusToast(res.Toast); owned.Value.MarkDirty(); return true; });
+            await owned.Value.ExecuteAsync(s =>
+            {
+                if (res.Success && res.PersonalCredit != null)
+                    s.ApplyInteractivePersonalCredit(res.PersonalCredit, res.Toast, res.ToastStructured);
+                else
+                    s.SetStatusToast(res.Toast, res.ToastStructured);
+                owned.Value.MarkDirty();
+                return true;
+            });
             if (!string.IsNullOrEmpty(res.NavigateScreen))
             {
                 await Clients.Caller.SendAsync("NavigateScreen", res.NavigateScreen);

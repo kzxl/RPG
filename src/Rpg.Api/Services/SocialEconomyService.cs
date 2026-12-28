@@ -34,7 +34,8 @@ public sealed record StashItemDto(
     int RequiredLevel = 1,
     string? AttachedComponentId = null,
     string? MonsterInfrequentId = null,
-    IReadOnlyList<TooltipLineDto>? AffixLines = null);
+    IReadOnlyList<TooltipLineDto>? AffixLines = null,
+    ItemNamePartsDto? NameParts = null);
 
 public sealed record MarketListingDto(
     Guid Id,
@@ -55,20 +56,23 @@ public sealed record MarketListingDto(
     int RequiredLevel = 1,
     string? AttachedComponentId = null,
     string? MonsterInfrequentId = null,
-    IReadOnlyList<TooltipLineDto>? AffixLines = null);
+    IReadOnlyList<TooltipLineDto>? AffixLines = null,
+    ItemNamePartsDto? NameParts = null);
 
 public sealed record PendingPayoutDto(
     Guid Id,
     string OrbType,
     int Amount,
     string SourceDescription,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    StatusToastDto? SourceStructured = null);
 
 public sealed record EconomyActionResult(
     bool Success,
     string Message,
     int StatusCode,
-    InventoryAndBuildSnapshot? Build = null);
+    InventoryAndBuildSnapshot? Build = null,
+    StatusToastDto? MessageStructured = null);
 
 public sealed record EconomyCurrencyBreakdownDto(
     string CanonicalId,

@@ -32,7 +32,7 @@ public static class PartyEndpoints
             {
                 var owned = instances.GetOwnedActor(userId, instanceId.Value);
                 if (!owned.Success || owned.Value == null)
-                    return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                    return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
                 charId = owned.Value.CharacterId;
             }
             else
@@ -57,12 +57,12 @@ public static class PartyEndpoints
         {
             var owned = instances.GetOwnedActor(user.GetRequiredUserId(), req.InstanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var member = await BuildMemberDtoAsync(owned.Value, isLeader: true, ct);
             var res = coordinator.Directory.CreateParty(member, owned.Value.ChannelId);
             if (!res.Success || res.Value == null)
-                return Results.Problem(title: "Party error", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                return ApiProblemHelper.Problem("Party error", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
 
             if (owned.Value.ActiveFieldZoneId is { } soloZoneId)
                 instances.FieldZones.TransferOwnerToParty(soloZoneId, res.Value.PartyId);
@@ -80,16 +80,16 @@ public static class PartyEndpoints
         {
             var owned = instances.GetOwnedActor(user.GetRequiredUserId(), req.InstanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var targetActor = instances.GetActorByCharacterId(req.TargetCharacterId);
             if (targetActor == null)
-                return Results.Problem(title: "Player offline", detail: "Target character is not currently online.", statusCode: 404);
+                return ApiProblemHelper.Problem("Player offline", "Target character is not currently online.", 404, "err.party.target_offline");
 
             var senderDto = await BuildMemberDtoAsync(owned.Value, isLeader: false, ct);
             var res = coordinator.Directory.InvitePlayer(senderDto, req.TargetCharacterId, owned.Value.ChannelId);
             if (!res.Success || res.Value == null)
-                return Results.Problem(title: "Invite rejected", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                return ApiProblemHelper.Problem("Invite rejected", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
 
             var party = coordinator.Directory.GetPartyById(res.Value.PartyId);
             await coordinator.BroadcastPartyUpdatedAsync(party);
@@ -106,20 +106,20 @@ public static class PartyEndpoints
         {
             var owned = instances.GetOwnedActor(user.GetRequiredUserId(), req.InstanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             if (!req.Accept)
             {
                 var dec = coordinator.Directory.DeclineInvite(req.InviteId, owned.Value.CharacterId);
                 return dec.Success
                     ? Results.Ok(new { accepted = false })
-                    : Results.Problem(title: "Decline failed", detail: dec.ErrorMessage, statusCode: dec.StatusCode);
+                    : ApiProblemHelper.Problem("Decline failed", dec.ErrorMessage, dec.StatusCode, dec.ErrorKey, dec.ErrorArgs);
             }
 
             var accepterDto = await BuildMemberDtoAsync(owned.Value, isLeader: false, ct);
             var acc = coordinator.Directory.AcceptInvite(req.InviteId, accepterDto);
             if (!acc.Success || acc.Value == null)
-                return Results.Problem(title: "Accept failed", detail: acc.ErrorMessage, statusCode: acc.StatusCode);
+                return ApiProblemHelper.Problem("Accept failed", acc.ErrorMessage, acc.StatusCode, acc.ErrorKey, acc.ErrorArgs);
 
             await coordinator.BroadcastPartyUpdatedAsync(acc.Value);
             return Results.Ok(acc.Value);
@@ -133,14 +133,14 @@ public static class PartyEndpoints
         {
             var owned = instances.GetOwnedActor(user.GetRequiredUserId(), req.InstanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var leavingParty = coordinator.Directory.GetPartyForCharacter(owned.Value.CharacterId);
             bool wasInPartyZone = owned.Value.ActiveFieldZoneId is { } leavingZoneId &&
                 instances.FieldZones.GetZoneById(leavingZoneId)?.PartyId != null;
             var res = coordinator.Directory.LeaveParty(owned.Value.CharacterId);
             if (!res.Result.Success)
-                return Results.Problem(title: "Leave failed", detail: res.Result.ErrorMessage, statusCode: res.Result.StatusCode);
+                return ApiProblemHelper.Problem("Leave failed", res.Result.ErrorMessage, res.Result.StatusCode, res.Result.ErrorKey, res.Result.ErrorArgs);
 
             if (res.Result.Value == null && leavingParty != null)
                 coordinator.SharedZones.ClearParty(leavingParty.PartyId);
@@ -169,14 +169,14 @@ public static class PartyEndpoints
         {
             var owned = instances.GetOwnedActor(user.GetRequiredUserId(), req.InstanceId);
             if (!owned.Success || owned.Value == null)
-                return Results.Problem(title: "Instance error", detail: owned.ErrorMessage, statusCode: owned.StatusCode);
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
 
             var targetActor = instances.GetActorByCharacterId(req.TargetCharacterId);
             bool wasInPartyZone = targetActor?.ActiveFieldZoneId is { } kickedZoneId &&
                 instances.FieldZones.GetZoneById(kickedZoneId)?.PartyId != null;
             var res = coordinator.Directory.KickMember(owned.Value.CharacterId, req.TargetCharacterId);
             if (!res.Success || res.Value == null)
-                return Results.Problem(title: "Kick failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                return ApiProblemHelper.Problem("Kick failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
 
             if (wasInPartyZone && targetActor != null)
             {
@@ -204,7 +204,7 @@ public static class PartyEndpoints
             var res = await coordinator.WarpToLeaderAsync(user.GetRequiredUserId(), req.InstanceId, ct);
             return res.Success
                 ? Results.Ok(res.Value)
-                : Results.Problem(title: "Warp failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Warp failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         });
 
         return group;

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Rpg.Api.Auth;
 using Rpg.Api.Endpoints;
@@ -15,26 +16,22 @@ using Xunit;
 
 namespace Rpg.Api.Tests;
 
-public sealed class ApiTestFactory : WebApplicationFactory<Program>, IDisposable
+public sealed class ApiTestFactory : WebApplicationFactory<Program>
 {
     public string TempDbPath { get; } = Path.Combine(Path.GetTempPath(), $"rpg_api_test_{Guid.NewGuid():N}.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration((_, config) =>
-        {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:DefaultConnection"] = $"Data Source={TempDbPath}",
-                ["Jwt:SigningKey"] = "integration-test-secret-signing-key-32chars-minimum!!"
-            });
-        });
+        builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={TempDbPath}");
+        builder.UseSetting("Jwt:SigningKey", "integration-test-secret-signing-key-32chars-minimum!!");
     }
 
-    public new void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        base.Dispose();
+        base.Dispose(disposing);
+        if (!disposing) return;
+        SqliteConnection.ClearAllPools();
         foreach (string suffix in new[] { "", "-wal", "-shm" })
         {
             string p = TempDbPath + suffix;

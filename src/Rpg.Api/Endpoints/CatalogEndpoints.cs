@@ -51,7 +51,9 @@ public static class CatalogEndpoints
         {
             if (ApplyRevalidationHeaders(catalog, request, response)) return Results.StatusCode(StatusCodes.Status304NotModified);
             IReadOnlyList<NpcDefinition> sorted = catalog.SortedNpcs;
-            IReadOnlyList<NpcDefinition> source = sorted.Count > 0 ? sorted : NpcCatalog.DefaultNpcs;
+            IReadOnlyList<NpcDefinition> source = (sorted.Count > 0 ? sorted : NpcCatalog.DefaultNpcs)
+                .Select(EnrichNpcLocKeys)
+                .ToArray();
             if (string.IsNullOrWhiteSpace(areaId)) return Results.Ok(source);
             return Results.Ok(source.Where(n => n.AreaId.Equals(areaId.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray());
         })
@@ -142,12 +144,14 @@ public static class CatalogEndpoints
                 s.AreaOfEffect,
                 SkillExecutor.ResolveCastRangeMeters(s),
                 s.Tags,
-                s.RequiredLevel))
+                s.RequiredLevel,
+                s.Name,
+                s.Description))
             .ToList();
 
         var supports = catalog.Supports.Values
             .OrderBy(s => s.Id, StringComparer.Ordinal)
-            .Select(s => new CatalogSupportDto(s.Id, Loc.Key(s.Name), s.RequiredTags, s.ExcludedTags))
+            .Select(s => new CatalogSupportDto(s.Id, Loc.Key(s.Name), s.RequiredTags, s.ExcludedTags, s.Name, s.Description))
             .ToList();
 
         var passives = catalog.PassiveNodes.Values
@@ -162,7 +166,9 @@ public static class CatalogEndpoints
                 p.AlternativeNodes,
                 p.IsKeystone,
                 p.UiX,
-                p.UiY))
+                p.UiY,
+                p.Name,
+                p.Description))
             .ToList();
 
         var fishbone = catalog.FishboneNodes.Values
@@ -182,7 +188,9 @@ public static class CatalogEndpoints
                 f.AddedPiercePerRank,
                 f.AreaRadiusBonusPerRank,
                 f.CooldownReductionPerRank,
-                f.ConvertedDamageType?.ToString()))
+                f.ConvertedDamageType?.ToString(),
+                $"loc.fb.{f.Id.ToLowerInvariant()}.name",
+                $"loc.fb.{f.Id.ToLowerInvariant()}.desc"))
             .ToList();
 
         var components = catalog.Components.Values
@@ -192,7 +200,9 @@ public static class CatalogEndpoints
                 Loc.Key(c.Name),
                 c.ApplicableSlots.Select(s => s.ToString()).ToList(),
                 c.Description,
-                c.TargetCoreSkillIds))
+                c.TargetCoreSkillIds,
+                $"loc.cmp.{c.Id.ToLowerInvariant()}.name",
+                $"loc.cmp.{c.Id.ToLowerInvariant()}.desc"))
             .ToList();
 
         var canonicalDefs = catalog.Currencies.Count > 0
@@ -203,21 +213,25 @@ public static class CatalogEndpoints
             .Select(c => new CatalogCanonicalCurrencyDto(
                 c.Id,
                 c.DisplayName,
-                c.LegacyOrbType?.ToString() ?? c.Id,
+                ResolveCurrencyIconId(c),
                 c.LegacyOrbType?.ToString(),
                 c.LegacyOrbType.HasValue,
                 burnFee,
                 c.SubunitValue,
-                c.IsPrimaryTradeUnit))
+                c.IsPrimaryTradeUnit,
+                $"loc.cur.{c.Id.ToLowerInvariant()}.name",
+                $"loc.cur.{c.Id.ToLowerInvariant()}.desc"))
             .ToList();
 
-        IReadOnlyList<NpcDefinition> npcs = catalog.Npcs.Count > 0
-            ? catalog.SortedNpcs.ToList()
-            : NpcCatalog.DefaultNpcs;
+        IReadOnlyList<NpcDefinition> npcs = (catalog.Npcs.Count > 0
+            ? catalog.SortedNpcs
+            : NpcCatalog.DefaultNpcs)
+            .Select(EnrichNpcLocKeys)
+            .ToList();
 
         var quests = catalog.Quests.Values
             .OrderBy(q => q.Id, StringComparer.Ordinal)
-            .Select(q => new CatalogQuestDto(q.Id, q.ActId, q.Category.ToString(), Loc.Key(q.TitleKey), q.GiverNpcId, q.TurnInNpcId))
+            .Select(q => new CatalogQuestDto(q.Id, q.ActId, q.Category.ToString(), Loc.Key(q.TitleKey), q.GiverNpcId, q.TurnInNpcId, q.TitleKey))
             .ToList();
 
         var loreEntries = catalog.LoreEntries.Values
@@ -229,7 +243,13 @@ public static class CatalogEndpoints
         var achievements = catalog.Achievements.Values
             .OrderBy(a => a.Id, StringComparer.Ordinal)
             .Select(a => new CatalogAchievementDto(
-                a.Id, Loc.Key(a.NameKey), a.NameKey, Loc.Key(a.DescriptionKey), a.DescriptionKey, a.Category.ToString(), a.Hidden, Loc.Key(a.RewardTextKey)))
+                a.Id, Loc.Key(a.NameKey), a.NameKey, Loc.Key(a.DescriptionKey), a.DescriptionKey, a.Category.ToString(), a.Hidden, Loc.Key(a.RewardTextKey), a.RewardTextKey))
+            .ToList();
+
+        var acts = catalog.Acts.Values
+            .OrderBy(a => a.Order)
+            .Select(a => new CatalogActDto(
+                a.Id, a.Order, Loc.Key(a.TitleKey), a.TitleKey, Loc.Key(a.FlavorKey), a.FlavorKey, a.AreaIds))
             .ToList();
 
         var monsters = catalog.GetCombinedMonsters().Values
@@ -270,6 +290,36 @@ public static class CatalogEndpoints
             achievements,
             monsters,
             crucibleRecipes,
-            ContentHash: string.IsNullOrEmpty(catalog.ContentHash) ? catalog.ComputeContentHash() : catalog.ContentHash);
+            ContentHash: string.IsNullOrEmpty(catalog.ContentHash) ? catalog.ComputeContentHash() : catalog.ContentHash,
+            Acts: acts);
+    }
+
+    internal static string ResolveCurrencyIconId(CanonicalCurrencyDef currency)
+    {
+        if (currency.LegacyOrbType.HasValue)
+            return currency.LegacyOrbType.Value.ToString();
+        return currency.Id switch
+        {
+            FlameCrystalEconomy.IdFlameDust => "FlameDust",
+            FlameCrystalEconomy.IdFlameSand => "FlameSand",
+            FlameCrystalEconomy.IdFlameCrystal => "FlameCrystal",
+            FlameCrystalEconomy.IdSovereignCore => "SovereignFlameCore",
+            _ => currency.Id
+        };
+    }
+
+    internal static NpcDefinition EnrichNpcLocKeys(NpcDefinition npc)
+    {
+        string idSlug = npc.Id.ToLowerInvariant();
+        string factionSlug = (npc.Faction ?? string.Empty).Trim().ToLowerInvariant().Replace(' ', '_');
+        return npc with
+        {
+            NameKey = npc.NameKey ?? $"loc.npc.{idSlug}.name",
+            TitleKey = npc.TitleKey ?? $"loc.npc.{idSlug}.title",
+            FactionKey = npc.FactionKey ?? (string.IsNullOrEmpty(factionSlug) ? null : $"loc.faction.{factionSlug}.name"),
+            Lines = npc.Lines
+                .Select(l => l.TextKey != null ? l : l with { TextKey = $"loc.npc.{idSlug}.line.{l.Id.ToLowerInvariant()}" })
+                .ToList()
+        };
     }
 }

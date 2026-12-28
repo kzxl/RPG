@@ -21,6 +21,93 @@ public sealed class EndpointAndHubGuardTests : IClassFixture<ApiTestFactory>
 {
     private readonly ApiTestFactory _factory;
 
+    [Fact]
+    public async Task MoveToBesideClosedCache_OnlyMovesHero()
+    {
+        var (client, auth) = await RegisterAsync("moveOnly");
+        using var disposable = client;
+        var created = (await (await client.PostAsJsonAsync("/api/v1/characters",
+            new CreateCharacterRequest("GroundWalker", "ARCANIST", SandboxLevel24: true)))
+            .Content.ReadFromJsonAsync<CharacterSummaryDto>())!;
+        var enter = (await (await client.PostAsJsonAsync("/api/v1/instances/enter", new EnterInstanceRequest(created.Id)))
+            .Content.ReadFromJsonAsync<EnterWorldResponse>())!;
+        var actor = _factory.Services.GetRequiredService<GameInstanceManager>().GetActorByCharacterId(created.Id)!;
+        await actor.ExecuteAsync(s => { s.Player.Position = new System.Numerics.Vector2(6, 2); return true; });
+        await using var hub = new HubConnectionBuilder().WithUrl(
+            $"http://localhost/hubs/game?access_token={Uri.EscapeDataString(auth.AccessToken)}",
+            o => o.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler()).Build();
+        await hub.StartAsync();
+        await hub.InvokeAsync("JoinInstance", enter.InstanceId);
+        await hub.InvokeAsync("MoveTo", enter.InstanceId, 8f, 2f);
+        await Task.Delay(350);
+        await actor.ExecuteAsync(s => {
+            Assert.False(s.IntroSupplyCacheOpened);
+            Assert.True(s.Player.Position.X > 6.1f);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task InteractObject_SupplyCacheInFieldZone_CreditsQuestAndXpOnceAcrossInstances()
+    {
+        var (client, auth) = await RegisterAsync("cacheZone");
+        using var disposable = client;
+        var created = (await (await client.PostAsJsonAsync("/api/v1/characters",
+            new CreateCharacterRequest("CacheRunner", "ASHWALKER_MALE", SandboxLevel24: false)))
+            .Content.ReadFromJsonAsync<CharacterSummaryDto>())!;
+        var enter = (await (await client.PostAsJsonAsync("/api/v1/instances/enter", new EnterInstanceRequest(created.Id)))
+            .Content.ReadFromJsonAsync<EnterWorldResponse>())!;
+
+        var mgr = _factory.Services.GetRequiredService<GameInstanceManager>();
+        var actor = mgr.GetActorByCharacterId(created.Id)!;
+        Assert.NotNull(actor.ActiveFieldZoneId);
+
+        long xpBefore = await actor.ExecuteAsync(s =>
+        {
+            s.Player.Position = new System.Numerics.Vector2(6f, 2f);
+            return s.Progression.ExperienceTotal;
+        });
+
+        await using var hub = new HubConnectionBuilder().WithUrl(
+            $"http://localhost/hubs/game?access_token={Uri.EscapeDataString(auth.AccessToken)}",
+            o => o.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler()).Build();
+        await hub.StartAsync();
+        await hub.InvokeAsync("JoinInstance", enter.InstanceId);
+
+        await hub.InvokeAsync("InteractObject", enter.InstanceId, "AR01_CACHE");
+
+        await actor.ExecuteAsync(s =>
+        {
+            Assert.Equal(1, s.Quests.States["QST_PROLOGUE_01"].ObjectiveCounts.GetValueOrDefault("OBJ_PRO_CACHE", 0));
+            Assert.Contains("LRE013", s.UnlockedLoreIds);
+            Assert.Equal(xpBefore + 60, s.Progression.ExperienceTotal);
+            return true;
+        });
+        if (!actor.IsDirty)
+        {
+            var persistence = _factory.Services.GetRequiredService<CharacterPersistenceService>();
+            var saved = await persistence.LoadCharacterAsync(auth.User.Id, created.Id);
+            Assert.True(saved.Success && saved.Value != null);
+            Assert.Equal(xpBefore + 60, saved.Value!.SaveModel.ExperienceTotal);
+        }
+
+        // Create a fresh AR01 zone instance and open the cache again: loot drops in the new zone, but no second XP/quest credit.
+        var newInstRes = await client.PostAsJsonAsync(
+            $"/api/v1/instances/{enter.InstanceId}/world/new-instance",
+            new NewMapInstanceRequest("AR01", 1));
+        Assert.Equal(HttpStatusCode.OK, newInstRes.StatusCode);
+
+        await actor.ExecuteAsync(s => { s.Player.Position = new System.Numerics.Vector2(6f, 2f); return true; });
+        await hub.InvokeAsync("InteractObject", enter.InstanceId, "AR01_CACHE");
+
+        await actor.ExecuteAsync(s =>
+        {
+            Assert.Equal(1, s.Quests.States["QST_PROLOGUE_01"].ObjectiveCounts.GetValueOrDefault("OBJ_PRO_CACHE", 0));
+            Assert.Equal(xpBefore + 60, s.Progression.ExperienceTotal);
+            return true;
+        });
+    }
+
     public EndpointAndHubGuardTests(ApiTestFactory factory)
     {
         _factory = factory;
@@ -246,5 +333,13 @@ public sealed class EndpointAndHubGuardTests : IClassFixture<ApiTestFactory>
         var ex = await Assert.ThrowsAsync<HubException>(() => hub.InvokeAsync("SendChat", enter.InstanceId, "msg 6", "Channel"));
         Assert.Contains("rate limit", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(guard.GetMetrics().RateLimitedCalls >= rateLimitBefore + 1);
+    }
+
+    [Fact]
+    public void SignalRHubOptions_ConfigureClientTimeoutAboveBrowserBackgroundTimerThrottle()
+    {
+        var opts = _factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HubOptions>>().Value;
+        Assert.Equal(TimeSpan.FromSeconds(15), opts.KeepAliveInterval);
+        Assert.Equal(TimeSpan.FromSeconds(90), opts.ClientTimeoutInterval);
     }
 }
