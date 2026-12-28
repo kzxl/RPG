@@ -2,17 +2,22 @@ import type { MapTerrainSnapshot, NpcDto, Vec2Dto, WorldTickSnapshot } from "../
 import { t, type UiLang } from "../i18n/uiText";
 import { getGameSettings, type GameSettings } from "./gameSettings";
 import { flushWorldUiOverlay, renderEntityLayer } from "./render/entityLayer";
-import { renderLightingLayer } from "./render/lightingLayer";
+import { renderLightingLayer, renderTownFloorPreShade } from "./render/lightingLayer";
 import {
+  CAMERA_LOOK_AHEAD_METERS,
   ISO_HALF_H,
   ISO_HALF_W,
+  addCameraKick,
   createRenderState,
   decodeBase64Bytes,
   getCameraCenter,
+  isReducedMotionPreferred,
   predictPlayerPosition,
   pickAt,
   refreshHover,
   screenToWorld,
+  stepCameraKick,
+  stepCameraLookAhead,
   worldToScreen,
   type PickBox,
   type RenderState,
@@ -93,6 +98,20 @@ export function renderArena(
     state.lastSeed = terrain.areaSeed;
     state.smoothPlayer = { ...tick.player.position };
     state.smoothCamera = { ...tick.player.position };
+    state.lookAhead.x = 0;
+    state.lookAhead.y = 0;
+    state.lookAheadVel.x = 0;
+    state.lookAheadVel.y = 0;
+    state.kickX = 0;
+    state.kickY = 0;
+    state.kickVelX = 0;
+    state.kickVelY = 0;
+    state.kickActiveTimer = 0;
+    state.moveMarkerPos = null;
+    state.moveMarkerAge = 1;
+    state.lastMoveTarget = null;
+    state.lastMarkerElapsed = null;
+    state.lastPlayerHealth = tick.player.health;
     state.lastTickRef = tick;
     state.lastTickTimeMs = performance.now();
     state.smoothMonsters.clear();
@@ -144,9 +163,27 @@ export function renderArena(
     state.smoothPlayer.y += (predicted.y - state.smoothPlayer.y) * playerAlpha;
   }
 
-  let camTargetX = state.smoothPlayer.x;
-  let camTargetY = state.smoothPlayer.y;
-  if (settings.cursorLookAhead > 0 && state.pointerScreen) {
+  const reducedMotion = isReducedMotionPreferred();
+  const instantCamera = settings.cameraSmoothing === "instant";
+  const lookAheadDisabled = instantCamera || reducedMotion;
+  let laTargetX = 0;
+  let laTargetY = 0;
+  if (!lookAheadDisabled && moveTarget && tick.player.isAlive) {
+    const dx = moveTarget.x - state.smoothPlayer.x;
+    const dy = moveTarget.y - state.smoothPlayer.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.12) {
+      const strength = CAMERA_LOOK_AHEAD_METERS * Math.min(1, dist / 1.2);
+      laTargetX = (dx / dist) * strength;
+      laTargetY = (dy / dist) * strength;
+    }
+  }
+  const laOmega = settings.cameraSmoothing === "cinematic" ? 4.2 : 6.5;
+  stepCameraLookAhead(state, laTargetX, laTargetY, dt, laOmega, lookAheadDisabled);
+
+  let camTargetX = state.smoothPlayer.x + state.lookAhead.x;
+  let camTargetY = state.smoothPlayer.y + state.lookAhead.y;
+  if (!lookAheadDisabled && settings.cursorLookAhead > 0 && state.pointerScreen) {
     const nx = (state.pointerScreen.x / Math.max(1, width)) * 2 - 1;
     const ny = (state.pointerScreen.y / Math.max(1, height)) * 2 - 1;
     const strength = settings.cursorLookAhead * 6.0;
@@ -154,7 +191,7 @@ export function renderArena(
     camTargetY += (ny - nx) * 0.5 * strength;
   }
 
-  if (!state.smoothCamera) {
+  if (!state.smoothCamera || instantCamera) {
     state.smoothCamera = { x: camTargetX, y: camTargetY };
   } else {
     state.smoothCamera.x += (camTargetX - state.smoothCamera.x) * camAlpha;
@@ -162,12 +199,44 @@ export function renderArena(
   }
 
   let critCount = 0;
-  for (const fn of tick.floatingNumbers) if (fn.isCritical && (fn.delaySeconds ?? 0) <= 0) critCount++;
-  // Unified screen shake: every shake source feeds SkillVfxSystem trauma (single camera offset below).
+  let latestCritPos: Vec2Dto | null = null;
+  for (let i = 0; i < tick.floatingNumbers.length; i++) {
+    const fn = tick.floatingNumbers[i];
+    if (fn.isCritical && (fn.delaySeconds ?? 0) <= 0) {
+      critCount++;
+      latestCritPos = fn.position;
+    }
+  }
+  // Directional camera kick along hit vector on crits and boss hits (state.vfx.addTrauma stays usable for other callers).
   if (critCount > state.lastCritCount && settings.screenShake > 0) {
-    state.vfx.addTrauma(0.32);
+    const p = state.smoothPlayer;
+    let dx = latestCritPos ? latestCritPos.x - p.x : 1;
+    let dy = latestCritPos ? latestCritPos.y - p.y : 0;
+    if (Math.hypot(dx, dy) < 1e-3) { dx = 1; dy = 0; }
+    addCameraKick(state, dx - dy, (dx + dy) * pitch, 9.5);
   }
   state.lastCritCount = critCount;
+
+  if (state.lastPlayerHealth !== null && tick.player.health < state.lastPlayerHealth - 0.5 && settings.screenShake > 0) {
+    let nearestBoss: Vec2Dto | null = null;
+    let nearestSq = Infinity;
+    const p = state.smoothPlayer;
+    for (let i = 0; i < tick.monsters.length; i++) {
+      const m = tick.monsters[i];
+      if (m.kind !== "Boss" || m.health <= 0) continue;
+      const mp = state.smoothMonsters.get(m.id) ?? m.position;
+      const dSq = (p.x - mp.x) * (p.x - mp.x) + (p.y - mp.y) * (p.y - mp.y);
+      if (dSq < nearestSq) { nearestSq = dSq; nearestBoss = mp; }
+    }
+    if (nearestBoss) {
+      const dx = p.x - nearestBoss.x;
+      const dy = p.y - nearestBoss.y;
+      addCameraKick(state, dx - dy, (dx + dy) * pitch, 11.5);
+    }
+  }
+  state.lastPlayerHealth = tick.player.health;
+  stepCameraKick(state, dt);
+
   // Legacy timer kept decaying for compatibility; it no longer drives a separate camera jitter.
   if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   const cam: Vec2Dto = getCameraCenter(state, tick);
@@ -212,13 +281,16 @@ export function renderArena(
     if (!otherIds.has(id)) state.smoothOthers.delete(id);
   }
 
-  const vfxShakeX = state.vfx.shake.x * settings.screenShake;
-  const vfxShakeY = state.vfx.shake.y * settings.screenShake;
+  const shakeScale = reducedMotion ? 0 : settings.screenShake;
+  const traumaWeight = state.kickActiveTimer > 0 ? 0 : 1;
+  const vfxShakeX = (state.kickX + state.vfx.shake.x * traumaWeight) * shakeScale;
+  const vfxShakeY = (state.kickY + state.vfx.shake.y * traumaWeight) * shakeScale;
   state.pickOffset = { x: vfxShakeX, y: vfxShakeY };
   ctx.save();
   ctx.translate(vfxShakeX, vfxShakeY);
   renderTerrainLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, halfW, halfH, pal, tilesetKey, npcs, w2s, lang);
   renderClientDecor(ctx,width,height,elapsed,terrain,state.decodedTiles,cam,zoom,w2s);
+  renderTownFloorPreShade(ctx, width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
   const toScreen = (p: Vec2Dto) => w2s(p, cam);
   pixelFx.loop("portal", settings.vfxLevel !== "low" && tick.isExitUnlocked ? terrain.exitPortalPosition : null);
   pixelFx.update(dt);
@@ -227,7 +299,13 @@ export function renderArena(
   renderEntityLayer(ctx, width, height, simDt, elapsed, tick, state, settings, cam, halfW, halfH, pal, npcs, npcQuestMarkers, w2s, terrain, true, lang);
   pixelFx.draw(ctx, toScreen, zoom, "overlay");
   renderLightingLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
-  renderAtmosphereLayer(ctx, width, height, elapsed, terrain, settings, cam, suppressCanvasMotes ? { suppressMotes: true } : undefined);
+  renderAtmosphereLayer(ctx, width, height, elapsed, terrain, settings, cam, {
+    suppressMotes: suppressCanvasMotes,
+    tiles: state.decodedTiles,
+    halfW,
+    halfH,
+    w2s,
+  });
   // Deferred World-UI (x-ray, HP bars, names, cast bars, damage numbers) stays unaffected by lighting/vignette.
   if (uiOverlayCtx) {
     uiOverlayCtx.clearRect(0, 0, width, height);

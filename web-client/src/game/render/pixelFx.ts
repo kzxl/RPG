@@ -1,4 +1,6 @@
 import type { Vec2Dto } from "../../api/types";
+import { getPaintedFxSheet } from "../assetLoader";
+import { selectPaintedFrame } from "../skillVfx";
 import {
   clearFrame,
   composite,
@@ -9,43 +11,51 @@ import {
   type PixelFxModule,
 } from "../../vendor/pixelfx/core/index.js";
 import * as portal from "../../vendor/pixelfx/fx/arcane/portal.js";
-import * as critHit from "../../vendor/pixelfx/fx/impacts/crit-hit.js";
 
-interface Instance {
+export const PORTAL_LOOP_FPS = 10;
+
+interface FallbackPortalInstance {
   fx: PixelFxInstance;
   mod: PixelFxModule;
   frame: PixelFrame;
   image: ImageData;
   canvas: HTMLCanvasElement;
-  world: Vec2Dto;
 }
 
-const MAX_ONE_SHOTS = 6;
+interface PortalLoop {
+  world: Vec2Dto;
+  elapsed: number;
+  fallback: FallbackPortalInstance | null;
+}
 
-/** pixelfx effects rendered at native pixel size into offscreen canvases, blitted with nearest-neighbour. */
+/**
+ * World fixture loop VFX: renders the painted 4x2 additive cross-faded FX_PORTAL loop from
+ * `/assets/vfx/fx/FX_PORTAL.webp` (via `spriteSheetRegistry` / `getPaintedFxSheet`), falling back
+ * to the legacy pixel-art portal only while the painted sheet is missing/unloaded.
+ * Pixel-art crit bursts are removed (replaced by painted FX_HIT in SkillVfxSystem).
+ */
 class PixelFxLayer {
-  private oneShots: Instance[] = [];
-  private loops = new Map<string, Instance>();
+  private loops = new Map<string, PortalLoop>();
 
-  private make(mod: PixelFxModule, world: Vec2Dto, opts: Record<string, unknown> = {}): Instance {
+  private makeFallback(mod: PixelFxModule): FallbackPortalInstance | null {
+    if (typeof document === "undefined" || typeof ImageData === "undefined") return null;
     const [w, h] = mod.meta.size;
     const [ox, oy] = mod.meta.origin;
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     return {
-      fx: createFx(mod, { ...opts, x: ox, y: oy }),
+      fx: createFx(mod, { x: ox, y: oy }),
       mod,
       frame: createFrame(w, h),
       image: new ImageData(w, h),
       canvas,
-      world: { ...world },
     };
   }
 
-  crit(world: Vec2Dto, aimRight: boolean): void {
-    if (this.oneShots.length >= MAX_ONE_SHOTS) this.oneShots.shift();
-    this.oneShots.push(this.make(critHit, world, { flip: !aimRight, seed: Math.floor(Math.random() * 1000) }));
+  /** No-op: pixel-art crit burst removed; painted FX_HIT handles crits in SkillVfxSystem. */
+  crit(_world: Vec2Dto, _aimRight: boolean): void {
+    // Intentionally empty (kept for caller compatibility with SkillVfxSystem).
   }
 
   /** Keeps a looping effect alive at `world` while called each frame with a position; `null` removes it. */
@@ -56,39 +66,71 @@ class PixelFxLayer {
       return;
     }
     if (cur && Math.hypot(cur.world.x - world.x, cur.world.y - world.y) < 0.01) return;
-    this.loops.set(key, this.make(portal, world));
+    this.loops.set(key, { world: { ...world }, elapsed: 0, fallback: null });
   }
 
   reset(): void {
-    this.oneShots = [];
     this.loops.clear();
   }
 
   update(dt: number): void {
-    for (const i of this.oneShots) i.fx.update(dt);
-    this.oneShots = this.oneShots.filter((i) => i.fx.t < i.mod.meta.duration);
-    for (const i of this.loops.values()) i.fx.update(dt);
+    for (const loop of this.loops.values()) {
+      loop.elapsed += dt;
+      if (loop.fallback) loop.fallback.fx.update(dt);
+    }
   }
 
-  /** `ground` = looping world fixtures (drawn under actors), `overlay` = one-shot hits (drawn on top). */
+  /** `ground` = looping world portal (drawn under actors), `overlay` = no-op (pixel crit burst removed). */
   draw(ctx: CanvasRenderingContext2D, w2s: (p: Vec2Dto) => Vec2Dto, zoom: number, layer: "ground" | "overlay"): void {
-    const list = layer === "ground" ? [...this.loops.values()] : this.oneShots;
-    if (list.length === 0) return;
-    const scale = Math.max(1, Math.round(zoom));
-    const prev = ctx.imageSmoothingEnabled;
-    ctx.imageSmoothingEnabled = false;
-    for (const i of list) {
-      clearFrame(i.frame);
-      i.fx.draw(i.frame, "back");
-      i.fx.draw(i.frame, "front");
-      composite(i.frame, i.image.data, null);
-      i.canvas.getContext("2d")!.putImageData(i.image, 0, 0);
-      const [w, h] = i.mod.meta.size;
-      const [ox, oy] = i.mod.meta.origin;
-      const pt = w2s(i.world);
-      ctx.drawImage(i.canvas, Math.round(pt.x - ox * scale), Math.round(pt.y - oy * scale), w * scale, h * scale);
+    if (layer !== "ground" || this.loops.size === 0) return;
+
+    const painted = getPaintedFxSheet("FX_PORTAL");
+    for (const loop of this.loops.values()) {
+      const pt = w2s(loop.world);
+      if (painted && painted.cells.length > 0 && typeof ctx.drawImage === "function") {
+        const frames = painted.cells.length;
+        const cycleProgress = (loop.elapsed * PORTAL_LOOP_FPS) / frames;
+        const { index0, index1, weight0, weight1 } = selectPaintedFrame(cycleProgress, frames, true);
+        const entry = painted.entry;
+        const aspect = entry.frameHeight / Math.max(1, entry.frameWidth);
+        const drawW = 92 * zoom;
+        const drawH = drawW * aspect;
+        const dx = pt.x - drawW * entry.anchor.x;
+        const dy = pt.y - drawH * entry.anchor.y - 6 * zoom;
+        const cellA = painted.cells[index0];
+        const cellB = painted.cells[index1];
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalCompositeOperation = entry.blendMode;
+        if (weight0 > 0.01) {
+          ctx.globalAlpha = 0.92 * weight0;
+          ctx.drawImage(cellA.source, cellA.sx, cellA.sy, cellA.sw, cellA.sh, dx, dy, drawW, drawH);
+        }
+        if (weight1 > 0.01) {
+          ctx.globalAlpha = 0.92 * weight1;
+          ctx.drawImage(cellB.source, cellB.sx, cellB.sy, cellB.sw, cellB.sh, dx, dy, drawW, drawH);
+        }
+        ctx.restore();
+        continue;
+      }
+
+      // Fallback to existing pixel-art portal only while FX_PORTAL.webp is missing/loading.
+      if (!loop.fallback) loop.fallback = this.makeFallback(portal);
+      const fb = loop.fallback;
+      if (!fb) continue;
+      const scale = Math.max(1, Math.round(zoom));
+      const prev = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      clearFrame(fb.frame);
+      fb.fx.draw(fb.frame, "back");
+      fb.fx.draw(fb.frame, "front");
+      composite(fb.frame, fb.image.data, null);
+      fb.canvas.getContext("2d")?.putImageData(fb.image, 0, 0);
+      const [w, h] = fb.mod.meta.size;
+      const [ox, oy] = fb.mod.meta.origin;
+      ctx.drawImage(fb.canvas, Math.round(pt.x - ox * scale), Math.round(pt.y - oy * scale), w * scale, h * scale);
+      ctx.imageSmoothingEnabled = prev;
     }
-    ctx.imageSmoothingEnabled = prev;
   }
 }
 

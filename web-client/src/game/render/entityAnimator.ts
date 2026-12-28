@@ -34,6 +34,20 @@ export interface ActorAnim {
   /** Body lean in radians, driven by a damped spring so starts, stops and turns overshoot and settle. */
   lean: number;
   leanVel: number;
+  /** Smoothed hero run lean (up to ~0.09 rad) along the screen-space heading. */
+  heroLean: number;
+  /** Last normalized screen-space run direction for sharp-turn and hard-stop skid detection. */
+  moveDirX: number;
+  moveDirY: number;
+  wasMoving: boolean;
+  /** 1 -> 0 squash pulse when starting to move or pivoting sharply. */
+  startSquashT: number;
+  /** 1 -> 0 settle squash when coming to a stop. */
+  stopSettleT: number;
+  skidCooldown: number;
+  skidPending: boolean;
+  skidDirX: number;
+  skidDirY: number;
   /** Per-actor gait tempo multiplier so a pack does not march in lockstep. */
   tempo: number;
   walkPhase: number;
@@ -147,6 +161,8 @@ export class EntityAnimator {
       for (let i = 0; i < id.length; i++) seed = (seed * 31 + id.charCodeAt(i)) % 6283;
       a = {
         prev: { ...pos }, speed: 0, accel: 0, facing: 1, turnT: 0, headingX: 0, lean: 0, leanVel: 0,
+        heroLean: 0, moveDirX: 0, moveDirY: 0, wasMoving: false, startSquashT: 0, stopSettleT: 0,
+        skidCooldown: 0, skidPending: false, skidDirX: 0, skidDirY: 0,
         tempo: 0.88 + (seed % 100) / 400, distance: 0, skillRelease: false, walkPhase: (seed % 100) / 100, lastFootStep: 0, lastHealth: health,
         hitT: 0, hitDir: { x: -1, y: 0 }, pendingHitDelay: 0, pendingHitDir: { x: -1, y: 0 }, lastAi: "", windup: false,
         attackT: 0, attackSeconds: MONSTER_ATTACK_SECONDS, attackDir: { x: 1, y: 0 },
@@ -168,7 +184,8 @@ export class EntityAnimator {
       if (next !== a.facing && a.speed > 0.5) a.turnT = 1;
       a.facing = next;
     }
-    const screenLen = Math.hypot(sx, (dx + dy) * 0.5);
+    const sy = (dx + dy) * 0.5;
+    const screenLen = Math.hypot(sx, sy);
     const targetHeading = screenLen > 1e-5 && a.speed > 0.35 ? sx / screenLen : 0;
     a.headingX += (targetHeading - a.headingX) * (1 - Math.exp(-10 * dt));
     if (step < 3) a.distance += step;
@@ -179,7 +196,41 @@ export class EntityAnimator {
     const leanTarget = a.headingX * 0.13 * gait + Math.max(-0.12, Math.min(0.12, a.accel / 160)) * a.facing;
     a.leanVel += ((leanTarget - a.lean) * 110 - a.leanVel * 13) * dt;
     a.lean += a.leanVel * dt;
+    a.heroLean += (a.headingX * 0.09 * gait - a.heroLean) * (1 - Math.exp(-10 * dt));
     a.turnT = Math.max(0, a.turnT - dt / 0.18);
+
+    // Ease-in/out squash/settle and sharp-turn / hard-stop skid detection.
+    a.startSquashT = Math.max(0, a.startSquashT - dt / 0.18);
+    a.stopSettleT = Math.max(0, a.stopSettleT - dt / 0.22);
+    a.skidCooldown = Math.max(0, a.skidCooldown - dt);
+    const movingNow = instSpeed > 0.45 && step < 3;
+    if (movingNow && screenLen > 1e-5) {
+      const curDirX = sx / screenLen;
+      const curDirY = sy / screenLen;
+      if (!a.wasMoving) {
+        a.startSquashT = 1;
+      } else if (a.speed > 1.8 && (a.moveDirX !== 0 || a.moveDirY !== 0)) {
+        const dot = curDirX * a.moveDirX + curDirY * a.moveDirY;
+        if (dot < 0.25 && a.skidCooldown <= 0) {
+          a.skidPending = true;
+          a.skidDirX = a.moveDirX;
+          a.skidDirY = a.moveDirY;
+          a.skidCooldown = 0.22;
+          a.startSquashT = Math.max(a.startSquashT, 0.75);
+        }
+      }
+      a.moveDirX = curDirX;
+      a.moveDirY = curDirY;
+    } else if (a.wasMoving) {
+      a.stopSettleT = prevSpeed > 2.0 ? 1 : 0.65;
+      if (prevSpeed > 2.0 && a.skidCooldown <= 0 && (a.moveDirX !== 0 || a.moveDirY !== 0)) {
+        a.skidPending = true;
+        a.skidDirX = a.moveDirX;
+        a.skidDirY = a.moveDirY;
+        a.skidCooldown = 0.22;
+      }
+    }
+    a.wasMoving = movingNow;
 
     a.hitT = Math.max(0, a.hitT - dt / HIT_SECONDS);
     if (a.pendingHitDelay > 0) {
@@ -226,6 +277,15 @@ export class EntityAnimator {
     if (step === a.lastFootStep) return false;
     a.lastFootStep = step;
     return a.speed > 0.6;
+  }
+
+  /** Consumes a pending skid event (hard stop or sharp turn), populating `out` with screen-space momentum direction. */
+  takeSkid(a: ActorAnim, out: Vec2Dto): boolean {
+    if (!a.skidPending) return false;
+    a.skidPending = false;
+    out.x = a.skidDirX;
+    out.y = a.skidDirY;
+    return true;
   }
 
   startAttack(a: ActorAnim, from: Vec2Dto, target: Vec2Dto | null, seconds: number): void {
@@ -322,6 +382,17 @@ export function computePose(a: ActorAnim, elapsed: number, zoom: number, amp = 1
   }
 
   p.rot += a.lean * Math.max(0.6, amp);
+
+  if (a.startSquashT > 0) {
+    const k = Math.sin(a.startSquashT * Math.PI);
+    p.sy *= 1 - 0.075 * k;
+    p.sx *= 1 + 0.065 * k;
+  }
+  if (a.stopSettleT > 0) {
+    const k = Math.sin(a.stopSettleT * Math.PI) * a.stopSettleT;
+    p.sy *= 1 - 0.065 * k;
+    p.sx *= 1 + 0.055 * k;
+  }
 
   if (a.turnT > 0) {
     const k = Math.sin(a.turnT * Math.PI);
@@ -448,9 +519,23 @@ export function drawPosedSprite(
   ctx.restore();
 }
 
-export function sheetPose(a: ActorAnim, elapsed: number, zoom: number, longAction = false): Pose {
+export function sheetPose(a: ActorAnim, elapsed: number, zoom: number, longAction = false, isHero = false): Pose {
   const p = neutralPose();
-  p.rot = Math.max(-0.04, Math.min(0.04, a.lean));
+  if (isHero) {
+    p.rot = Math.max(-0.09, Math.min(0.09, a.heroLean));
+    if (a.startSquashT > 0) {
+      const k = Math.sin(a.startSquashT * Math.PI);
+      p.sy *= 1 - 0.07 * k;
+      p.sx *= 1 + 0.06 * k;
+    }
+    if (a.stopSettleT > 0) {
+      const k = Math.sin(a.stopSettleT * Math.PI) * a.stopSettleT;
+      p.sy *= 1 - 0.06 * k;
+      p.sx *= 1 + 0.05 * k;
+    }
+  } else {
+    p.rot = Math.max(-0.04, Math.min(0.04, a.lean));
+  }
   if (a.windup && !longAction) p.dx = Math.sin(elapsed * 45) * 0.6 * zoom;
   if (a.attackT > 0 && !longAction) {
     const k = Math.sin((1 - a.attackT) * Math.PI) * 5 * zoom;

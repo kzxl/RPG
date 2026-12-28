@@ -38,20 +38,23 @@ describe("gameSettings", () => {
     expect(seen.length).toBe(1);
   });
 
-  it("defaults camera zoom to 1.4 and clamps to 0.7 through 2.0", async () => {
+  it("defaults camera zoom to 1.65 and clamps to 0.7 through 2.0", async () => {
     const mod = await import("../game/gameSettings");
-    expect(mod.getGameSettings().cameraZoom).toBe(1.4);
+    expect(mod.getGameSettings().cameraZoom).toBe(1.65);
     expect(mod.updateGameSettings({ cameraZoom: -1 }).cameraZoom).toBe(0.7);
     expect(mod.updateGameSettings({ cameraZoom: 99 }).cameraZoom).toBe(2.0);
-    expect(mod.updateGameSettings({ cameraZoom: Number.NaN }).cameraZoom).toBe(1.4);
+    expect(mod.updateGameSettings({ cameraZoom: Number.NaN }).cameraZoom).toBe(1.65);
   });
 
   it.each([
-    [{ cameraZoom: 1.0 }, 1.4],
+    [{ cameraZoom: 1.0 }, 1.65],
     [{ cameraZoom: 1.06 }, 1.484],
     [{ cameraZoom: 2 }, 2.0],
-    [{}, 1.4],
+    [{}, 1.65],
+    [{ cameraZoom: 1.4, settingsVersion: 2 }, 1.65],
     [{ cameraZoom: 1.0, settingsVersion: 2 }, 1.0],
+    [{ cameraZoom: 1.85, settingsVersion: 2 }, 1.85],
+    [{ cameraZoom: 1.4, settingsVersion: 3 }, 1.4],
   ])("migrates saved zoom once across reloads and writes: %j", async (saved, expected) => {
     const stored = JSON.stringify(saved);
     localStorage.setItem("ashwalker_settings_v1", stored);
@@ -63,7 +66,7 @@ describe("gameSettings", () => {
     mod = await import("../game/gameSettings");
     expect(mod.getGameSettings().cameraZoom).toBeCloseTo(expected);
     mod.persistGameSettings();
-    expect(JSON.parse(localStorage.getItem("ashwalker_settings_v1")!).settingsVersion).toBe(2);
+    expect(JSON.parse(localStorage.getItem("ashwalker_settings_v1")!).settingsVersion).toBe(3);
     vi.resetModules();
     mod = await import("../game/gameSettings");
     expect(mod.getGameSettings().cameraZoom).toBeCloseTo(expected);

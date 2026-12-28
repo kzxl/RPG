@@ -1,7 +1,7 @@
 import type { EnterWorldResponse } from "../api/types";
-import { getAnimationUrl, getImageUrlForAsset, heroAnimationId, preloadImages } from "./assetLoader";
+import { getAllPaintedFxUrls, getAnimationUrl, getImageUrlForAsset, heroAnimationId, preloadImages } from "./assetLoader";
 import { resolveBiomeProfile } from "./render/biomeVisuals";
-import { getVfxSheetEntry, loadSheetsManifest } from "./render/spriteSheetRegistry";
+import { getVfxSheetEntry, loadPaintedFxManifest, loadSheetsManifest } from "./render/spriteSheetRegistry";
 import { defaultPreloadList, preloadAudio } from "./soundEngine";
 
 const SHARED_TILES = [
@@ -12,7 +12,10 @@ const SHARED_PROPS = ["PROP_WAYPOINT", "PROP_PORTAL_OPEN", "PROP_PORTAL_LOCKED"]
 
 /** Warms the image + audio caches for the area being entered; reports 0..1 progress. */
 export async function preloadWorld(session: EnterWorldResponse, onProgress: (fraction: number) => void): Promise<void> {
-  await loadSheetsManifest().catch(() => undefined);
+  await Promise.all([
+    loadSheetsManifest().catch(() => undefined),
+    loadPaintedFxManifest().catch(() => undefined),
+  ]);
   const { mapTerrain, worldTick } = session;
   const biomeKey = resolveBiomeProfile(mapTerrain.areaId, mapTerrain.tileset);
   const vfxEntry = getVfxSheetEntry("VFX_COMBAT");
@@ -24,6 +27,7 @@ export async function preloadWorld(session: EnterWorldResponse, onProgress: (fra
     ...SHARED_TILES.map((id) => getImageUrlForAsset("tileset", id)),
     ...SHARED_PROPS.map((id) => getImageUrlForAsset("prop", id)),
     ...(vfxEntry ? [vfxEntry.url] : []),
+    ...getAllPaintedFxUrls(),
     getAnimationUrl(heroAnimationId(worldTick.player.archetype)),
     ...worldTick.monsters.map((m) => getAnimationUrl(m.templateId)),
     ...worldTick.monsters.map((m) => getImageUrlForAsset("combatant", m.templateId)),

@@ -322,6 +322,25 @@ function getShadowBlobCanvas(): HTMLCanvasElement | null {
   return canvas;
 }
 
+const skirtBlobCache = new Map<string, HTMLCanvasElement>();
+function getSkirtBlobCanvas(tint: string): HTMLCanvasElement | null {
+  const hit = skirtBlobCache.get(tint);
+  if (hit) return hit;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const g = canvas.getContext("2d");
+  if (!g || typeof g.createRadialGradient !== "function") return null;
+  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+  grad.addColorStop(0, tint);
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  skirtBlobCache.set(tint, canvas);
+  return canvas;
+}
+
 /**
  * Draws a soft feathered ground-blend skirt under large props and landmarks so bases settle into the terrain.
  */
@@ -334,8 +353,18 @@ export function drawGroundSkirt(
   biome: BiomeProfileKey,
   alpha = 1
 ): void {
-  if (typeof ctx.createRadialGradient !== "function") return;
   const profile = BIOME_VISUAL_PROFILES[biome] ?? BIOME_VISUAL_PROFILES.fields;
+  if (typeof document !== "undefined" && typeof ctx.drawImage === "function") {
+    const sprite = getSkirtBlobCanvas(profile.tokens.skirtTint);
+    if (sprite) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sprite, footX - rx, footY - ry, rx * 2, ry * 2);
+      ctx.restore();
+      return;
+    }
+  }
+  if (typeof ctx.createRadialGradient !== "function") return;
   const maxR = Math.max(1, rx);
   ctx.save();
   ctx.globalAlpha = alpha;

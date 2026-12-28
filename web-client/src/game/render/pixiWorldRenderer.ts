@@ -33,7 +33,7 @@ const BIOME_COLOR_TINT: Record<BiomeProfileKey, { tint: number; contrast: number
   caldera: { tint: 0xff944d, contrast: 0.15, saturate: 0.14, brightness: 1.02, heatHaze: 2.6 },
   crypt: { tint: 0x6ec9b0, contrast: 0.14, saturate: -0.06, brightness: 0.97, heatHaze: 0 },
   spear_pass: { tint: 0xd4c6a8, contrast: 0.09, saturate: -0.06, brightness: 1.0, heatHaze: 0.6 },
-  hub: { tint: 0xf2cb74, contrast: 0.06, saturate: 0.05, brightness: 1.04, heatHaze: 0 },
+  hub: { tint: 0xf2c882, contrast: 0.08, saturate: 0.0, brightness: 1.0, heatHaze: 0 },
 };
 
 function createSoftGlowTexture(): Texture {

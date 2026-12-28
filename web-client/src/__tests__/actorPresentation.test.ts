@@ -102,7 +102,7 @@ it("keeps full procedural pose for stills, restrains sheet pose, and fades sheet
   expect((ctx.drawImage as ReturnType<typeof vi.fn>).mock.calls.length).toBe(drawsBefore);
 });
 
-it("places hero, other-player, and NPC name plates strictly below their foot-ring lower edge across zoom levels", () => {
+it("places hero, other-player, and NPC name labels strictly below their foot-ring lower edge with no black box across zoom levels", () => {
   vi.stubGlobal("Image", class { src = ""; onload = null; onerror = null; });
   for (const zoom of [0.8, 1.0, 1.6]) {
     const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
@@ -120,39 +120,36 @@ it("places hero, other-player, and NPC name plates strictly below their foot-rin
     state.smoothPlayer = { x: 2, y: 2 };
     const tick = {
       player: { id: "hero", name: "AshHero", archetype: "VANGUARD", level: 24, position: { x: 2, y: 2 }, health: 100, maxHealth: 100, isAlive: true },
-      otherPlayers: [{ characterId: "ally-1", name: "AllyOne", archetype: "ARCANIST", level: 12, position: { x: 20, y: 2 }, health: 80, maxHealth: 100, isAlive: true, inCombat: false }],
+      otherPlayers: [{ characterId: "ally-1", name: "AllyOne", archetype: "ARCANIST", level: 12, position: { x: 6, y: 2 }, health: 80, maxHealth: 100, isAlive: true, inCombat: false }],
       monsters: [],
       visualPings: [],
       floatingNumbers: [],
     } as unknown as WorldTickSnapshot;
-    const npcs: NpcDto[] = [{ id: "npc-1", name: "Forgemaster", title: "Smith", worldX: 40, worldY: 2, spriteId: "NPC_SMITH", faction: "Hearthfall", areaId: "AR04", role: "Vendor", lines: [] }];
-    const w2s = (pt: { x: number; y: number }) => ({ x: pt.x * 10, y: pt.y * 10 });
+    const npcs: NpcDto[] = [{ id: "npc-1", name: "Forgemaster", title: "Smith", worldX: 10, worldY: 2, spriteId: "NPC_SMITH", faction: "Hearthfall", areaId: "AR04", role: "Vendor", lines: [] }];
+    const w2s = (pt: { x: number; y: number }) => ({ x: pt.x * 40, y: pt.y * 10 });
 
     renderEntityLayer(ctx, 800, 600, 0.016, 1, tick, state, { ...DEFAULT_GAME_SETTINGS, cameraZoom: zoom }, { x: 0, y: 0 }, 32, 16, {} as Palette, npcs, undefined, w2s);
 
+    // No black name-plate boxes (height 17) are drawn for people or hero.
     const plateRects = rects.filter((r) => r.h === 17);
-    expect(plateRects).toHaveLength(3);
+    expect(plateRects).toHaveLength(0);
 
     const heroFootY = 20 + FOOT_OFFSET * zoom;
     const heroRingBottom = heroFootY + 20 * zoom * FOOT_ELLIPSE_RY_RATIO;
-    const heroPlate = plateRects.find((r) => Math.abs((r.x + r.w / 2) - 20) < 1)!;
-    expect(heroPlate.y).toBeCloseTo(namePlateTopY(heroFootY, 20 * zoom, zoom), 4);
-    expect(heroPlate.y).toBeGreaterThan(heroRingBottom);
+    const heroText = texts.filter((t) => t.text === "AshHero Lv.24").pop()!;
+    expect(heroText.y - 12).toBeCloseTo(namePlateTopY(heroFootY, 20 * zoom, zoom), 4);
+    expect(heroText.y - 12).toBeGreaterThan(heroRingBottom);
 
     const allyFootY = 20 + FOOT_OFFSET * zoom;
     const allyRingBottom = allyFootY + 18 * zoom * FOOT_ELLIPSE_RY_RATIO;
-    const allyPlate = plateRects.find((r) => Math.abs((r.x + r.w / 2) - 200) < 1)!;
-    expect(allyPlate.y).toBeCloseTo(namePlateTopY(allyFootY, 18 * zoom, zoom), 4);
-    expect(allyPlate.y).toBeGreaterThan(allyRingBottom);
+    const allyText = texts.filter((t) => t.text === "AllyOne Lv.12").pop()!;
+    expect(allyText.y - 12).toBeCloseTo(namePlateTopY(allyFootY, 18 * zoom, zoom), 4);
+    expect(allyText.y - 12).toBeGreaterThan(allyRingBottom);
 
     const npcFootY = 20 + FOOT_OFFSET * zoom;
     const npcRingBottom = npcFootY + 19 * zoom * FOOT_ELLIPSE_RY_RATIO;
-    const npcPlate = plateRects.find((r) => Math.abs((r.x + r.w / 2) - 400) < 1)!;
-    expect(npcPlate.y).toBeCloseTo(namePlateTopY(npcFootY, 19 * zoom, zoom), 4);
-    expect(npcPlate.y).toBeGreaterThan(npcRingBottom);
-
-    expect(texts.some((t) => t.text === "AshHero Lv.24")).toBe(true);
-    expect(texts.some((t) => t.text === "AllyOne Lv.12")).toBe(true);
-    expect(texts.some((t) => t.text === "Forgemaster")).toBe(true);
+    const npcText = texts.filter((t) => t.text === "Forgemaster").pop()!;
+    expect(npcText.y - 12).toBeCloseTo(namePlateTopY(npcFootY, 19 * zoom, zoom), 4);
+    expect(npcText.y - 12).toBeGreaterThan(npcRingBottom);
   }
 });

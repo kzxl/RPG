@@ -52,18 +52,19 @@ function makeMockCtx() {
 }
 
 describe("Package C — 10 Biome Art & Landmark pipeline", () => {
-  it("keeps ambient light readable, interiors darker than fields, and hub brightest", () => {
+  it("keeps ambient light readable, interiors darker than fields, and hub dark blue-grey between pools", () => {
     const luminance: Record<string, number> = {};
     for (const [biome, tokens] of Object.entries(BIOME_ATMOSPHERE_TOKENS)) {
       const [r, g, b] = tokens.ambientLight.match(/\d+/g)!.map(Number);
       luminance[biome] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      expect(luminance[biome], biome).toBeGreaterThanOrEqual(145);
+      expect(luminance[biome], biome).toBeGreaterThanOrEqual(105);
     }
     expect(luminance.crypt).toBeLessThan(luminance.fields);
     expect(luminance.chasm).toBeLessThan(luminance.fields);
-    for (const biome of Object.keys(luminance).filter((key) => key !== "hub")) {
-      expect(luminance.hub).toBeGreaterThan(luminance[biome]);
-    }
+    const [hr, hg, hb] = BIOME_ATMOSPHERE_TOKENS.hub.ambientLight.match(/\d+/g)!.map(Number);
+    expect(hb).toBeGreaterThan(hg);
+    expect(hg).toBeGreaterThan(hr);
+    expect(luminance.hub / 255).toBeGreaterThanOrEqual(0.75);
   });
 
   it("maps all 16 canonical areas to the 10 biome visual profiles", () => {

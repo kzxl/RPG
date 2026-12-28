@@ -8,6 +8,17 @@ import type { WorldLabel } from "./worldLabels";
 
 export const ISO_HALF_W = 32;
 export const ISO_HALF_H = 16;
+export const CAMERA_LOOK_AHEAD_METERS = 0.9;
+const MAX_CAMERA_KICK_PX = 14;
+
+export function isReducedMotionPreferred(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
 
 export interface ScreenRect {
   x: number;
@@ -54,6 +65,18 @@ export interface RenderState {
   lastSeed: number;
   smoothPlayer: Vec2Dto | null;
   smoothCamera: Vec2Dto | null;
+  lookAhead: Vec2Dto;
+  lookAheadVel: Vec2Dto;
+  kickX: number;
+  kickY: number;
+  kickVelX: number;
+  kickVelY: number;
+  kickActiveTimer: number;
+  moveMarkerPos: Vec2Dto | null;
+  moveMarkerAge: number;
+  lastMoveTarget: Vec2Dto | null;
+  lastMarkerElapsed: number | null;
+  lastPlayerHealth: number | null;
   lastTickRef: object | null;
   lastTickTimeMs: number;
   smoothMonsters: Map<string, Vec2Dto>;
@@ -94,6 +117,18 @@ export function createRenderState(): RenderState {
     lastSeed: -1,
     smoothPlayer: null,
     smoothCamera: null,
+    lookAhead: { x: 0, y: 0 },
+    lookAheadVel: { x: 0, y: 0 },
+    kickX: 0,
+    kickY: 0,
+    kickVelX: 0,
+    kickVelY: 0,
+    kickActiveTimer: 0,
+    moveMarkerPos: null,
+    moveMarkerAge: 1,
+    lastMoveTarget: null,
+    lastMarkerElapsed: null,
+    lastPlayerHealth: null,
     lastTickRef: null,
     lastTickTimeMs: 0,
     smoothMonsters: new Map(),
@@ -134,6 +169,97 @@ export function decodeBase64Bytes(b64: string): Uint8Array {
 
 export function getCameraCenter(state: RenderState, tick: WorldTickSnapshot | null): Vec2Dto {
   return state.smoothCamera ?? state.smoothPlayer ?? tick?.player.position ?? { x: 0, y: 0 };
+}
+
+/** Critically damped spring for camera run look-ahead: zero overshoot, cleanly returns to zero at rest. */
+export function stepCameraLookAhead(
+  state: Pick<RenderState, "lookAhead" | "lookAheadVel">,
+  targetX: number,
+  targetY: number,
+  dt: number,
+  omega = 6.5,
+  disabled = false
+): void {
+  if (disabled) {
+    state.lookAhead.x = 0;
+    state.lookAhead.y = 0;
+    state.lookAheadVel.x = 0;
+    state.lookAheadVel.y = 0;
+    return;
+  }
+  const h = Math.min(0.1, Math.max(0, dt));
+  if (h <= 0) return;
+  const exp = Math.exp(-omega * h);
+  const dx = state.lookAhead.x - targetX;
+  const tx = (state.lookAheadVel.x + omega * dx) * h;
+  state.lookAhead.x = targetX + (dx + tx) * exp;
+  state.lookAheadVel.x = (state.lookAheadVel.x - omega * tx) * exp;
+
+  const dy = state.lookAhead.y - targetY;
+  const ty = (state.lookAheadVel.y + omega * dy) * h;
+  state.lookAhead.y = targetY + (dy + ty) * exp;
+  state.lookAheadVel.y = (state.lookAheadVel.y - omega * ty) * exp;
+
+  if (
+    targetX === 0 &&
+    targetY === 0 &&
+    Math.hypot(state.lookAhead.x, state.lookAhead.y) < 1e-4 &&
+    Math.hypot(state.lookAheadVel.x, state.lookAheadVel.y) < 1e-3
+  ) {
+    state.lookAhead.x = 0;
+    state.lookAhead.y = 0;
+    state.lookAheadVel.x = 0;
+    state.lookAheadVel.y = 0;
+  }
+}
+
+/** Applies a directional screen-space camera punch along (dirX, dirY), clamped to MAX_CAMERA_KICK_PX. */
+export function addCameraKick(
+  state: Pick<RenderState, "kickX" | "kickY" | "kickVelX" | "kickVelY" | "kickActiveTimer">,
+  dirX: number,
+  dirY: number,
+  magnitudePx: number
+): void {
+  if (!(magnitudePx > 0)) return;
+  const len = Math.hypot(dirX, dirY);
+  const nx = len > 1e-4 ? dirX / len : 1;
+  const ny = len > 1e-4 ? dirY / len : 0;
+  state.kickX += nx * magnitudePx;
+  state.kickY += ny * magnitudePx;
+  const cur = Math.hypot(state.kickX, state.kickY);
+  if (cur > MAX_CAMERA_KICK_PX) {
+    const s = MAX_CAMERA_KICK_PX / cur;
+    state.kickX *= s;
+    state.kickY *= s;
+  }
+  state.kickVelX = nx * magnitudePx * 2.5;
+  state.kickVelY = ny * magnitudePx * 2.5;
+  state.kickActiveTimer = 0.24;
+}
+
+/** Critically damped settle for directional camera kick back to (0, 0). */
+export function stepCameraKick(
+  state: Pick<RenderState, "kickX" | "kickY" | "kickVelX" | "kickVelY" | "kickActiveTimer">,
+  dt: number
+): void {
+  const h = Math.min(0.1, Math.max(0, dt));
+  if (h <= 0) return;
+  if (state.kickActiveTimer > 0) state.kickActiveTimer = Math.max(0, state.kickActiveTimer - h);
+  if (state.kickX === 0 && state.kickY === 0 && state.kickVelX === 0 && state.kickVelY === 0) return;
+  const omega = 22;
+  const exp = Math.exp(-omega * h);
+  const tx = (state.kickVelX + omega * state.kickX) * h;
+  state.kickX = (state.kickX + tx) * exp;
+  state.kickVelX = (state.kickVelX - omega * tx) * exp;
+  const ty = (state.kickVelY + omega * state.kickY) * h;
+  state.kickY = (state.kickY + ty) * exp;
+  state.kickVelY = (state.kickVelY - omega * ty) * exp;
+  if (Math.hypot(state.kickX, state.kickY) < 0.05 && Math.hypot(state.kickVelX, state.kickVelY) < 0.2) {
+    state.kickX = 0;
+    state.kickY = 0;
+    state.kickVelX = 0;
+    state.kickVelY = 0;
+  }
 }
 
 export function worldToScreen(

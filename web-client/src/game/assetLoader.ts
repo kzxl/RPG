@@ -1,6 +1,13 @@
 import { sheetLevel, SHEET_FOOT_RATIO } from "./render/actorFrames";
 import type { SpriteSource } from "./render/entityAnimator";
-import { getAllRegisteredSheetUrls, getSheetEntry, getVfxSheetEntry } from "./render/spriteSheetRegistry";
+import {
+  getAllPaintedFxUrls,
+  getAllRegisteredSheetUrls,
+  getPaintedFxEntry,
+  getSheetEntry,
+  getVfxSheetEntry,
+  type PaintedFxSheetEntry,
+} from "./render/spriteSheetRegistry";
 type ImageEntry = {
   img: HTMLImageElement;
   loaded: boolean;
@@ -352,4 +359,79 @@ export function getHeroSheetImage(archetype: string): HTMLImageElement | null {
   return getOrLoadImage(`/assets/sprites/sheets/${spriteId}_SHEET.png`);
 }
 
-export { getAllRegisteredSheetUrls };
+export interface PaintedFxCell {
+  readonly source: CanvasImageSource;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sw: number;
+  readonly sh: number;
+}
+
+export interface PaintedFxCachedSheet {
+  readonly entry: PaintedFxSheetEntry;
+  readonly cells: readonly PaintedFxCell[];
+}
+
+const paintedFxCellCache = new WeakMap<HTMLImageElement, PaintedFxCachedSheet>();
+
+function buildPaintedFxCells(img: HTMLImageElement, entry: PaintedFxSheetEntry): PaintedFxCachedSheet {
+  const cols = Math.max(1, entry.cols);
+  const rows = Math.max(1, entry.rows);
+  const total = cols * rows;
+  const naturalW = img.naturalWidth > 0 ? img.naturalWidth : entry.frameWidth * cols;
+  const naturalH = img.naturalHeight > 0 ? img.naturalHeight : entry.frameHeight * rows;
+  const fw = Math.max(1, Math.floor(naturalW / cols));
+  const fh = Math.max(1, Math.floor(naturalH / rows));
+  const maxDim = entry.kind === "mark" ? 256 : 256;
+  const scale = Math.min(1, maxDim / Math.max(fw, fh));
+  const canSlice = typeof document !== "undefined" && typeof document.createElement === "function";
+
+  const cells: PaintedFxCell[] = new Array(total);
+  for (let i = 0; i < total; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const sx = c * fw;
+    const sy = r * fh;
+    let cached: PaintedFxCell | null = null;
+    if (canSlice) {
+      const cw = Math.max(1, Math.round(fw * scale));
+      const ch = Math.max(1, Math.round(fh * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext?.("2d");
+      if (ctx && typeof ctx.drawImage === "function") {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, sx, sy, fw, fh, 0, 0, cw, ch);
+        cached = { source: canvas, sx: 0, sy: 0, sw: cw, sh: ch };
+      }
+    }
+    cells[i] = cached ?? { source: img, sx, sy, sw: fw, sh: fh };
+  }
+  return { entry, cells };
+}
+
+/**
+ * Returns the loaded painted FX sheet with pre-sliced cached cells, or null when missing/loading.
+ * Zero per-frame allocations after initial slice.
+ */
+export function getPaintedFxSheet(sheetId: string): PaintedFxCachedSheet | null {
+  const entry = getPaintedFxEntry(sheetId);
+  if (!entry) return null;
+  const img = getOrLoadImage(entry.url);
+  if (!img) return null;
+  let cached = paintedFxCellCache.get(img);
+  if (!cached) {
+    cached = buildPaintedFxCells(img, entry);
+    paintedFxCellCache.set(img, cached);
+  }
+  return cached;
+}
+
+/** Clears the shared image cache (for isolated unit tests). */
+export function clearAssetLoaderCacheForTests(): void {
+  cache.clear();
+}
+
+export { getAllPaintedFxUrls, getAllRegisteredSheetUrls };
