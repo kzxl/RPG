@@ -10,7 +10,7 @@ All drop-in assets are optional: when a file is absent, the Godot client renders
 
 Prepend this style block verbatim before every image prompt to lock style, surface material, and palette consistency across batches:
 
-> Dark gothic action RPG artwork in the style of Path of Exile 2 and Diablo II Resurrected, weathered dark fantasy realism, hand-painted PBR surface textures, aged forged iron, tarnished bronze, cracked obsidian, soot-stained parchment, muted desaturated palette with high-contrast chiaroscuro rim lighting (`#0B0D12` obsidian canvas, `#1C212E` slate iron, `#C89B3C` antique brass, `#B91C1C` crimson blood, `#14B8A6` beneficial seal, `#7C3AED` void violet), sharp silhouette readability at small UI scale, intricate etched micro-details, cohesive isometric dark-fantasy studio lighting.
+> Dark gothic action RPG artwork, weathered dark fantasy realism, hand-painted PBR surface textures, aged forged iron, tarnished bronze, cracked obsidian, soot-stained parchment, muted desaturated palette with high-contrast chiaroscuro rim lighting (`#0B0D12` obsidian canvas, `#1C212E` slate iron, `#C89B3C` antique brass, `#B91C1C` crimson blood, `#14B8A6` beneficial seal, `#7C3AED` void violet), sharp silhouette readability at small UI scale, intricate etched micro-details, cohesive isometric dark-fantasy studio lighting.
 
 ### Mandatory Negative Prompt Block
 
@@ -82,27 +82,23 @@ Prepend this style block verbatim before every image prompt to lock style, surfa
 
 ---
 
-### Category E — Combat & Progression Audio SFX (`audio/`, `.ogg`)
+### Category E — Combat & Progression Audio SFX (`audio/`, `.wav`)
 
-All 8 runtime event keys in `GameSessionController.RegisterAudioVfxObservers()` map directly to `assets/audio/*.ogg`:
+All 8 runtime event keys in `GameSessionController.RegisterAudioVfxObservers()` map directly to `assets/audio/*.wav` (mono, 16-bit PCM, 22050 Hz):
 
-- `SFX_HIT_PHYS.ogg` — Heavy steel cleavage / blunt meaty impact (< 0.35s).
-- `SFX_HIT_CRIT.ogg` — Sharp metallic chime + resonant crunch layer (< 0.45s).
-- `SFX_SKILL_CAST.ogg` — Short Fallglass shard crackle / breath-release whoosh (< 0.40s).
-- `SFX_LOOT_DROP.ogg` — Crisp heavy bronze coin/relic clink on stone (< 0.60s).
-- `SFX_LOOT_PICKUP.ogg` — Leather satchel clasp thump (< 0.25s).
-- `SFX_EQUIP.ogg` — Buckled plate-mail & scabbard slide click (< 0.35s).
-- `SFX_BOSS_PHASE.ogg` — Deep ward bell + subterranean bass rumble (`1.2s–1.8s`).
-- `SFX_LEVEL_UP.ogg` — Brass horn swell + clear crystal harmonic bell (`1.0s–1.5s`).
+- `SFX_HIT_PHYS.wav` — Heavy steel cleavage / blunt meaty impact (< 0.35s).
+- `SFX_HIT_CRIT.wav` — Sharp metallic chime + resonant crunch layer (< 0.45s).
+- `SFX_SKILL_CAST.wav` — Short Fallglass shard crackle / breath-release whoosh (< 0.40s).
+- `SFX_LOOT_DROP.wav` — Crisp heavy bronze coin/relic clink on stone (< 0.60s).
+- `SFX_LOOT_PICKUP.wav` — Leather satchel clasp thump (< 0.25s).
+- `SFX_EQUIP.wav` — Buckled plate-mail & scabbard slide click (< 0.35s).
+- `SFX_BOSS_PHASE.wav` — Deep ward bell + subterranean bass rumble (`1.2s–1.8s`).
+- `SFX_LEVEL_UP.wav` — Brass horn swell + clear crystal harmonic bell (`1.0s–1.5s`).
 
 ---
 
-## 3. Recommended Phased Production Order
+## 3. Sprite Sheet Packing & Validation Pipeline
 
-1. **Batch 1 (Highest Visual Impact in Gameplay HUD — 15 files)**: `HERO_ASHWALKER`, `MON001`–`MON005`, `B01`, `AR01`–`AR04`, `UI_GLOBE_MASK`, `UI_PAPERDOLL_BG`, `UI_FRAME_ORNATE`, `UI_FRAME_PANEL`.
-2. **Batch 2 (Active Skill Bar & Supports — 22 files)**: `SKL001`–`SKL010` + `SUP001`–`SUP012`.
-3. **Batch 3 (Loot, Equipment & Uniques — 36 files)**: `BASE001`–`BASE030` + `UNI001`–`UNI006`.
-4. **Batch 4 (Audio Feedback — 8 `.ogg` files)**: `SFX_*`.
-5. **Batch 5 (Core Endgame Extension Bosses — 7 files)**: `B02`–`B06`, `SB01`–`SB02`.
-
-> **Validation**: After dropping files into `assets/`, re-launch the Godot client (or press `Ctrl+Shift+F12` in `ScreenPreviewGallery.tscn`) and re-run `dotnet test tests/Rpg.Tests/Rpg.Tests.csproj`.
+- **Canonical Manifest**: `assets/sprites/sheets/sheets_manifest.json` (`schemaVersion: "2.0.0"`) registers Hero, Boss, Elite, Monster `4x4` (`1024x1024`, `256x256` cell) RGBA sprite sheets and additive VFX flipbooks under `assets/vfx/`.
+- **Packing & Normalization**: Use `tools/pack_sprite_sheet.py` (`normalize-static`, `normalize-sheets`, `pack-sheet`, `pack-icon`) to foot-anchor cutouts (`footY = 246` static, `244` sheet cells), suppress chroma fringes, dilate edge RGB, and output `.webp` companions.
+- **Validation**: Run `python tools/validate_assets.py` (checks manifest dimensions, WebP parity, `<=16px` foot margin, `<=4px` intra-row sheet jitter, corner transparency, and IP hygiene) and `python tools/generate_original_assets.py --verify`.

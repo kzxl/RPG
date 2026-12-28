@@ -8,6 +8,8 @@ public sealed record SalvageResult(IReadOnlyDictionary<string, int> YieldedMater
 
 public sealed record CraftingRecipeDef(string BlueprintId, string ResultComponentId, IReadOnlyList<string> RequiredMaterials, int RequiredMasteryRank = 0);
 
+public sealed record ComponentForgeResult(bool Success, string ComponentId, long DustCharged, long RemainingDust, string Message);
+
 public enum CrucibleOutcomeKind { BlueprintDiscovered, PartialClue, ByproductSalvaged }
 
 public sealed record CrucibleResult(CrucibleOutcomeKind Outcome, string? BlueprintId, string? ProducedMaterialOrComponentId, int MatchedMaterials, string Hint);
@@ -91,6 +93,54 @@ public static class ComponentCraftingWorkbench
         if (overlap > 0)
             return new CrucibleResult(CrucibleOutcomeKind.PartialClue, null, null, overlap, $"The materials resonate; {overlap} match a known pattern.");
         return new CrucibleResult(CrucibleOutcomeKind.ByproductSalvaged, null, ByproductMaterialId, 0, "The mixture settles into ash slag.");
+    }
+
+    /// <summary>
+    /// Forges a component, charging its <see cref="ItemComponentData.ForgeCostDust"/>. Fails without charging when
+    /// <paramref name="availableDust"/> is below the cost.
+    /// </summary>
+    public static ComponentForgeResult ForgeComponent(ItemComponentData component, long availableDust)
+    {
+        long cost = Math.Max(0L, component.ForgeCostDust);
+        if (availableDust < cost)
+            return new ComponentForgeResult(false, component.Id, 0L, availableDust, $"Insufficient Flame Dust to forge {component.Name} ({availableDust}/{cost}).");
+        return new ComponentForgeResult(true, component.Id, cost, availableDust - cost, $"Forged {component.Name} for {cost} Flame Dust.");
+    }
+
+    /// <summary>
+    /// Crucible experiment that also charges the discovered component's forge cost when a dust balance is supplied.
+    /// With <paramref name="availableDust"/> null (or the component unknown) it behaves exactly like the original overload
+    /// and charges nothing. When the balance is insufficient the blueprint is NOT unlocked and a
+    /// <see cref="CrucibleOutcomeKind.PartialClue"/> result is returned.
+    /// </summary>
+    public static CrucibleResult ExperimentInCrucible(
+        IReadOnlyList<string> inputMaterials,
+        IReadOnlyList<CraftingRecipeDef> recipes,
+        HashSet<string> unlockedBlueprints,
+        SeededRng rng,
+        IReadOnlyDictionary<string, ItemComponentData>? components,
+        long? availableDust,
+        out long dustCharged)
+    {
+        dustCharged = 0L;
+        var snapshot = new HashSet<string>(unlockedBlueprints, unlockedBlueprints.Comparer);
+        var result = ExperimentInCrucible(inputMaterials, recipes, unlockedBlueprints, rng);
+
+        if (result.Outcome != CrucibleOutcomeKind.BlueprintDiscovered || availableDust is null || components is null ||
+            result.ProducedMaterialOrComponentId is null ||
+            !components.TryGetValue(result.ProducedMaterialOrComponentId, out var component))
+            return result;
+
+        var forge = ForgeComponent(component, availableDust.Value);
+        if (!forge.Success)
+        {
+            if (result.BlueprintId != null && !snapshot.Contains(result.BlueprintId))
+                unlockedBlueprints.Remove(result.BlueprintId);
+            return new CrucibleResult(CrucibleOutcomeKind.PartialClue, null, null, result.MatchedMaterials, forge.Message);
+        }
+
+        dustCharged = forge.DustCharged;
+        return result with { Hint = $"{result.Hint} {forge.Message}" };
     }
 
     private static Dictionary<string, int> Count(IEnumerable<string> materials)

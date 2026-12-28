@@ -160,8 +160,13 @@ const EN_TEXT = {
   invitedYou: "invited you",
   noMessagesYet: "No messages in this channel yet.",
   youHaveFallen: "You Have Fallen",
-  fallenSubtitle: "Return to the last checkpoint to continue your expedition.",
+  fallenSubtitle: "Choose whether to revive at the area checkpoint or return to town at full health.",
   respawnCheckpoint: "Respawn at Checkpoint",
+  respawnCheckpointHint: "Area waypoint • 20s protection",
+  respawnTown: "Return to Town",
+  respawnTownHint: "Full health & flasks",
+  respawnTownLocked: "Reach a town sanctuary first",
+  respawning: "Respawning...",
   instanceEvicted: "World instance expired",
   returnToRoster: "Return to Roster",
   noMana: "No mana",
@@ -685,6 +690,14 @@ const EN_TEXT = {
   biomeCavern: "Deep Cavern",
   biomeSpire: "Endless Spire",
   biomeFrosthaven: "Frosthaven",
+  layoutLinear: "Linear",
+  layoutRooms: "Chambers",
+  layoutHub: "Hub",
+  layoutArenaSingle: "Arena",
+  layoutCrossroads: "Crossroads",
+  layoutCourtyardGrid: "Courtyards",
+  layoutCanyonSplit: "Split Canyon",
+  layoutSpiralDescent: "Spiral Descent",
   errCreateCharacter: "Character creation failed.",
   channelSmooth: "Smooth",
   channelBusy: "Busy",
@@ -706,6 +719,60 @@ const EN_TEXT = {
   manaGlobeAria: "Mana {0} of {1}",
   skillSlotLabel: "Slot {0}",
   bindKeyAria: "Bind {0}",
+  loreHintDefeat: "Defeat {name}",
+  loreHintExplore: "Explore {name}",
+  loreHintConfront: "Confront {name}",
+  loreHintComplete: "Complete {name}",
+  loreHintReach: "Reach {name}",
+  loreHintMaster: "Master {name}",
+  loreHintUnknown: "Keep exploring to uncover this entry",
+  viewOnAtlas: "View on Atlas",
+  loreMilestones: "Codex Milestones",
+  loreMilestoneNext: "Next reward at",
+  loreMilestoneAllDone: "All milestone rewards reached",
+  guardianTag: "Guardian",
+  tradeAndCommissions: "Trade & Commissions",
+  smeltingAlchemyTitle: "Smelting & Alchemy (World Economy)",
+  vigorLabel: "Vigor",
+  gatheringMining: "Mining",
+  gatheringHerbalism: "Herbalism",
+  gatheringRelic: "Relic Salvaging",
+  pillarFrontline: "Pillar 1: Frontline",
+  pillarWorldEconomy: "Pillar 2: World Economy",
+  tradeTownBadge: "Trade Town",
+  renewableBadge: "Renewable",
+  rareVeinGuardianBadge: "Rare Vein Guardian",
+  townTradeTitle: "Town Trade",
+  inTownReady: "In town — ready to trade",
+  travelToTownToTrade: "Travel to {0} to trade",
+  surplusTag: "Surplus",
+  highDemandTag: "High Demand",
+  standardTag: "Standard",
+  buyOne: "Buy 1",
+  sellOne: "Sell 1",
+  commissionBoardTitle: "Commission Board (Escrow)",
+  claimDeliveries: "Claim Deliveries",
+  postOrder: "Post Order",
+  noOpenCommissions: "No open commissions in this town.",
+  fulfillOrder: "Fulfill",
+  drinkAction: "Drink",
+  ownedLabel: "Owned",
+  haveLabel: "Have",
+  dustLabel: "Dust",
+  recipeCatSmelting: "Smelting",
+  recipeCatAlchemy: "Alchemy",
+  recipeCatCatalyst: "Catalyst",
+  materialLabel: "Material",
+  quantityLabel: "Quantity",
+  rewardDustLabel: "Reward Dust",
+  discoveryCluesLabel: "Discovery clues",
+  zoneIntel: "Zone Intel",
+  zoneLore: "Lore",
+  zoneLootReady: "Bonus loot available",
+  zoneLootClaimed: "First-clear loot claimed",
+  zoneLandmark: "Layout",
+  zoneQuestHere: "Quest target",
+  errLoadTradeBoard: "Failed to load town trade board.",
 } as const;
 
 export type UiTextKey = keyof typeof EN_TEXT;
@@ -868,8 +935,13 @@ const VI_TEXT: Record<UiTextKey, string> = {
   invitedYou: "đã mời bạn",
   noMessagesYet: "Chưa có tin nhắn ở kênh này.",
   youHaveFallen: "Bạn Đã Ngã Xuống",
-  fallenSubtitle: "Quay lại điểm hồi sinh gần nhất để tiếp tục hành trình.",
+  fallenSubtitle: "Chọn hồi sinh tại điểm mốc khu vực hoặc quay về thị trấn với đầy đủ sinh lực.",
   respawnCheckpoint: "Hồi sinh tại mốc",
+  respawnCheckpointHint: "Mốc khu vực • Bảo vệ 20 giây",
+  respawnTown: "Về thị trấn",
+  respawnTownHint: "Đầy máu & bình thuốc",
+  respawnTownLocked: "Cần đến thị trấn trước",
+  respawning: "Đang hồi sinh...",
   instanceEvicted: "Phó bản đã hết hạn",
   returnToRoster: "Về danh sách nhân vật",
   noMana: "Thiếu mana",
@@ -1393,6 +1465,14 @@ const VI_TEXT: Record<UiTextKey, string> = {
   biomeCavern: "Hang Sâu",
   biomeSpire: "Tháp Vô Tận",
   biomeFrosthaven: "Hàn Cốc",
+  layoutLinear: "Độc Đạo",
+  layoutRooms: "Liên Thất",
+  layoutHub: "Trung Tâm",
+  layoutArenaSingle: "Đấu Trường",
+  layoutCrossroads: "Ngã Tư",
+  layoutCourtyardGrid: "Sân Viện",
+  layoutCanyonSplit: "Hẻm Vực",
+  layoutSpiralDescent: "Xoắn Ốc Giáng",
   errCreateCharacter: "Tạo nhân vật thất bại.",
   channelSmooth: "Thông thoáng",
   channelBusy: "Đông vừa",
@@ -1414,6 +1494,60 @@ const VI_TEXT: Record<UiTextKey, string> = {
   manaGlobeAria: "Mana {0} trên {1}",
   skillSlotLabel: "Ô {0}",
   bindKeyAria: "Gán phím {0}",
+  loreHintDefeat: "Hạ gục {name}",
+  loreHintExplore: "Khám phá {name}",
+  loreHintConfront: "Đối mặt {name}",
+  loreHintComplete: "Hoàn thành {name}",
+  loreHintReach: "Tiến tới {name}",
+  loreHintMaster: "Thông thạo {name}",
+  loreHintUnknown: "Tiếp tục khám phá để mở khóa mục này",
+  viewOnAtlas: "Xem trên Bản đồ",
+  loreMilestones: "Mốc Biên Niên",
+  loreMilestoneNext: "Phần thưởng kế tiếp tại",
+  loreMilestoneAllDone: "Đã đạt mọi mốc phần thưởng",
+  guardianTag: "Thủ Vệ",
+  tradeAndCommissions: "Giao thương & Ủy thác",
+  smeltingAlchemyTitle: "Lò Nung & Giả Kim (Kinh Tế Thế Giới)",
+  vigorLabel: "Tinh Lực",
+  gatheringMining: "Khai Khoáng",
+  gatheringHerbalism: "Hái Dược",
+  gatheringRelic: "Thu Hồi Di Tích",
+  pillarFrontline: "Tiền Tuyến",
+  pillarWorldEconomy: "Kinh Tế Thế Giới",
+  tradeTownBadge: "Thương Trấn",
+  renewableBadge: "Tái tạo Mỏ",
+  rareVeinGuardianBadge: "Thủ Vệ Hiếm Mạch",
+  townTradeTitle: "Giao thương Thương Trấn",
+  inTownReady: "Đang ở trong trấn — sẵn sàng giao dịch",
+  travelToTownToTrade: "Hãy tới {0} để giao dịch",
+  surplusTag: "Dư thừa",
+  highDemandTag: "Cầu cao",
+  standardTag: "Chuẩn",
+  buyOne: "Mua 1",
+  sellOne: "Bán 1",
+  commissionBoardTitle: "Bảng Ủy Thác (Ký Quỹ)",
+  claimDeliveries: "Nhận hàng",
+  postOrder: "Đăng đơn",
+  noOpenCommissions: "Chưa có đơn ủy thác mở ở trấn này.",
+  fulfillOrder: "Giao hàng",
+  drinkAction: "Uống",
+  ownedLabel: "Sở hữu",
+  haveLabel: "Đang giữ",
+  dustLabel: "Bụi Lửa",
+  recipeCatSmelting: "Luyện Kim",
+  recipeCatAlchemy: "Giả Kim",
+  recipeCatCatalyst: "Xúc Tác",
+  materialLabel: "Nguyên liệu",
+  quantityLabel: "Số lượng",
+  rewardDustLabel: "Bụi Lửa thưởng",
+  discoveryCluesLabel: "Manh mối khám phá",
+  zoneIntel: "Tình Báo Khu Vực",
+  zoneLore: "Điển Tích",
+  zoneLootReady: "Có chiến lợi phẩm thưởng",
+  zoneLootClaimed: "Đã nhận thưởng lần đầu",
+  zoneLandmark: "Địa thế",
+  zoneQuestHere: "Mục tiêu nhiệm vụ",
+  errLoadTradeBoard: "Không thể tải bảng giao thương.",
 };
 
 export const UI_TEXT: Record<UiLang, Record<UiTextKey, string>> = {
@@ -1812,4 +1946,91 @@ export function formatTrackedQuestObjective(
   const areaKey = terrain.areaNameKey ?? (terrain.areaId ? `loc.map.${terrain.areaId.toLowerCase()}.name` : "");
   const resolvedArea = areaKey ? tServer(lang, areaKey, terrain.areaName || terrain.areaId) : (terrain.areaName || terrain.areaId);
   return formatTemplate(UI_TEXT[lang].questExploreComplete, resolvedArea);
+}
+
+// ---------------------------------------------------------------- lore unlock hints
+
+type LoreHintKind = "defeat" | "explore" | "confront" | "complete" | "reach" | "master";
+
+const LORE_HINT_KEY: Record<LoreHintKind, UiTextKey> = {
+  defeat: "loreHintDefeat",
+  explore: "loreHintExplore",
+  confront: "loreHintConfront",
+  complete: "loreHintComplete",
+  reach: "loreHintReach",
+  master: "loreHintMaster",
+};
+
+/** Minimal catalog shape needed to name lore unlock references (structurally matches `CatalogResponse`). */
+export interface LoreHintCatalog {
+  maps?: ReadonlyArray<{ id: string; name: string; nameKey?: string; bossId?: string | null }>;
+  monsters?: ReadonlyArray<{ id: string; name: string; nameKey: string }>;
+  quests?: ReadonlyArray<{ id: string; title: string }>;
+  skills?: ReadonlyArray<{ id: string; name: string }>;
+}
+
+export interface LoreHintEntry {
+  unlockEvent: string;
+  unlockRefId: string;
+}
+
+/** Server locale lookup that reports a miss instead of echoing the key. */
+function tServerOrNull(lang: UiLang, key: string): string | null {
+  const hit = serverLocaleCache[lang]?.[key];
+  return hit && hit.trim() ? hit : null;
+}
+
+/** Resolves a lore `unlockRefId` to a localized display name using the catalog; `null` when unknown. */
+export function resolveLoreRefName(lang: UiLang, refId: string, catalog: LoreHintCatalog | null | undefined): string | null {
+  if (!refId) return null;
+  const lower = refId.toLowerCase();
+  const map = catalog?.maps?.find((m) => m.id === refId);
+  if (map) return map.nameKey ? tServer(lang, map.nameKey, map.name) : map.name;
+  const mon = catalog?.monsters?.find((m) => m.id === refId);
+  if (mon) return tServer(lang, mon.nameKey, mon.name);
+  const quest = catalog?.quests?.find((q) => q.id === refId);
+  if (quest) return tServer(lang, `loc.qst.${lower}.title`, quest.title);
+  const skill = catalog?.skills?.find((s) => s.id === refId);
+  if (skill) return skill.name;
+  return (
+    tServerOrNull(lang, `loc.act.${lower}.title`) ??
+    tServerOrNull(lang, `loc.mon.${lower}.name`) ??
+    tServerOrNull(lang, `loc.map.${lower}.name`)
+  );
+}
+
+function inferHintKind(entry: LoreHintEntry): LoreHintKind {
+  switch (entry.unlockEvent) {
+    case "MonsterKilled":
+      return "defeat";
+    case "BossAggro":
+      return "confront";
+    case "AreaEntered":
+      return "explore";
+    case "QuestCompleted":
+      return "complete";
+    default:
+      break;
+  }
+  const ref = entry.unlockRefId.toUpperCase();
+  if (ref.startsWith("AR")) return "explore";
+  if (ref.startsWith("ACT")) return "reach";
+  if (ref.startsWith("QST")) return "complete";
+  if (ref.startsWith("SKL")) return "master";
+  if (/^S?B\d/.test(ref)) return "confront";
+  return "defeat";
+}
+
+/**
+ * Human-readable EN/VI unlock hint for a locked lore entry, e.g. "Defeat Ash Ghoul" / "Hạ gục Ash Ghoul".
+ * Never exposes the raw reference id; unresolved refs yield a generic discovery hint.
+ */
+export function formatLoreUnlockHint(
+  lang: UiLang,
+  entry: LoreHintEntry,
+  catalog: LoreHintCatalog | null | undefined
+): string {
+  const name = resolveLoreRefName(lang, entry.unlockRefId, catalog);
+  if (!name) return t(lang, "loreHintUnknown");
+  return t(lang, LORE_HINT_KEY[inferHintKind(entry)]).replace("{name}", name);
 }

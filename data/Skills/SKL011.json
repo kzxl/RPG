@@ -1,0 +1,54 @@
+{
+  "id": "SKL011",
+  "name": "loc.skill.skl011.name",
+  "description": "loc.skill.skl011.desc",
+  "tags": [
+    "Physical",
+    "Attack",
+    "Melee",
+    "Area"
+  ],
+  "requiredLevel": 3,
+  "requiredStrength": 0,
+  "requiredDexterity": 0,
+  "requiredIntelligence": 0,
+  "baseDamage": 12,
+  "weaponDamageMultiplier": 1.4,
+  "damageType": "Physical",
+  "resourceCost": 8,
+  "resourceType": "Mana",
+  "cooldown": 1.2,
+  "castTime": 0.35,
+  "targeting": "Cone",
+  "castRangeMeters": 3.5,
+  "areaOfEffect": 3,
+  "projectileSpeed": 0,
+  "projectileCount": 1,
+  "pierceCount": 0,
+  "coneAngleDegrees": 100,
+  "lineWidth": 1.5,
+  "multihitCount": 1,
+  "multihitInterval": 0,
+  "summonId": "",
+  "summonDuration": 0,
+  "effects": [
+    {
+      "kind": "ApplyStatus",
+      "target": "Area",
+      "statusId": "STE004",
+      "damageType": "Physical",
+      "amount": 0,
+      "durationSeconds": 6,
+      "monsterId": "",
+      "count": 1,
+      "applyChance": 0.35
+    }
+  ],
+  "supportedModifiers": [
+    "Damage",
+    "ResourceCost",
+    "Cooldown",
+    "AttackSpeed"
+  ],
+  "conversionOverrides": []
+}

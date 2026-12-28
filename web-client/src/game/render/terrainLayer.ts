@@ -1,6 +1,6 @@
 import { labelDistance, queueWorldText } from "./worldLabels";
 import type { MapTerrainSnapshot, NpcDto, Vec2Dto, WorldTickSnapshot } from "../../api/types";
-import { getAreaDisplayName, getCachedInteractiveLabel } from "../displayNames";
+import { getAreaDisplayName } from "../displayNames";
 import { formatTemplate, t, type UiLang } from "../../i18n/uiText";
 import {
   getBiomeCliffImage,
@@ -27,7 +27,54 @@ export const PALETTES: Record<string, BiomePalette> = BIOME_PALETTES;
 
 const MAX_OFFSCREEN_DIM = 6144;
 const CHUNK_TILES = 16;
-const MAX_TERRAIN_CHUNKS = 24;
+/** Large maps are 180x96 tiles = 12x6 = 72 chunks of 16; 64 keeps nearly the whole map warm without thrash. */
+export const MAX_TERRAIN_CHUNKS = 64;
+
+export type ElevationTier = "low" | "high" | "ramp";
+
+/** Pure helper mapping raw elevation bytes (0=low, 1=high, 2=ramp) to terrace categories. */
+export function classifyElevationTile(value: number): ElevationTier {
+  if (value === 2) return "ramp";
+  if (value === 1) return "high";
+  return "low";
+}
+
+/** Pure Base64 decoder for optional 2-tier terrain elevation grids (row-major gy*width+gx). */
+export function decodeElevationGrid(
+  base64: string | null | undefined,
+  width: number,
+  height: number
+): Uint8Array | null {
+  if (!base64 || width <= 0 || height <= 0) return null;
+  try {
+    const binary = atob(base64);
+    const expected = width * height;
+    if (binary.length < expected) return null;
+    const out = new Uint8Array(expected);
+    for (let i = 0; i < expected; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Same-spot tolerance (meters) when de-duplicating the primary exit from the multi-exit portal map. */
+const PORTAL_DEDUPE_METERS = 0.5;
+
+/**
+ * Secondary exit portals from `exitPortalPositions` (Wave 2B2), excluding the primary `exitPortalPosition`,
+ * sorted by destination id so draw order is deterministic.
+ */
+export function listSecondaryExitPortals(terrain: Pick<MapTerrainSnapshot, "exitPortalPosition" | "exitPortalPositions">): Array<{ areaId: string; position: Vec2Dto }> {
+  const portals = terrain.exitPortalPositions;
+  if (!portals) return [];
+  const primary = terrain.exitPortalPosition;
+  return Object.keys(portals)
+    .sort()
+    .map((areaId) => ({ areaId, position: portals[areaId] }))
+    .filter((p) => p.position && Number.isFinite(p.position.x) && Number.isFinite(p.position.y))
+    .filter((p) => !primary || Math.hypot(p.position.x - primary.x, p.position.y - primary.y) > PORTAL_DEDUPE_METERS);
+}
 const LANDMARK_SCENE_KINDS = [
   "AmbushCaravan",
   "WardenOutpost",
@@ -82,9 +129,14 @@ function hashFloat(u: number, v: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function resolveInteractivePropId(id: string, kind: string, displayName: string): string {
+export function resolveInteractivePropId(id: string, kind: string, displayName: string): string {
   const token = `${id} ${kind} ${displayName}`;
-  if (/flame.?vein/i.test(token)) return "PROP_FLAME_VEIN";
+  if (/rare.?resource|heartstone|flame.?vein|vein/i.test(token)) return "PROP_FLAME_VEIN";
+  if (/resource.?node/i.test(token)) {
+    if (/herb/i.test(token)) return "PROP_SHRINE";
+    if (/relic/i.test(token)) return "PROP_RESONANCE_DIAL";
+    return "PROP_FLAME_VEIN";
+  }
   if (/healing.?well|wellspring/i.test(token)) return "PROP_WELLSPRING";
   if (/well/i.test(token)) return "PROP_WELLSPRING";
   if (/vault|stash/i.test(token)) return "PROP_STASH_CHEST";
@@ -94,7 +146,6 @@ function resolveInteractivePropId(id: string, kind: string, displayName: string)
   if (/waypoint/i.test(token)) return "PROP_WAYPOINT";
   if (/resonance|dial/i.test(token)) return "PROP_RESONANCE_DIAL";
   if (/ambush|beacon/i.test(token)) return "PROP_EMBER_BRAZIER";
-  if (/vein/i.test(token)) return "PROP_FLAME_VEIN";
   return "PROP_TREASURE";
 }
 
@@ -670,6 +721,7 @@ function getOrBuildTerrainChunk(
   const families: DecorFamily[] = [profile.primaryDecor, profile.primaryDecor, profile.secondaryDecor, profile.tertiaryDecor];
   const excluded: Vec2Dto[] = [terrain.activeCheckpoint];
   if (terrain.exitPortalPosition) excluded.push(terrain.exitPortalPosition);
+  for (const portal of listSecondaryExitPortals(terrain)) excluded.push(portal.position);
   for (let gy = gy0; gy < gy1; gy++) {
     for (let gx = gx0; gx < gx1; gx++) {
       if (tiles[gy * w + gx] !== 1) continue;
@@ -788,6 +840,46 @@ function getOrBuildTerrainChunk(
     }
   }
 
+  // Subtle stepped terrace shading/bevels for 2-tier elevation grids (0=low, 1=high, 2=ramp).
+  const elevGrid = decodeElevationGrid(terrain.elevationBase64, terrain.width, terrain.height);
+  if (elevGrid) {
+    for (let gy = gy0; gy < gy1; gy++) {
+      for (let gx = gx0; gx < gx1; gx++) {
+        const tier = classifyElevationTile(elevGrid[gy * terrain.width + gx] ?? 0);
+        if (tier === "low") continue;
+        const u = terrain.originX + gx;
+        const v = terrain.originY + gy;
+        const p0 = localPoint(u, v);
+        const p1 = localPoint(u + 1, v);
+        const p2 = localPoint(u + 1, v + 1);
+        const p3 = localPoint(u, v + 1);
+        octx.save();
+        octx.beginPath();
+        octx.moveTo(p0.x, p0.y);
+        octx.lineTo(p1.x, p1.y);
+        octx.lineTo(p2.x, p2.y);
+        octx.lineTo(p3.x, p3.y);
+        octx.closePath();
+        if (tier === "high") {
+          octx.fillStyle = profile.tokens.keyLight;
+          octx.globalAlpha = 0.22;
+          octx.fill();
+          octx.strokeStyle = profile.tokens.coolFill;
+          octx.globalAlpha = 0.35;
+          octx.lineWidth = Math.max(1, 1.2 * zoom);
+          octx.stroke();
+        } else {
+          // Ramp hatch lines indicating walkable terrace step transition
+          octx.strokeStyle = profile.tokens.keyLight;
+          octx.globalAlpha = 0.38;
+          octx.lineWidth = Math.max(1, 1.1 * zoom);
+          octx.stroke();
+        }
+        octx.restore();
+      }
+    }
+  }
+
   // --- PASS 6: Subtle foreground mist wisps hugging outer void cliffs ---
   if (typeof octx.createRadialGradient === "function") {
     const wispR = profile.voidMistRadiusTiles * halfW * 0.52;
@@ -871,7 +963,6 @@ export function renderTerrainLayer(
   );
   const secretWallImg = getTilesetImage("TILE_SECRET_WALL");
   const bossDoorImg = getTilesetImage("TILE_BOSS_DOOR");
-  const shrineTileImg = getTilesetImage("TILE_SHRINE");
   const waterImg = getTilesetImage("TILE_WATER");
   const bridgeImg = getTilesetImage("TILE_BRIDGE");
 
@@ -1069,56 +1160,38 @@ export function renderTerrainLayer(
     }
   }
 
-  // Subtle warm sanctuary lamplight pools in Town hubs (AR04, AR15, AR16)
-  if (terrain.isTown || tilesetKey === "hub" || ["AR04", "AR15", "AR16"].includes(terrain.areaId)) {
-    const lightPoints: Vec2Dto[] = [
-      ...tick.interactives.filter((o) => !o.isActivated).map((o) => o.position),
-      ...npcs.map((n) => ({ x: n.worldX, y: n.worldY })),
-    ];
-    for (const lp of lightPoints) {
-      const sp = w2s(lp, cam);
-      const r = 72 * zoom;
-      const pulse = 0.92 + Math.sin(elapsed * 2.2 + lp.x) * 0.08;
-      const grad = ctx.createRadialGradient(sp.x, sp.y, 4 * zoom, sp.x, sp.y, r * pulse);
-      grad.addColorStop(0, profile.tokens.keyLight);
-      grad.addColorStop(1, profile.tokens.keyLightEdge);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, r * pulse, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  // Town hub lighting is handled by lightingLayer (skip duplicate radial glow pass here).
+  void npcs;
 
-  // Hover tile reticle
-  if (state.hoverWorld) {
-    const hu = Math.floor(state.hoverWorld.x);
-    const hv = Math.floor(state.hoverWorld.y);
-    const p0 = w2s({ x: hu, y: hv }, cam);
-    const p1 = w2s({ x: hu + 1, y: hv }, cam);
-    const p2 = w2s({ x: hu + 1, y: hv + 1 }, cam);
-    const p3 = w2s({ x: hu, y: hv + 1 }, cam);
-    drawDiamond(ctx, p0, p1, p2, p3, "rgba(200,162,79,0.12)", "rgba(232,195,106,0.6)");
-  }
-
-  // Move target marker
+  // Move target marker (grounded 2.5D isometric ellipse)
   if (tick.player.moveTarget) {
     const mt = w2s(tick.player.moveTarget, cam);
+    const pulseRx = (10 + Math.sin(elapsed * 8) * 2.5) * zoom;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(mt.x, mt.y, 7 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
+    ctx.ellipse(mt.x, mt.y, pulseRx, pulseRx * pitch, 0, 0, Math.PI * 2);
     ctx.strokeStyle = "rgba(46,176,138,0.85)";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(mt.x, mt.y, 3.2 * zoom, 3.2 * zoom * pitch, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(46,176,138,0.9)";
+    ctx.fill();
+    ctx.restore();
   }
 
-  // Checkpoint beacon
+  // Checkpoint beacon (grounded 2.5D isometric ellipse)
   const cp = w2s(terrain.activeCheckpoint, cam);
+  const cpRx = 21 * zoom;
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(cp.x, cp.y, 13 * zoom, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(243,223,150,0.22)";
+  ctx.ellipse(cp.x, cp.y + 4 * zoom, cpRx, cpRx * pitch, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(243,223,150,0.2)";
   ctx.fill();
   ctx.strokeStyle = theme.interactableGold;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.stroke();
+  ctx.restore();
   const waypointImg = getPropImage("PROP_WAYPOINT");
   if (waypointImg) ctx.drawImage(waypointImg, cp.x - 23 * zoom, cp.y - 23 * zoom, 46 * zoom, 46 * zoom);
   ctx.fillStyle = theme.interactableGold;
@@ -1126,21 +1199,26 @@ export function renderTerrainLayer(
   ctx.textAlign = "center";
   queueWorldText(ctx, state, "waypoint", labelDistance(tick.player.position, terrain.activeCheckpoint), t(lang, "waypointLabel"), cp.x, cp.y - (waypointImg ? 29 : 17) * zoom);
 
-  // Exit portal
+  // Exit portal (grounded 2.5D isometric ellipse)
   if (terrain.exitPortalPosition) {
     const ex = w2s(terrain.exitPortalPosition, cam);
     const col = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
     const portalImg = getPropImage(tick.isExitUnlocked ? "PROP_PORTAL_OPEN" : "PROP_PORTAL_LOCKED");
     recordPickBox(state, { kind: "portal", id: "exit" }, spritePickRect(portalImg ? { img: portalImg } : null,
       portalImg ? { x: ex.x - 27 * zoom, y: ex.y - 34 * zoom, w: 54 * zoom, h: 54 * zoom } : { x: ex.x - 20 * zoom, y: ex.y - 20 * zoom, w: 40 * zoom, h: 40 * zoom }));
-    const hovered = state.hoveredPick?.kind === "portal";
+    const hovered = state.hoveredPick?.kind === "portal" && state.hoveredPick.id === "exit";
+    const exRx = (hovered ? 26 : 21) * zoom;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, (hovered ? 24 : 20) * zoom, 0, Math.PI * 2);
-    ctx.fillStyle = tick.isExitUnlocked ? "rgba(243,223,150,0.24)" : "rgba(217,74,42,0.24)";
+    ctx.ellipse(ex.x, ex.y + 8 * zoom, exRx, exRx * pitch, 0, 0, Math.PI * 2);
+    ctx.fillStyle = tick.isExitUnlocked
+      ? hovered ? "rgba(243,223,150,0.32)" : "rgba(243,223,150,0.2)"
+      : hovered ? "rgba(217,74,42,0.32)" : "rgba(217,74,42,0.2)";
     ctx.fill();
     ctx.strokeStyle = col;
-    ctx.lineWidth = hovered ? 3 : 2.5;
+    ctx.lineWidth = hovered ? 2.6 : 2;
     ctx.stroke();
+    ctx.restore();
     if (portalImg) ctx.drawImage(portalImg, ex.x - 27 * zoom, ex.y - 34 * zoom, 54 * zoom, 54 * zoom);
     ctx.fillStyle = hovered ? theme.textHighlight : col;
     ctx.font = CANVAS_FONTS.display(13, 600);
@@ -1154,59 +1232,33 @@ export function renderTerrainLayer(
     queueWorldText(ctx, state, "exit", labelDistance(tick.player.position, terrain.exitPortalPosition), label, ex.x, ex.y - (portalImg ? 40 : 26) * zoom);
   }
 
-  // Interactive world objects
-  for (const obj of tick.interactives) {
-    if (obj.isActivated) continue;
-    const pos = w2s(obj.position, cam);
-    const propId = resolveInteractivePropId(obj.id, obj.kind, obj.displayName);
-    const col = /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
-      : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
-        : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
-          : theme.interactableGold;
-    const objImg = getPropImage(propId);
-    recordPickBox(state, { kind: "interactive", id: obj.id }, spritePickRect(objImg ? { img: objImg } : null,
-      objImg ? { x: pos.x - 21 * zoom, y: pos.y - 26 * zoom, w: 42 * zoom, h: 42 * zoom } : { x: pos.x - 12 * zoom, y: pos.y - 12 * zoom, w: 24 * zoom, h: 24 * zoom }));
-    const isHovered = state.hoveredPick?.kind === "interactive" && state.hoveredPick.id === obj.id;
-
-    if (shrineTileImg && (obj.kind === "DevotionShrine" || obj.isCorruptedShrine)) {
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - 16 * zoom);
-      ctx.lineTo(pos.x + 28 * zoom, pos.y);
-      ctx.lineTo(pos.x, pos.y + 16 * zoom);
-      ctx.lineTo(pos.x - 28 * zoom, pos.y);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(shrineTileImg, pos.x - 28 * zoom, pos.y - 16 * zoom, 56 * zoom, 32 * zoom);
-      ctx.restore();
-    }
-
-    if (objImg) {
-      if (isHovered) {
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, 24 * zoom, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(243,223,150,0.18)";
-        ctx.fill();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-      ctx.drawImage(objImg, pos.x - 21 * zoom, pos.y - 26 * zoom, 42 * zoom, 42 * zoom);
-    } else {
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, (isHovered ? 15 : 12) * zoom, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(23,20,17,0.75)";
-      ctx.fill();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = isHovered ? 2.5 : 2;
-      ctx.stroke();
-    }
-
-    ctx.font = isHovered ? CANVAS_FONTS.ui(11, 700) : CANVAS_FONTS.ui(11, 600);
-    ctx.fillStyle = isHovered ? theme.textHighlight : col;
+  // Multi-exit portals (hubs / crossroads): one grounded ring + destination label per extra exit.
+  const secondary = listSecondaryExitPortals(terrain);
+  if (secondary.length > 0) {
+    const col = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
+    const portalImg = getPropImage(tick.isExitUnlocked ? "PROP_PORTAL_OPEN" : "PROP_PORTAL_LOCKED");
+    ctx.font = CANVAS_FONTS.display(12, 600);
     ctx.textAlign = "center";
-    const interactiveLabel = getCachedInteractiveLabel(obj, lang);
-    queueWorldText(ctx, state, `interactive:${obj.id}`, labelDistance(tick.player.position, obj.position), interactiveLabel, pos.x, pos.y - (objImg ? 31 : 17) * zoom);
+    for (const portal of secondary) {
+      const ex = w2s(portal.position, cam);
+      const portalId = `exit:${portal.areaId}`;
+      recordPickBox(state, { kind: "portal", id: portalId }, spritePickRect(portalImg ? { img: portalImg } : null,
+        portalImg ? { x: ex.x - 24 * zoom, y: ex.y - 30 * zoom, w: 48 * zoom, h: 48 * zoom } : { x: ex.x - 19 * zoom, y: ex.y - 19 * zoom, w: 38 * zoom, h: 38 * zoom }));
+      const secHovered = state.hoveredPick?.kind === "portal" && state.hoveredPick.id === portalId;
+      const rx = (secHovered ? 23 : 19) * zoom;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ex.x, ex.y + 8 * zoom, rx, rx * pitch, 0, 0, Math.PI * 2);
+      ctx.globalAlpha = secHovered ? 1 : 0.85;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = secHovered ? 2.4 : 1.8;
+      ctx.stroke();
+      ctx.restore();
+      if (portalImg) ctx.drawImage(portalImg, ex.x - 24 * zoom, ex.y - 30 * zoom, 48 * zoom, 48 * zoom);
+      ctx.fillStyle = secHovered ? theme.textHighlight : col;
+      const secDest = getAreaDisplayName(portal.areaId, null, lang);
+      const secLabel = formatTemplate(t(lang, tick.isExitUnlocked ? "exitToLabel" : "exitToLockedLabel"), secDest);
+      queueWorldText(ctx, state, portalId, labelDistance(tick.player.position, portal.position), secLabel, ex.x, ex.y - (portalImg ? 36 : 22) * zoom);
+    }
   }
 }

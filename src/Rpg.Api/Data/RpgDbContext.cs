@@ -51,6 +51,7 @@ public sealed class RpgDbContext : DbContext
     public DbSet<PendingCurrencyPayoutEntity> PendingCurrencyPayouts => Set<PendingCurrencyPayoutEntity>();
     public DbSet<EconomyAuditLogEntity> EconomyAuditLogs => Set<EconomyAuditLogEntity>();
     public DbSet<LiveEventEntity> LiveEvents => Set<LiveEventEntity>();
+    public DbSet<CommissionOrderEntity> CommissionOrders => Set<CommissionOrderEntity>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -124,6 +125,22 @@ public sealed class RpgDbContext : DbContext
             e.HasOne<UserEntity>()
                 .WithMany()
                 .HasForeignKey(x => x.BuyerUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CommissionOrderEntity>(e =>
+        {
+            e.ToTable("ec_commission_orders");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.Status, x.TownAreaId });
+            e.HasIndex(x => x.PosterUserId);
+            e.HasOne<UserEntity>()
+                .WithMany()
+                .HasForeignKey(x => x.PosterUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<UserEntity>()
+                .WithMany()
+                .HasForeignKey(x => x.FulfillerUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 

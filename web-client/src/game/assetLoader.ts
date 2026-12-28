@@ -1,5 +1,6 @@
 import { sheetLevel, SHEET_FOOT_RATIO } from "./render/actorFrames";
 import type { SpriteSource } from "./render/entityAnimator";
+import { getAllRegisteredSheetUrls, getSheetEntry, getVfxSheetEntry } from "./render/spriteSheetRegistry";
 type ImageEntry = {
   img: HTMLImageElement;
   loaded: boolean;
@@ -111,6 +112,7 @@ export function getImageUrlForAsset(category: AssetCategory, id: string): string
 }
 
 export function getOrLoadImage(url: string): HTMLImageElement | null {
+  if (typeof Image === "undefined") return null;
   let entry = cache.get(url);
   if (!entry) {
     const img = new Image();
@@ -197,7 +199,11 @@ export async function preloadImages(
 }
 
 export function getHeroSheetUrl(archetype: string): string {
-  return getAnimationUrl(heroAnimationId(archetype));
+  const key = (archetype ?? "").toUpperCase();
+  const entry = getSheetEntry(key);
+  if (entry) return entry.url;
+  const spriteId = HERO_SPRITE_BY_ARCHETYPE[key] ?? "HERO_ASHWALKER_MALE";
+  return `/assets/sprites/sheets/${spriteId}_SHEET.png`;
 }
 
 export function getTilesetImage(id: string): HTMLImageElement | null {
@@ -323,3 +329,25 @@ export function getAnimationFrame(id: string, hero: boolean, targetPx: number, r
 export function heroAnimationId(archetype: string): string {
   return HERO_SPRITE_BY_ARCHETYPE[(archetype ?? "").toUpperCase()] ?? "HERO_ASHWALKER_MALE";
 }
+
+export function getEntitySheetImage(entityId: string): HTMLImageElement | null {
+  const entry = getSheetEntry(entityId);
+  if (!entry) return null;
+  return getOrLoadImage(entry.url);
+}
+
+export function getVfxSheetImage(sheetId: string): HTMLImageElement | null {
+  const entry = getVfxSheetEntry(sheetId);
+  if (!entry) return null;
+  return getOrLoadImage(entry.url);
+}
+
+export function getHeroSheetImage(archetype: string): HTMLImageElement | null {
+  const key = (archetype ?? "").toUpperCase();
+  const entry = getSheetEntry(key);
+  if (entry) return getOrLoadImage(entry.url);
+  const spriteId = HERO_SPRITE_BY_ARCHETYPE[key] ?? "HERO_ASHWALKER_MALE";
+  return getOrLoadImage(`/assets/sprites/sheets/${spriteId}_SHEET.png`);
+}
+
+export { getAllRegisteredSheetUrls };

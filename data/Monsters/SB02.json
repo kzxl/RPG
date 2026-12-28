@@ -36,6 +36,40 @@
       "damageType": "Physical",
       "executeTargetHpBelow": 1,
       "unlockPhase": 1
+    },
+    {
+      "skillId": "SKL008",
+      "weight": 1.6,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 6,
+      "idealRangeMeters": 4.5,
+      "windupMs": 650,
+      "recoveryMs": 450,
+      "cooldownSeconds": 4,
+      "damageScale": 1.15,
+      "damageType": "Acid",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 2,
+      "shape": "Line",
+      "telegraphRadiusMeters": 7,
+      "telegraphWidth": 1.4
+    },
+    {
+      "skillId": "MS_MIRE_CRUSH",
+      "weight": 1.8,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 3.2,
+      "idealRangeMeters": 2,
+      "windupMs": 750,
+      "recoveryMs": 500,
+      "cooldownSeconds": 4.5,
+      "damageScale": 1.35,
+      "damageType": "Acid",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 3,
+      "shape": "Cone",
+      "telegraphRadiusMeters": 3.8,
+      "telegraphWidth": 120
     }
   ],
   "phaseThresholds": [

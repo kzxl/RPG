@@ -15,7 +15,9 @@ public sealed partial class GameSessionController
         FlameVein,
         HealingWell,
         DevotionShrine,
-        TreasureTrove
+        TreasureTrove,
+        ResourceNode,
+        RareResourceVein
     }
 
     public sealed record InteractivePersonalCredit(
@@ -27,7 +29,13 @@ public sealed partial class GameSessionController
         int ComponentCount = 0,
         long Experience = 0,
         string? Toast = null,
-        Rpg.Application.Contracts.StatusToastDto? ToastStructured = null);
+        Rpg.Application.Contracts.StatusToastDto? ToastStructured = null,
+        int VigorCost = 0,
+        int MaterialQty = 1,
+        string? SecondaryMaterialId = null,
+        int SecondaryMaterialQty = 0,
+        GatheringProfession? Profession = null,
+        int GatheringXp = 0);
 
     public bool IsTrueStarterMode { get; private set; }
     public bool IntroSupplyCacheOpened { get; private set; }
@@ -74,6 +82,7 @@ public sealed partial class GameSessionController
         RefillAllFlaskCharges();
         TownReturnAreaId = null;
         TownReturnPosition = null;
+        LastTownAreaId = null;
         UnlockedLoreIds.Clear();
         UnlockedWaypointIds.Clear();
         FlameDustBalance = 0;
@@ -275,6 +284,34 @@ public sealed partial class GameSessionController
                 RecordAudioVfx("SFX_LOOT_DROP");
                 ApplyToast("Unlocked Ancient Treasure Trove!", new("toast.world.trove_unlocked"));
                 break;
+
+            case InteractiveCreditKind.ResourceNode:
+                if (credit.VigorCost > 0) Vigor = Math.Max(0, Vigor - credit.VigorCost);
+                if (!string.IsNullOrEmpty(credit.MaterialId) && credit.MaterialQty > 0)
+                    ComponentStash[credit.MaterialId] = ComponentStash.GetValueOrDefault(credit.MaterialId) + credit.MaterialQty;
+                if (credit.Profession.HasValue && credit.GatheringXp > 0)
+                    GatheringMastery.AddXp(credit.Profession.Value, credit.GatheringXp);
+                if (credit.FlameDust > 0) FlameDustBalance += credit.FlameDust;
+                BumpBuildVersion();
+                RecordAudioVfx("SFX_LOOT_DROP");
+                ApplyToast("Resource gathered.", new("toast.gather.gathered"));
+                break;
+
+            case InteractiveCreditKind.RareResourceVein:
+                if (credit.VigorCost > 0) Vigor = Math.Max(0, Vigor - credit.VigorCost);
+                if (!string.IsNullOrEmpty(credit.MaterialId) && credit.MaterialQty > 0)
+                    ComponentStash[credit.MaterialId] = ComponentStash.GetValueOrDefault(credit.MaterialId) + credit.MaterialQty;
+                if (!string.IsNullOrEmpty(credit.SecondaryMaterialId) && credit.SecondaryMaterialQty > 0)
+                    ComponentStash[credit.SecondaryMaterialId] = ComponentStash.GetValueOrDefault(credit.SecondaryMaterialId) + credit.SecondaryMaterialQty;
+                if (credit.FlameDust > 0) FlameDustBalance += credit.FlameDust;
+                if (credit.Profession.HasValue && credit.GatheringXp > 0)
+                    GatheringMastery.AddXp(credit.Profession.Value, credit.GatheringXp);
+                if (credit.OrbCount > 0 || credit.ComponentCount > 0)
+                    GrantRandomOrbAndComponent(orbCount: credit.OrbCount, componentCount: credit.ComponentCount);
+                BumpBuildVersion();
+                RecordAudioVfx("SFX_LEVEL_UP");
+                ApplyToast("Rare resource vein harvested.", new("toast.gather.harvested_rare"));
+                break;
         }
     }
 
@@ -287,7 +324,8 @@ public sealed partial class GameSessionController
         out string? navigateScreen,
         out InteractivePersonalCredit? personalCredit,
         float radiusMeters = 2.6f,
-        bool applyPersonalCredit = true)
+        bool applyPersonalCredit = true,
+        int? availableVigor = null)
     {
         navigateScreen = null;
         personalCredit = null;
@@ -384,7 +422,7 @@ public sealed partial class GameSessionController
                 Vector2.DistanceSquared(o.Position, worldPos) <= rSq);
             if (targetObj != null)
             {
-                return ActivateProceduralInteractive(targetObj, out personalCredit, applyPersonalCredit);
+                return ActivateProceduralInteractive(targetObj, out personalCredit, applyPersonalCredit, availableVigor);
             }
             if (areaId == "AR01" && IntroSupplyCacheOpened && Vector2.DistanceSquared(worldPos, new Vector2(6f, 2f)) <= 1.5f * 1.5f)
             {
@@ -425,7 +463,8 @@ public sealed partial class GameSessionController
         out string? navigateScreen,
         out InteractivePersonalCredit? personalCredit,
         bool applyPersonalCredit = true,
-        float playerRangeMeters = RuntimeConfig.WorldInteractRangeMeters + 0.6f)
+        float playerRangeMeters = RuntimeConfig.WorldInteractRangeMeters + 0.6f,
+        int? availableVigor = null)
     {
         navigateScreen = null;
         personalCredit = null;
@@ -468,7 +507,7 @@ public sealed partial class GameSessionController
             if (broken) BumpBuildVersion();
             return broken;
         }
-        return TryInteractWorldObjectAt(targetPos.Value, out navigateScreen, out personalCredit, radiusMeters: 1.5f, applyPersonalCredit: applyPersonalCredit);
+        return TryInteractWorldObjectAt(targetPos.Value, out navigateScreen, out personalCredit, radiusMeters: 1.5f, applyPersonalCredit: applyPersonalCredit, availableVigor: availableVigor);
     }
 
     public bool TryReturnToHub()
@@ -537,7 +576,8 @@ public sealed partial class GameSessionController
     private bool ActivateProceduralInteractive(
         MapInteractiveObject obj,
         out InteractivePersonalCredit? personalCredit,
-        bool applyPersonalCredit)
+        bool applyPersonalCredit,
+        int? availableVigor = null)
     {
         personalCredit = null;
         if (obj.Kind == MapInteractiveKind.AmbushBeacon)
@@ -600,6 +640,10 @@ public sealed partial class GameSessionController
             else { RecordAudioVfx("SFX_LEVEL_UP"); SetStatusToast(ambushToast, ambushDto); }
             return true;
         }
+        if (obj.Kind == MapInteractiveKind.ResourceNode)
+            return TryInteractResourceNode(obj, out personalCredit, applyPersonalCredit, availableVigor);
+        if (obj.Kind == MapInteractiveKind.RareResourceVein)
+            return TryInteractRareResourceVein(obj, out personalCredit, applyPersonalCredit, availableVigor);
         if (obj.Kind == MapInteractiveKind.FlameVein)
         {
             obj.IsActivated = true;

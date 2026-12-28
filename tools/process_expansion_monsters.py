@@ -8,6 +8,7 @@ under `assets/sprites/portraits/`.
 
 from __future__ import annotations
 
+import argparse
 import collections
 import glob
 import os
@@ -16,7 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ARTIFACT_DIR = Path(r"C:\Users\phong.vo\.gemini\antigravity\brain\fbacb5f4-e0b4-43e0-84ef-86bc255c3055")
+ARTIFACT_DIR = REPO_ROOT / "raw_assets"
 COMBATANTS_DIR = REPO_ROOT / "assets" / "sprites" / "combatants"
 PORTRAITS_DIR = REPO_ROOT / "assets" / "sprites" / "portraits"
 
@@ -235,6 +236,11 @@ def make_medallion_sprite(cell: Image.Image, size: int = 128) -> Image.Image:
 
 
 def main() -> None:
+    global ARTIFACT_DIR
+    ap = argparse.ArgumentParser(description="Post-process generated dark-fantasy monster sprites and portraits.")
+    ap.add_argument("--input-dir", type=Path, default=ARTIFACT_DIR, help="Directory containing raw generated images")
+    args = ap.parse_args()
+    ARTIFACT_DIR = args.input_dir
     COMBATANTS_DIR.mkdir(parents=True, exist_ok=True)
     PORTRAITS_DIR.mkdir(parents=True, exist_ok=True)
 

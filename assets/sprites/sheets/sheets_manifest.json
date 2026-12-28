@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "sheetFormat": {
     "width": 1024,
     "height": 1024,
@@ -9,9 +9,23 @@
     "frameHeight": 256,
     "animations": {
       "idle": { "row": 0, "frames": 4, "fps": 5, "loop": true },
-      "run": { "row": 1, "frames": 4, "fps": 10, "loop": true },
-      "attack": { "row": 2, "frames": 4, "fps": 12, "loop": false },
-      "castHit": { "row": 3, "frames": 4, "fps": 9, "loop": false }
+      "run": { "row": 1, "frames": 4, "fps": 10, "loop": true, "footstepFrames": [1, 3] },
+      "attack": {
+        "row": 2,
+        "frames": 4,
+        "fps": 12,
+        "loop": false,
+        "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] },
+        "hitFrame": 2
+      },
+      "cast": {
+        "row": 3,
+        "frames": 4,
+        "fps": 9,
+        "loop": false,
+        "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] },
+        "hitFrame": 2
+      }
     }
   },
   "sheets": {
@@ -19,6 +33,147 @@
     "ASHWALKER_FEMALE": "/assets/sprites/sheets/HERO_ASHWALKER_FEMALE_SHEET.png",
     "ASSASSIN": "/assets/sprites/sheets/HERO_ASSASSIN_SHEET.png",
     "VANGUARD": "/assets/sprites/sheets/HERO_VANGUARD_SHEET.png",
-    "ARCANIST": "/assets/sprites/sheets/HERO_ARCANIST_SHEET.png"
+    "ARCANIST": "/assets/sprites/sheets/HERO_ARCANIST_SHEET.png",
+    "B01": "/assets/sprites/sheets/B01_SHEET.png",
+    "B02": "/assets/sprites/sheets/B02_SHEET.png",
+    "MON004": "/assets/sprites/sheets/MON004_SHEET.png"
+  },
+  "entities": {
+    "ASHWALKER_MALE": {
+      "url": "/assets/sprites/sheets/HERO_ASHWALKER_MALE_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "hero",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 5, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 10, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 12, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 9, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    },
+    "ASHWALKER_FEMALE": {
+      "url": "/assets/sprites/sheets/HERO_ASHWALKER_FEMALE_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "hero",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 5, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 10, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 12, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 9, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    },
+    "ASSASSIN": {
+      "url": "/assets/sprites/sheets/HERO_ASSASSIN_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "hero",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 5, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 10, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 12, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 9, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    },
+    "VANGUARD": {
+      "url": "/assets/sprites/sheets/HERO_VANGUARD_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "hero",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 5, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 10, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 12, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 9, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    },
+    "ARCANIST": {
+      "url": "/assets/sprites/sheets/HERO_ARCANIST_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "hero",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 5, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 10, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 12, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 9, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    },
+    "B01": {
+      "url": "/assets/sprites/sheets/B01_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "boss",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 4, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 7, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 11, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 1 },
+        "cast": { "row": 3, "frames": 4, "fps": 8, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    },
+    "B02": {
+      "url": "/assets/sprites/sheets/B02_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "boss",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 4, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 7, "loop": true },
+        "attack": { "row": 2, "frames": 4, "fps": 11, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 8, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 1 }
+      }
+    },
+    "MON004": {
+      "url": "/assets/sprites/sheets/MON004_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "pivot": { "x": 0.5, "y": 0.953 },
+      "tier": "elite",
+      "animations": {
+        "idle": { "row": 0, "frames": 4, "fps": 4, "loop": true },
+        "run": { "row": 1, "frames": 4, "fps": 8, "loop": true, "footstepFrames": [1, 3] },
+        "attack": { "row": 2, "frames": 4, "fps": 11, "loop": false, "phases": { "anticipation": [0, 0], "active": [1, 2], "recovery": [3, 3] }, "hitFrame": 2 },
+        "cast": { "row": 3, "frames": 4, "fps": 8, "loop": false, "phases": { "anticipation": [0, 1], "active": [2, 2], "recovery": [3, 3] }, "hitFrame": 2 }
+      }
+    }
+  },
+  "vfxSheets": {
+    "VFX_COMBAT": {
+      "url": "/assets/vfx/VFX_COMBAT_SHEET.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "blendMode": "lighter",
+      "clips": {
+        "slash_arc": { "row": 0, "frames": 4, "fps": 18, "loop": false },
+        "fire_burst": { "row": 1, "frames": 4, "fps": 14, "loop": false },
+        "frost_shatter": { "row": 2, "frames": 4, "fps": 14, "loop": false },
+        "crit_impact": { "row": 3, "frames": 4, "fps": 18, "loop": false }
+      }
+    }
   }
 }

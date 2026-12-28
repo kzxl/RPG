@@ -395,6 +395,70 @@ public static class QuestCatalogFactory
                 ])
             ],
             rewards: new QuestRewardDef(Xp: 1500, FlameDust: 450, DropTableId: DropTableCatalogFactory.IdComponentPool, SetFlags: ["SIDE_RIFT_ECHOES_DONE"]));
+
+        PopulateRepeatableBounties(reg);
+    }
+
+    /// <summary>Choice group shared by the two daily hunt bounties: accepting one locks the other until the daily reset.</summary>
+    public const string DailyHuntChoiceGroupId = "BNT_DAILY_HUNT";
+
+    /// <summary>Repeatable Daily/Weekly bounties (Wave 2C2). EN strings are registered here; VI lives in data/locales/vi.json.</summary>
+    private static void PopulateRepeatableBounties(ContentRegistry reg)
+    {
+        AddQuest(reg, "QST_BNT_01", "ACT01", QuestCategory.Bounty,
+            "Daily Bounty: Restless Dead",
+            "Scout-Captain Kestrel posts a daily writ against the restless dead. Choose this hunt or the beast cull; the board only pays one per day.",
+            minLevel: 1, prereqs: [], reqFlags: [],
+            giverNpc: "NPC_KESTREL", turnInNpc: "NPC_KESTREL", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_BNT_01_1", "loc.qst.bnt01.step1", null,
+                [
+                    RegObj("OBJ_BNT_01_UNDEAD", QuestObjectiveKind.KillByTag, "Undead", 8, false, "Slay 8 Undead foes")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 400, FlameDust: 120));
+        MakeRepeatable(reg, "QST_BNT_01", RepeatablePolicy.Daily, DailyHuntChoiceGroupId, "UNDEAD");
+
+        AddQuest(reg, "QST_BNT_02", "ACT01", QuestCategory.Bounty,
+            "Daily Bounty: Beast Cull",
+            "Scout-Captain Kestrel wants the roads thinned of prowling beasts. Choose this hunt or the restless dead; the board only pays one per day.",
+            minLevel: 1, prereqs: [], reqFlags: [],
+            giverNpc: "NPC_KESTREL", turnInNpc: "NPC_KESTREL", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_BNT_02_1", "loc.qst.bnt02.step1", null,
+                [
+                    RegObj("OBJ_BNT_02_BEAST", QuestObjectiveKind.KillByTag, "Beast", 10, false, "Slay 10 Beasts")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 400, FlameDust: 120));
+        MakeRepeatable(reg, "QST_BNT_02", RepeatablePolicy.Daily, DailyHuntChoiceGroupId, "BEAST");
+
+        AddQuest(reg, "QST_BNT_03", "ACT01", QuestCategory.Bounty,
+            "Weekly Bounty: Assayer's Tithe",
+            "The Assayer pays a weekly tithe for raw Iron Shards recovered from the field or the Endless Spire.",
+            minLevel: 1, prereqs: [], reqFlags: [],
+            giverNpc: "NPC_ASSAYER", turnInNpc: "NPC_ASSAYER", autoAccept: false,
+            steps:
+            [
+                new QuestStepDef("STP_BNT_03_1", "loc.qst.bnt03.step1", null,
+                [
+                    RegObj("OBJ_BNT_03_IRONSHARD", QuestObjectiveKind.CollectItem, "MAT_IRONSHARD", 5, false, "Collect 5 Iron Shards")
+                ])
+            ],
+            rewards: new QuestRewardDef(Xp: 1200, FlameDust: 400, DropTableId: DropTableCatalogFactory.IdComponentPool));
+        MakeRepeatable(reg, "QST_BNT_03", RepeatablePolicy.Weekly, choiceGroupId: null, choiceOptionId: null);
+    }
+
+    private static void MakeRepeatable(ContentRegistry reg, string questId, RepeatablePolicy policy, string? choiceGroupId, string? choiceOptionId)
+    {
+        reg.Quests[questId] = reg.Quests[questId] with
+        {
+            RepeatablePolicy = policy.ToString(),
+            ChoiceGroupId = choiceGroupId,
+            ChoiceOptionId = choiceOptionId
+        };
     }
 
     private static QuestObjectiveDef RegObj(

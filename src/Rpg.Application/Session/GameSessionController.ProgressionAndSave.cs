@@ -197,6 +197,74 @@ public sealed partial class GameSessionController
             new Rpg.Application.Contracts.StatusToastDto("toast.player.respawned", [new(((int)RespawnGraceDurationSeconds).ToString())]));
     }
 
+    public (string TargetAreaId, bool MovedToTown, bool WasRevived) PrepareForWorldLogin()
+    {
+        bool wasDead = !Player.IsAlive;
+        MoveTargetWorld = null;
+        SkillExecutor.TryInterruptCast(Player, Clock.ElapsedSeconds);
+        DoTs.ClearTarget(Player.Id);
+        Player.SetStatusModifiers([]);
+        ClearRespawnGrace();
+        TownReturnAreaId = null;
+        TownReturnPosition = null;
+        TownReturnFieldZoneId = null;
+
+        string currentArea = WorldMap.CurrentArea?.Id ?? "AR01";
+        string? lastTown = ResolveLastVisitedTownAreaId();
+        string targetArea = lastTown ?? currentArea;
+        bool movedToTown = !string.IsNullOrWhiteSpace(lastTown) &&
+                           !string.Equals(currentArea, lastTown, StringComparison.OrdinalIgnoreCase);
+
+        if (!movedToTown && wasDead)
+        {
+            var checkpoint = WorldMap.ActiveCheckpoint;
+            HandlePlayerRespawnInZone(checkpoint, isFullWipe: true);
+            Player.Position = checkpoint;
+            WorldMap.CurrentMapInstance?.RevealAround(Player.Position);
+        }
+
+        Player.RestoreFullResources();
+        RefillAllFlaskCharges();
+        FlaskCooldownUntil.Clear();
+        return (targetArea, movedToTown, wasDead);
+    }
+
+    public (bool Success, string AreaId, string Message) RespawnInTown()
+    {
+        string? targetTown = ResolveLastVisitedTownAreaId();
+        if (string.IsNullOrWhiteSpace(targetTown))
+        {
+            SetStatusToast(
+                "Reach a town sanctuary first to respawn in town.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.respawn.need_town"));
+            return (false, WorldMap.CurrentArea?.Id ?? "AR01", LastStatusToast);
+        }
+
+        MoveTargetWorld = null;
+        SkillExecutor.TryInterruptCast(Player, Clock.ElapsedSeconds);
+        DoTs.ClearTarget(Player.Id);
+        Player.SetStatusModifiers([]);
+        ClearRespawnGrace();
+        TownReturnAreaId = null;
+        TownReturnPosition = null;
+        TownReturnFieldZoneId = null;
+
+        EnterArea(targetTown, WorldMap.CurrentEndgameTier);
+        Player.RestoreFullResources();
+        RefillAllFlaskCharges();
+        FlaskCooldownUntil.Clear();
+
+        string? townKey = Catalog.Maps.TryGetValue(targetTown, out var tm) ? tm.Name : null;
+        string townName = townKey != null ? Rpg.Core.Common.Loc.Key(townKey) : targetTown;
+        SetStatusToast(
+            $"Respawned in {townName}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.respawn.in_town", [new(townName, townKey)]));
+        return (true, targetTown, LastStatusToast);
+    }
+
+    /// <summary>Explored fog per zone carried across saves; the current map's fog is merged in on every capture.</summary>
+    private readonly Dictionary<string, List<string>> _persistedZoneFog = new(StringComparer.Ordinal);
+
     public SaveModel CaptureSaveModel()
     {
         var slots = SkillBar.Select(kv => new SavedSkillSlotDto(kv.Key, kv.Value.SkillId, kv.Value.SupportIds.ToList())).ToList();
@@ -205,10 +273,17 @@ public sealed partial class GameSessionController
             slots, WorldMap, Achievements, UnlockedLoreIds, Rng, Clock, UiScalePercent,
             CurrencyStash, ComponentStash, FishboneTree, StoryFlags, CaptureQuestStates(),
             contentVersion: Catalog.ContentVersion,
-            contentHash: string.IsNullOrEmpty(Catalog.ContentHash) ? Catalog.ComputeContentHash() : Catalog.ContentHash);
+            contentHash: string.IsNullOrEmpty(Catalog.ContentHash) ? Catalog.ComputeContentHash() : Catalog.ContentHash,
+            previousZoneFog: _persistedZoneFog);
+        _persistedZoneFog.Clear();
+        foreach (var kv in model.ExploredZoneFog) _persistedZoneFog[kv.Key] = kv.Value.ToList();
         model.UnlockedWaypointIds = UnlockedWaypointIds.OrderBy(x => x, StringComparer.Ordinal).ToList();
+        model.LastTownAreaId = LastTownAreaId;
         model.BestiaryKillCounts = BestiaryMastery.ExportKillCounts();
         model.MaterialMasteryXp = MaterialMastery.ExportXp();
+        model.Vigor = Vigor;
+        model.GatheringMasteryXp = GatheringMastery.ExportXp();
+        model.ActiveElixirs = new Dictionary<string, float>(ActiveElixirs, StringComparer.Ordinal);
         model.UnlockedBlueprintIds = UnlockedCraftingBlueprints.OrderBy(x => x, StringComparer.Ordinal).ToList();
         model.HighestSpireFloor = Math.Max(model.HighestSpireFloor, SpireRun.HighestFloorCleared);
         return model;
@@ -264,9 +339,24 @@ public sealed partial class GameSessionController
         {
             UnlockedWaypointIds.UnionWith(model.UnlockedWaypointIds);
         }
+        LastTownAreaId = !string.IsNullOrWhiteSpace(model.LastTownAreaId) && IsTownArea(model.LastTownAreaId)
+            ? model.LastTownAreaId
+            : null;
         RestoreQuestStates(model);
         BestiaryMastery.RestoreKillCounts(model.BestiaryKillCounts);
         MaterialMastery.RestoreXp(model.MaterialMasteryXp);
+        SetVigorForRestore(model.Vigor <= 0 && model.PlaytimeSeconds <= 0.1 ? VigorConstants.MaxVigor : model.Vigor);
+        GatheringMastery.RestoreXp(model.GatheringMasteryXp);
+        ActiveElixirs.Clear();
+        if (model.ActiveElixirs != null)
+        {
+            foreach (var (elxId, rem) in model.ActiveElixirs)
+            {
+                if (rem > 0f && ElixirCatalog.Get(elxId) != null)
+                    ActiveElixirs[elxId] = rem;
+            }
+        }
+        SyncElixirModifiers();
         UnlockedCraftingBlueprints.Clear();
         if (model.UnlockedBlueprintIds is { Count: > 0 })
             UnlockedCraftingBlueprints.UnionWith(model.UnlockedBlueprintIds);
@@ -276,7 +366,16 @@ public sealed partial class GameSessionController
         IsCurrentSpireFloorCleared = false;
         UiScalePercent = model.UiScalePercent;
         Rng = restoredRng;
+        _persistedZoneFog.Clear();
+        if (model.ExploredZoneFog != null)
+        {
+            foreach (var kv in model.ExploredZoneFog)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null) _persistedZoneFog[kv.Key] = kv.Value.ToList();
+            }
+        }
         EnterArea(model.CurrentAreaId, Math.Max(1, WorldMap.HighestTierUnlocked));
+        SaveManager.RestoreExploredZoneFog(_persistedZoneFog, WorldMap.CurrentMapInstance);
         Player.RestoreFullResources();
         return warnings;
     }

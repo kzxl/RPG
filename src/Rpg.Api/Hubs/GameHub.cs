@@ -213,13 +213,15 @@ public sealed class GameHub : Hub
 
         if (actor.ActiveFieldZoneId is { } zoneId && _instances.FieldZones.GetZoneById(zoneId) is { } zone)
         {
-            var playerPos = await actor.ExecuteAsync(s => s.Player.Position);
+            var (playerPos, playerVigor) = await actor.ExecuteAsync(s => (s.Player.Position, s.Vigor));
             var zRes = await zone.TryQuickInteractAsync(
                 playerPos,
                 Rpg.Core.Common.RuntimeConfig.GroundLootPickupRangeMeters,
                 parsedRarity,
                 lootFilterMode,
-                Rpg.Core.Common.RuntimeConfig.WorldInteractRangeMeters);
+                Rpg.Core.Common.RuntimeConfig.WorldInteractRangeMeters,
+                actor.CharacterId,
+                availableVigor: playerVigor);
 
             if (zRes.ClaimedItem != null)
             {
@@ -318,7 +320,7 @@ public sealed class GameHub : Hub
         if (actor.ActiveFieldZoneId is { } zoneId && _instances.FieldZones.GetZoneById(zoneId) is { } zone)
         {
             var playerPos = await actor.ExecuteAsync(s => s.Player.Position);
-            var claimed = await zone.ClaimGroundLootAsync(itemInstanceId, playerPos);
+            var claimed = await zone.ClaimGroundLootAsync(itemInstanceId, playerPos, actor.CharacterId);
             if (claimed != null) await actor.ExecuteAsync(session =>
             {
                 bool stowed = session.Inventory.TryAddItem(claimed);
@@ -356,8 +358,8 @@ public sealed class GameHub : Hub
         var zone = owned.Value.ActiveFieldZoneId is { } zoneId ? _instances.FieldZones.GetZoneById(zoneId) : null;
         if (zone != null)
         {
-            var playerPos = await owned.Value.ExecuteAsync(s => s.Player.Position);
-            var res = await zone.InteractByIdAsync(interactiveId, playerPos);
+            var (playerPos, playerVigor) = await owned.Value.ExecuteAsync(s => (s.Player.Position, s.Vigor));
+            var res = await zone.InteractByIdAsync(interactiveId, playerPos, availableVigor: playerVigor);
             await owned.Value.ExecuteAsync(s =>
             {
                 if (res.Success && res.PersonalCredit != null)
@@ -555,6 +557,32 @@ public sealed class GameHub : Hub
             zone.UpdateOccupantState(actor.CharacterId, local.Pos, isAlive: true, isImmuneToDamage: true);
             await zone.PushMonstersFromCheckpointAsync(local.Checkpoint, fullReset: zone.OccupantCount <= 1);
         }
+    }
+
+    public async Task RespawnInTown(Guid instanceId)
+    {
+        if (Context.User == null || !Context.User.TryGetUserId(out var userId)) return;
+        var owned = _instances.GetOwnedActor(userId, instanceId);
+        if (!owned.Success || owned.Value == null) return;
+
+        var actor = owned.Value;
+        var outcome = await actor.ExecuteAsync(session =>
+        {
+            var r = session.RespawnInTown();
+            if (r.Success) actor.MarkDirty();
+            return (r.Success, r.AreaId, Tier: session.WorldMap.CurrentEndgameTier);
+        });
+        if (!outcome.Success) return;
+
+        await _instances.BindActorToAreaAsync(actor, outcome.AreaId, outcome.Tier);
+        await actor.ExecuteAsync(session =>
+        {
+            session.Player.RestoreFullResources();
+            session.RefillAllFlaskCharges();
+            return true;
+        });
+        await _instances.CheckpointSaveAsync(instanceId, "world_action", forceImmediate: true);
+        await _instances.PushSnapshotsAsync(actor);
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)

@@ -13,7 +13,8 @@
       "appliesTo": "Health",
       "value": 70,
       "priority": 0,
-      "description": ""
+      "description": "",
+      "keystone": "LifeAsResourceCost"
     },
     {
       "id": "UNI003_EVA",

@@ -13,6 +13,7 @@ import { HudTopBar } from "../components/hud/HudTopBar";
 import { ItemTooltipCard } from "../components/hud/ItemTooltipCard";
 import { TownNpcBar } from "../components/hud/TownNpcBar";
 import { upsertToastItem } from "../components/GameView";
+import { MapDrawer } from "../components/MapDrawer";
 import { getImageUrlForAsset } from "../game/assetLoader";
 import {
   getCurrencyIconId,
@@ -25,6 +26,7 @@ import {
   getBossChoreographyLabel,
   getDamageTypeLabel,
   getItemClassLabel,
+  getLayoutLabel,
   getLoreKindLabel,
   getLoreUnlockHint,
   getMonsterKindLabel,
@@ -546,16 +548,111 @@ describe("Brief 17 fixes", () => {
         }));
     };
 
-    // 1. Every map tileset in data/Maps/*.json + every BiomeProfileKey
-    const maps = readJsonFiles<{ tileset: string }>("Maps");
+    // 1. Every map tileset & layout in data/Maps/*.json + every BiomeProfileKey
+    const maps = readJsonFiles<{ tileset: string; layout: string }>("Maps");
     expect(maps.length).toBeGreaterThan(0);
     for (const { file, data: m } of maps) {
       expect(getBiomeLabel(m.tileset, "vi"), `tileset ${m.tileset} in ${file}`).not.toBe(m.tileset);
       expect(getBiomeLabel(m.tileset, "en"), `tileset ${m.tileset} in ${file}`).not.toBe(m.tileset);
+      expect(getLayoutLabel(m.layout, "vi"), `layout ${m.layout} in ${file}`).not.toBe(m.layout);
+      if (m.layout !== "Linear" && m.layout !== "Hub" && m.layout !== "Crossroads") {
+        expect(getLayoutLabel(m.layout, "en"), `layout ${m.layout} in ${file}`).not.toBe(m.layout);
+      }
     }
+    expect(getLayoutLabel("Linear", "vi")).toBe("Độc Đạo");
+    expect(getLayoutLabel("Rooms", "vi")).toBe("Liên Thất");
+    expect(getLayoutLabel("Hub", "vi")).toBe("Trung Tâm");
+    expect(getLayoutLabel("ArenaSingle", "vi")).toBe("Đấu Trường");
+    expect(getLayoutLabel("Crossroads", "vi")).toBe("Ngã Tư");
+    expect(getLayoutLabel("CourtyardGrid", "vi")).toBe("Sân Viện");
+    expect(getLayoutLabel("CanyonSplit", "vi")).toBe("Hẻm Vực");
+    expect(getLayoutLabel("SpiralDescent", "vi")).toBe("Xoắn Ốc Giáng");
+    expect(getLayoutLabel("Rooms", "en")).toBe("Chambers");
+    expect(getLayoutLabel("ArenaSingle", "en")).toBe("Arena");
+    expect(getLayoutLabel("CourtyardGrid", "en")).toBe("Courtyards");
+    expect(getLayoutLabel("CanyonSplit", "en")).toBe("Split Canyon");
+    expect(getLayoutLabel("SpiralDescent", "en")).toBe("Spiral Descent");
     for (const biome of ALL_BIOME_PROFILES) {
       expect(getBiomeLabel(biome, "vi"), `biome ${biome}`).not.toBe(biome);
     }
+
+    const mapHtml = renderToStaticMarkup(
+      <MapDrawer
+        instanceId="inst-1"
+        build={{
+          characterId: "char-1",
+          characterName: "Ashwalker",
+          archetype: "ASHWALKER_MALE",
+          level: 10,
+          unspentAttributePoints: 0,
+          unspentPassivePoints: 0,
+          totalPassivePointsEarned: 0,
+          equipment: {},
+          bagItems: [],
+          overflowItems: [],
+          currencyStash: {},
+          componentStash: {},
+          skillBar: [],
+          unlockedSkillIds: [],
+          unlockedSupportIds: [],
+          allocatedPassiveIds: [],
+          fishboneNodeRanks: {},
+          derivedStats: {
+            maxHealth: 100,
+            maxMana: 80,
+            maxEnergyShield: 0,
+            armour: 10,
+            evasion: 10,
+            accuracy: 90,
+            critChance: 5,
+            critMultiplier: 150,
+            blockChance: 0,
+            strength: 10,
+            dexterity: 10,
+            intelligence: 10,
+            resistances: {},
+          },
+          unlockedWaypointIds: ["AR04", "AR05", "AR09"],
+          clearedAreaIds: [],
+          completedActIds: [],
+          currentAreaId: "AR05",
+          currentEndgameTier: 1,
+          highestTierUnlocked: 1,
+          lastStatusToast: "",
+        }}
+        catalog={{
+          schemaVersion: "1",
+          contentVersion: "1",
+          skills: [],
+          supports: [],
+          passiveNodes: [],
+          fishboneNodes: [],
+          monsters: [],
+          maps: [
+            {
+              id: "AR05",
+              name: "The Glass March",
+              kind: "Campaign",
+              recommendedLevel: 4,
+              tileset: "fields",
+              layout: "CanyonSplit",
+              bossId: null,
+              exits: ["AR04"],
+            },
+          ],
+          components: [],
+          currencies: [],
+        }}
+        onWorldUpdated={() => {}}
+        onClose={() => {}}
+        lang="vi"
+      />
+    );
+    expect(mapHtml).toContain("Địa thế: Hẻm Vực");
+    expect(mapHtml).not.toContain("CanyonSplit");
+    expect(mapHtml).toContain('<span class="badge">Kinh Tế Thế Giới</span>');
+    expect(mapHtml).not.toContain("Phân hệ");
+    expect(mapHtml).not.toContain("badge-warn");
 
     // 2. Every monster kind in data/Monsters/*.json
     for (const { data: mon } of readJsonFiles<{ kind: string }>("Monsters")) {

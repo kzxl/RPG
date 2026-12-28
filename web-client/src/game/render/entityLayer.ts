@@ -1,11 +1,23 @@
 import { chooseActorFrame, FOOT_OFFSET, type ActorFrameInput } from "./actorFrames";
-import type { ActiveHazardDto, MapTerrainSnapshot, MonsterTickDto, NpcDto, Vec2Dto, WorldTickSnapshot } from "../../api/types";
-import { getAnimationFrame, heroAnimationId, getCombatantImage, getPropImage, getHeroSpriteImage, getMipmappedSprite, getNpcSpriteImage } from "../assetLoader";
+import type { ActiveHazardDto, MapTerrainSnapshot, MonsterTickDto, NpcDto, TelegraphShapeKind, Vec2Dto, WorldTickSnapshot } from "../../api/types";
+import {
+  getAnimationFrame,
+  heroAnimationId,
+  getCombatantImage,
+  getEntitySheetImage,
+  getHeroSheetImage,
+  getHeroSpriteImage,
+  getMipmappedSprite,
+  getNpcSpriteImage,
+  getPropImage,
+} from "../assetLoader";
+import { resolveSpriteFrame } from "./spriteAnimationController";
+import { getSheetEntry } from "./spriteSheetRegistry";
 import { playFootstep } from "../gameAudio";
 import type { GameSettings } from "../gameSettings";
 import { computePose, sheetPose, deathPose, drawPosedSprite, pendingImpacts, shadowScale, type ActorAnim, type Pose, type SpriteSource } from "./entityAnimator";
-import { ISO_HALF_H, ISO_HALF_W, projectGroundRadius, spritePickRect, recordPickBox, decodeBase64Bytes, type RenderState } from "./isoMath";
-import { drawForegroundWallTile, type Palette } from "./terrainLayer";
+import { ISO_HALF_H, ISO_HALF_W, projectGroundRadius, spritePickRect, recordPickBox, paddedPickRect, refreshHover, decodeBase64Bytes, type RenderState } from "./isoMath";
+import { drawForegroundWallTile, resolveInteractivePropId, type Palette } from "./terrainLayer";
 import { drawDirectionalShadow, resolveBiomeProfile } from "./biomeVisuals";
 import { CANVAS_FONTS, OCCLUSION_XRAY_TOKENS, getCanvasTheme } from "./themeTokens";
 import { drawBreakable, drawSingleProp } from "./propLayer";
@@ -13,6 +25,7 @@ import { drawBreakable, drawSingleProp } from "./propLayer";
 import { isTownArea, isWorldExplored, isWithinSight, SIGHT_RADIUS } from "../minimapRenderer";
 import {
   getCachedFloatingNumberText,
+  getCachedInteractiveLabel,
   getCachedMonsterCanvasLabel,
   getCachedNpcCanvasLabel,
 } from "../displayNames";
@@ -23,7 +36,149 @@ const MAX_FLOATING_NUMBERS = 30;
 const PLAYER_ATTACK_SECONDS = 0.34;
 const DUST_RGB = "196,182,158";
 
-type DrawKind = "wall" | "prop" | "breakable" | "monster" | "other" | "npc" | "player";
+/** Renders diegetic world-space status overlays (Frozen, Stunned, Burn, Poison, Bleed, Shock, Boss Transition). */
+function drawEntityStatusOverlays(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  footY: number,
+  size: number,
+  elapsed: number,
+  zoom: number,
+  flags: {
+    isFrozen?: boolean;
+    isStunned?: boolean;
+    activeStatuses?: readonly (string | { name?: string; statusId?: string; damageType?: string })[] | null;
+    bossChoreographyState?: string | null;
+  },
+): void {
+  const names = (flags.activeStatuses ?? []).map((s) =>
+    typeof s === "string" ? s : `${s.name ?? ""} ${s.statusId ?? ""} ${s.damageType ?? ""}`,
+  );
+  const hasMatch = (re: RegExp) => names.some((s) => re.test(s));
+  const frozen = Boolean(flags.isFrozen) || hasMatch(/freeze|frozen|chill|frost/i);
+  const stunned = Boolean(flags.isStunned) || hasMatch(/stun/i);
+  const burning = hasMatch(/burn|ignite/i);
+  const poisoned = hasMatch(/poison|acid|venom/i);
+  const bleeding = hasMatch(/bleed/i);
+  const shocked = hasMatch(/shock|lightning/i);
+  const transitioning = flags.bossChoreographyState === "TransitionChannel";
+
+  if (!frozen && !stunned && !burning && !poisoned && !bleeding && !shocked && !transitioning) return;
+
+  ctx.save();
+  const bodyY = footY - size * 0.45;
+  const rx = size * 0.36;
+
+  if (transitioning) {
+    const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
+    ctx.strokeStyle = "#d9a9ff";
+    ctx.lineWidth = Math.max(1.5, 2.5 * zoom);
+    ctx.globalAlpha = 0.72 + Math.sin(elapsed * 12) * 0.2;
+    ctx.beginPath();
+    ctx.ellipse(x, footY - 2 * zoom, size * 0.62 * pulse, size * 0.3 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (frozen) {
+    ctx.fillStyle = "rgba(120, 224, 255, 0.26)";
+    ctx.strokeStyle = "rgba(186, 242, 255, 0.9)";
+    ctx.lineWidth = Math.max(1, 1.5 * zoom);
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(x - rx * 0.95, footY);
+    ctx.lineTo(x - rx * 1.15, bodyY + size * 0.08);
+    ctx.lineTo(x - rx * 0.35, bodyY - size * 0.42);
+    ctx.lineTo(x + rx * 0.45, bodyY - size * 0.38);
+    ctx.lineTo(x + rx * 1.12, bodyY + size * 0.1);
+    ctx.lineTo(x + rx * 0.9, footY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (burning) {
+    for (let i = 0; i < 4; i++) {
+      const t = (elapsed * 1.9 + i * 0.27) % 1;
+      const fx = x + Math.sin(elapsed * 6 + i * 2.1) * rx * 0.7;
+      const fy = footY - size * (0.12 + t * 0.75);
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.fillStyle = i % 2 === 0 ? "#ff7b29" : "#ffd269";
+      ctx.beginPath();
+      ctx.arc(fx, fy, Math.max(1.5, (4.2 - t * 2.5) * zoom), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (poisoned) {
+    for (let i = 0; i < 3; i++) {
+      const t = (elapsed * 1.1 + i * 0.33) % 1;
+      const px = x + Math.cos(elapsed * 2.4 + i * 2.2) * rx * 0.65;
+      const py = footY - size * (0.15 + t * 0.65);
+      ctx.globalAlpha = (1 - t) * 0.8;
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = Math.max(1, 1.3 * zoom);
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1.6, (3.2 + t * 1.8) * zoom), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  if (bleeding) {
+    ctx.fillStyle = "#dc2626";
+    for (let i = 0; i < 3; i++) {
+      const t = (elapsed * 2.3 + i * 0.34) % 1;
+      const bx = x + (i - 1) * rx * 0.55;
+      const by = bodyY + t * size * 0.48;
+      ctx.globalAlpha = (1 - t) * 0.92;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, Math.max(1.2, 2.2 * zoom), Math.max(1.8, 3.6 * zoom), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (shocked) {
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = Math.max(1, 1.6 * zoom);
+    ctx.globalAlpha = 0.7 + Math.sin(elapsed * 32) * 0.25;
+    for (let i = 0; i < 2; i++) {
+      const ang = elapsed * 9 + i * Math.PI;
+      const sx = x + Math.cos(ang) * rx * 0.85;
+      const sy = bodyY + Math.sin(ang) * size * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(sx - 4 * zoom, sy - 5 * zoom);
+      ctx.lineTo(sx + 2 * zoom, sy);
+      ctx.lineTo(sx - 2 * zoom, sy + 5 * zoom);
+      ctx.stroke();
+    }
+  }
+
+  if (stunned) {
+    const orbitY = footY - size * 0.95;
+    ctx.fillStyle = "#f2c464";
+    ctx.globalAlpha = 0.95;
+    for (let i = 0; i < 3; i++) {
+      const a = elapsed * 5.2 + (i * Math.PI * 2) / 3;
+      const ox = x + Math.cos(a) * rx * 0.68;
+      const oy = orbitY + Math.sin(a) * 4.5 * zoom;
+      const sr = Math.max(1.8, 3.2 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(ox, oy - sr);
+      ctx.lineTo(ox + sr * 0.45, oy - sr * 0.35);
+      ctx.lineTo(ox + sr, oy);
+      ctx.lineTo(ox + sr * 0.45, oy + sr * 0.35);
+      ctx.lineTo(ox, oy + sr);
+      ctx.lineTo(ox - sr * 0.45, oy + sr * 0.35);
+      ctx.lineTo(ox - sr, oy);
+      ctx.lineTo(ox - sr * 0.45, oy - sr * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+type DrawKind = "wall" | "prop" | "breakable" | "interactive" | "monster" | "other" | "npc" | "player";
 
 interface DrawSlot {
   kind: DrawKind;
@@ -38,7 +193,7 @@ const activeDrawQueue: DrawSlot[] = [];
 const scratchScreen: Vec2Dto = { x: 0, y: 0 };
 const floatingNumberFonts = new Map<string, string>();
 
-type OverlayKind = "monster" | "other" | "npc" | "player";
+type OverlayKind = "interactive" | "monster" | "other" | "npc" | "player";
 
 /** In-world UI (HP bars, names, cast bars, markers) deferred until after sprites + VFX so nothing occludes it. */
 interface OverlaySlot {
@@ -176,18 +331,29 @@ export function hazardKey(hz: ActiveHazardDto, fallbackIndex = 0): string {
   return `${hz.hazardId}:${hz.zoneIndex ?? fallbackIndex}`;
 }
 
+/** Fill ratio (0..1) of a telegraph from server remaining/total seconds; null when no usable total exists. */
+export function computeTelegraphProgress(remaining: number | undefined, total: number | undefined): number | null {
+  if (remaining === undefined || !Number.isFinite(remaining) || remaining < 0) return null;
+  if (total === undefined || !Number.isFinite(total) || !(total > 0.05)) return null;
+  return Math.max(0, Math.min(1, 1 - remaining / total));
+}
+
 export function hazardTelegraphProgress(hz: ActiveHazardDto, elapsed: number, fallbackIndex = 0): number {
-  const ext = hz as ActiveHazardDto & { remainingSeconds?: number; totalSeconds?: number };
+  const ext = hz as ActiveHazardDto & { remainingSeconds?: number };
   const remaining = ext.remainingSeconds ?? hz.phaseRemainingSeconds;
-  let total = ext.totalSeconds ?? hz.phaseTotalSeconds;
+  const serverTotal = hz.totalSeconds ?? hz.phaseTotalSeconds;
+  const key = hazardKey(hz, fallbackIndex);
+  // Server-supplied total wins: a late joiner never sees an inflated "max observed" fill skew.
+  const server = computeTelegraphProgress(remaining, serverTotal);
+  if (server !== null) {
+    hazardPhaseTotals.delete(key);
+    return server;
+  }
   if (Number.isFinite(remaining) && remaining >= 0) {
-    if (total === undefined || !(total > 0)) {
-      const key = hazardKey(hz, fallbackIndex);
-      const seen = Math.max(hazardPhaseTotals.get(key) ?? 0, remaining);
-      hazardPhaseTotals.set(key, seen);
-      total = seen;
-    }
-    if (total > 0.05) return Math.max(0, Math.min(1, 1 - remaining / total));
+    const seen = Math.max(hazardPhaseTotals.get(key) ?? 0, remaining);
+    hazardPhaseTotals.set(key, seen);
+    const observed = computeTelegraphProgress(remaining, seen);
+    if (observed !== null) return observed;
   }
   return (elapsed * 1.4) % 1;
 }
@@ -217,7 +383,11 @@ export function computeMonsterTelegraph(m: MonsterTickDto, targetPos: Vec2Dto | 
   }
   const total = Math.max(0.05, m.telegraphTotalSeconds ?? 1);
   const progress = Math.max(0, Math.min(1, 1 - (m.telegraphRemainingSeconds ?? 0) / total));
-  const reachMeters = (m.telegraphRadiusMeters ?? 0) > 0 ? m.telegraphRadiusMeters! : FALLBACK_MELEE_REACH_METERS;
+  const reachMeters = (m.telegraphRadiusMeters ?? 0) > 0
+    ? m.telegraphRadiusMeters!
+    : (m.telegraphRadius ?? 0) > 0
+      ? m.telegraphRadius!
+      : FALLBACK_MELEE_REACH_METERS;
   const kind = reachMeters >= RANGED_TELEGRAPH_THRESHOLD_METERS ? "ranged" : "circle";
   const dist = targetPos ? Math.hypot(targetPos.x - m.position.x, targetPos.y - m.position.y) : Infinity;
   const inRange = dist <= reachMeters;
@@ -229,6 +399,130 @@ export function computeMonsterTelegraph(m: MonsterTickDto, targetPos: Vec2Dto | 
     return { kind, reachMeters, progress, inRange, rimWidth: 1.5, rimAlpha: 0.58 + 0.27 * progress, fillAlpha: 0.07, sweepFillAlpha: 0.09 + 0.14 * progress };
   }
   return { kind, reachMeters, progress, inRange, rimWidth: 1.1, rimAlpha: 0.42 + 0.26 * progress, fillAlpha: 0.045, sweepFillAlpha: 0.055 + 0.10 * progress };
+}
+
+export function normalizeTelegraphShape(shape: string | null | undefined): TelegraphShapeKind {
+  if (!shape) return "Circle";
+  const s = shape.toLowerCase();
+  return s === "cone" ? "Cone" : s === "line" ? "Line" : "Circle";
+}
+
+const TELEGRAPH_ARC_SEGMENTS = 14;
+
+/**
+ * World-space outline of a ground telegraph. Circle: ring around origin with `radius`.
+ * Cone: fan from origin, `width` = full arc in degrees, `radius` = reach. Line: lane of `width` meters
+ * starting at origin and extending `radius` meters along `direction`. Missing direction falls back to +x.
+ */
+export function buildTelegraphPolygon(
+  shape: TelegraphShapeKind,
+  origin: Vec2Dto,
+  direction: Vec2Dto | null | undefined,
+  radius: number,
+  width: number,
+  segments = TELEGRAPH_ARC_SEGMENTS
+): Vec2Dto[] {
+  const r = Math.max(0, radius);
+  const len = direction ? Math.hypot(direction.x, direction.y) : 0;
+  const dx = len > 1e-6 ? direction!.x / len : 1;
+  const dy = len > 1e-6 ? direction!.y / len : 0;
+  if (shape === "Line") {
+    const half = Math.max(0.1, width) * 0.5;
+    const px = -dy * half;
+    const py = dx * half;
+    return [
+      { x: origin.x + px, y: origin.y + py },
+      { x: origin.x + dx * r + px, y: origin.y + dy * r + py },
+      { x: origin.x + dx * r - px, y: origin.y + dy * r - py },
+      { x: origin.x - px, y: origin.y - py },
+    ];
+  }
+  if (shape === "Cone") {
+    const halfArc = (Math.max(1, Math.min(359, width > 0 ? width : 60)) * Math.PI) / 360;
+    const base = Math.atan2(dy, dx);
+    const pts: Vec2Dto[] = [{ x: origin.x, y: origin.y }];
+    for (let i = 0; i <= segments; i++) {
+      const a = base - halfArc + (2 * halfArc * i) / segments;
+      pts.push({ x: origin.x + Math.cos(a) * r, y: origin.y + Math.sin(a) * r });
+    }
+    return pts;
+  }
+  const pts: Vec2Dto[] = [];
+  const n = Math.max(8, segments * 2);
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n;
+    pts.push({ x: origin.x + Math.cos(a) * r, y: origin.y + Math.sin(a) * r });
+  }
+  return pts;
+}
+
+function traceWorldPolygon(ctx: CanvasRenderingContext2D, pts: readonly Vec2Dto[], w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto, cam: Vec2Dto): void {
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const sp = w2s(pts[i], cam);
+    if (i === 0) ctx.moveTo(sp.x, sp.y);
+    else ctx.lineTo(sp.x, sp.y);
+  }
+  ctx.closePath();
+}
+
+/** Draws a committed Cone/Line telegraph (outline + dashed rim + server-timed fill sweep). */
+function drawShapedTelegraph(
+  ctx: CanvasRenderingContext2D,
+  shape: TelegraphShapeKind,
+  origin: Vec2Dto,
+  direction: Vec2Dto | null | undefined,
+  radius: number,
+  width: number,
+  sweep: number,
+  color: string,
+  pulse: number,
+  w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto,
+  cam: Vec2Dto
+): void {
+  ctx.save();
+  traceWorldPolygon(ctx, buildTelegraphPolygon(shape, origin, direction, radius, width), w2s, cam);
+  ctx.globalAlpha = 0.12 * pulse;
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.globalAlpha = 0.85;
+  ctx.setLineDash([7, 5]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (sweep > 0.01) {
+    traceWorldPolygon(ctx, buildTelegraphPolygon(shape, origin, direction, radius * sweep, width), w2s, cam);
+    ctx.globalAlpha = 0.18 + 0.22 * sweep;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+type CanvasTheme = ReturnType<typeof getCanvasTheme>;
+
+/** Theme-token tint for each damage element; unknown/Physical fall back to the primary text ink. */
+export function resolveDamageElementColor(theme: CanvasTheme, damageType: string | null | undefined): string {
+  switch ((damageType ?? "").toLowerCase()) {
+    case "fire": return theme.flameCrystal;
+    case "cold": return theme.resEs;
+    case "lightning": return theme.damageLightning;
+    case "acid": return theme.damageAcid;
+    case "chaos": return theme.dotViolet;
+    case "physical":
+    default: return theme.textPrimary;
+  }
+}
+
+/** Floating number color: immune > crit > DoT keep their semantic inks; normal hits tint by element. */
+export function resolveFloatingNumberColor(
+  theme: CanvasTheme,
+  fn: { isImmune: boolean; isCritical: boolean; isDot: boolean; damageType?: string | null }
+): string {
+  if (fn.isImmune) return theme.resEs;
+  if (fn.isCritical) return theme.textGold;
+  if (fn.isDot) return theme.dotViolet;
+  return resolveDamageElementColor(theme, fn.damageType);
 }
 
 type MonsterTier = 0 | 1 | 2 | 3; // normal | magic | rare | boss
@@ -244,7 +538,19 @@ function monsterRadius(tier: MonsterTier, zoom: number): number {
   return (tier === 3 ? 40 : tier === 2 ? 26 : tier === 1 ? 21.5 : 19) * zoom;
 }
 
-function animatedSprite(id: string, hero: boolean, anim: ActorAnim, size: number, zoom: number, dpr: number, elapsed: number, alive = true, cast: WorldTickSnapshot["player"]["activeCast"] = null): SpriteSource | null {
+function animatedSprite(
+  id: string,
+  hero: boolean,
+  anim: ActorAnim,
+  size: number,
+  zoom: number,
+  dpr: number,
+  elapsed: number,
+  alive = true,
+  cast: WorldTickSnapshot["player"]["activeCast"] = null,
+  telegraphProgress: number | null = null,
+  isFrozen = false
+): SpriteSource | null {
   actorFrameScratch.hero = hero;
   actorFrameScratch.alive = alive;
   actorFrameScratch.deathAge = anim.deadSeconds;
@@ -259,11 +565,13 @@ function animatedSprite(id: string, hero: boolean, anim: ActorAnim, size: number
   actorFrameScratch.size = size;
   actorFrameScratch.elapsed = elapsed;
   actorFrameScratch.phase = anim.seed;
+  actorFrameScratch.telegraphProgress = telegraphProgress;
+  actorFrameScratch.isFrozen = isFrozen;
   const selected = chooseActorFrame(actorFrameScratch);
   return getAnimationFrame(id, hero, size * zoom / 0.72 * dpr, selected.row, selected.frame);
 }
 
-export const FOOT_ELLIPSE_RY_RATIO = 0.44;
+export const FOOT_ELLIPSE_RY_RATIO = 0.5;
 export const NAME_PLATE_RING_GAP = 4;
 
 /** Top Y of a ground-anchored name plate, placed just below the lower edge of the actor's foot ring. */
@@ -272,9 +580,9 @@ export function namePlateTopY(footY: number, ringRx: number, zoom: number): numb
 }
 
 /** Grounded isometric foot ellipse (lies on the floor plane under the actor). */
-function footEllipse(ctx: CanvasRenderingContext2D, x: number, footY: number, rx: number): void {
+function footEllipse(ctx: CanvasRenderingContext2D, x: number, footY: number, rx: number, pitch = FOOT_ELLIPSE_RY_RATIO): void {
   ctx.beginPath();
-  ctx.ellipse(x, footY, rx, rx * FOOT_ELLIPSE_RY_RATIO, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, footY, rx, rx * pitch, 0, 0, Math.PI * 2);
 }
 
 function damageTypeColor(theme: ReturnType<typeof getCanvasTheme>, damageType: string, fallback: string): string {
@@ -371,6 +679,7 @@ export function renderEntityLayer(
 ): void {
   const theme = getCanvasTheme();
   const zoom = state.smoothZoom ?? settings.cameraZoom;
+  const pitch = settings.isoPitch;
   deferredUi.npcs = npcs;
   deferredUi.npcQuestMarkers = npcQuestMarkers;
   deferredUi.zoom = zoom;
@@ -429,6 +738,15 @@ export function renderEntityLayer(
       enqueueDrawSlot("breakable", b.position.x + b.position.y, i, sp.x, sp.y);
     }
   }
+  const interactives = tick.interactives ?? [];
+  for (let i = 0; i < interactives.length; i++) {
+    const obj = interactives[i];
+    if (obj.isActivated) continue;
+    const sp = w2s(obj.position, cam);
+    const margin = 160 * zoom;
+    if (sp.x < -margin || sp.x > width + margin || sp.y < -margin || sp.y > height + margin) continue;
+    enqueueDrawSlot("interactive", obj.position.x + obj.position.y, i, sp.x, sp.y);
+  }
 
   // Active ground hazards (telegraph warning vs live pulsing zone)
   const hazards = tick.activeHazards;
@@ -441,6 +759,12 @@ export function renderEntityLayer(
     const { rx, ry } = projectGroundRadius(hz.radiusMeters, halfW, halfH);
     const col = damageTypeColor(theme, hz.damageType, theme.telegraphDanger);
     const pulse = 0.72 + Math.sin(elapsed * (hz.isActive ? 11 : 6)) * 0.28;
+    const hzShape = normalizeTelegraphShape(hz.shape);
+    if (hzShape !== "Circle" && (hz.isTelegraphing || hz.isActive)) {
+      const sweep = hz.isActive ? 1 : hazardTelegraphProgress(hz, elapsed, hi);
+      drawShapedTelegraph(ctx, hzShape, hz.center, hz.direction, hz.radiusMeters, hz.width ?? 0, sweep, col, pulse, w2s, cam);
+      continue;
+    }
     ctx.save();
     if (hz.isTelegraphing && !hz.isActive) {
       ctx.beginPath();
@@ -547,8 +871,16 @@ export function renderEntityLayer(
   // Monster wind-up telegraphs on the ground plane (always visible regardless of vfxLevel)
   for (let i = 0; i < tick.monsters.length; i++) {
     const m = tick.monsters[i];
-    if (m.health <= 0 || !m.telegraphSkillName || !((m.telegraphRemainingSeconds ?? 0) > 0)) continue;
+    if (m.health <= 0 || !((m.telegraphRemainingSeconds ?? 0) > 0)) continue;
+    const mShape = normalizeTelegraphShape(m.telegraphShape);
+    if (!m.telegraphSkillName && mShape === "Circle") continue;
     const mp = state.smoothMonsters.get(m.id) ?? m.position;
+    if (mShape !== "Circle" && (m.telegraphRadius ?? 0) > 0) {
+      const frac = computeTelegraphProgress(m.telegraphRemainingSeconds, m.telegraphTotalSeconds) ?? 0;
+      drawShapedTelegraph(ctx, mShape, m.telegraphOrigin ?? mp, m.telegraphDirection, m.telegraphRadius ?? 0, m.telegraphWidth ?? 0,
+        frac, theme.telegraphDanger, 0.72 + Math.sin(elapsed * 6) * 0.28, w2s, cam);
+      continue;
+    }
     const targetPos = resolveMonsterTargetPos(mp, playerPos, tick.player.isAlive, otherPlayers, state.smoothOthers);
     const tele = computeMonsterTelegraph(m, targetPos);
     if (tele.kind === "none") continue;
@@ -715,6 +1047,7 @@ export function renderEntityLayer(
 
   const pending = pendingImpacts(tick.visualPings);
   activeDrawQueue.sort((a, b) => a.depth - b.depth);
+
   try {
     for (let qi = 0; qi < activeDrawQueue.length; qi++) {
       const slot = activeDrawQueue[qi];
@@ -773,6 +1106,89 @@ export function renderEntityLayer(
           }
           break;
         }
+        case "interactive": {
+          const obj = interactives[slot.index];
+          const posX = slot.screenX;
+          const posY = slot.screenY;
+          const propId = resolveInteractivePropId(obj.id, obj.kind, obj.displayName);
+          const isRareVein = obj.kind === "RareResourceVein" || Boolean(obj.isRareNode);
+          const isResNode = obj.kind === "ResourceNode";
+          const col = isRareVein ? (obj.guardianActive ? theme.telegraphDanger : theme.rarityUnique)
+            : isResNode ? (obj.resourceCategory === "Herbalism" ? theme.beneficialTeal : obj.resourceCategory === "Relic" ? theme.allyCyan : theme.flameCrystal)
+              : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
+                : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
+                  : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
+                    : theme.interactableGold;
+          const isHovered = state.hoveredPick?.kind === "interactive" && state.hoveredPick.id === obj.id;
+          const footY = posY + 8 * zoom;
+
+          if (settings.showShadows) {
+            drawDirectionalShadow(ctx, posX, footY, 16 * zoom, 16 * zoom * pitch, 28 * zoom, biomeProfile, zoom, 0.92);
+          }
+
+          // Grounded 2.5D isometric base ring (subtle at rest, crisp glowing ring on hover)
+          ctx.save();
+          if (isHovered && typeof ctx.createRadialGradient === "function") {
+            const glowR = 28 * zoom;
+            ctx.save();
+            ctx.translate(posX, footY);
+            ctx.scale(1, pitch);
+            const rg = ctx.createRadialGradient(0, 0, glowR * 0.1, 0, 0, glowR);
+            rg.addColorStop(0, col);
+            rg.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.globalAlpha = 0.28;
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          footEllipse(ctx, posX, footY, (isHovered ? 19 : 17) * zoom, pitch);
+          ctx.fillStyle = isHovered ? "rgba(243,223,150,0.22)" : "rgba(23,20,17,0.24)";
+          ctx.fill();
+          ctx.strokeStyle = isHovered ? theme.textHighlight : col;
+          ctx.globalAlpha = isHovered ? 0.95 : 0.55;
+          ctx.lineWidth = isHovered ? 2.1 : 1.3;
+          ctx.stroke();
+          if (isHovered) {
+            footEllipse(ctx, posX, footY, 23 * zoom, pitch);
+            ctx.strokeStyle = col;
+            ctx.globalAlpha = 0.85;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          const objImg = getPropImage(propId);
+          if (objImg) {
+            const size = 44 * zoom * (isHovered ? 1.04 : 1);
+            recordPickBox(state, { kind: "interactive", id: obj.id }, spritePickRect({ img: objImg },
+              { x: posX - size * 0.5, y: posY - size * 0.72, w: size, h: size }));
+            ctx.drawImage(objImg, posX - size * 0.5, posY - size * 0.72, size, size);
+          } else {
+            recordPickBox(state, { kind: "interactive", id: obj.id }, spritePickRect(null,
+              { x: posX - 13 * zoom, y: posY - 14 * zoom, w: 26 * zoom, h: 28 * zoom }));
+            ctx.save();
+            footEllipse(ctx, posX, footY, 13 * zoom, pitch);
+            ctx.fillStyle = "rgba(23,20,17,0.82)";
+            ctx.fill();
+            ctx.strokeStyle = isHovered ? theme.textHighlight : col;
+            ctx.lineWidth = isHovered ? 2.2 : 1.6;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(posX, posY - 14 * zoom);
+            ctx.lineTo(posX + 7 * zoom, posY - 3 * zoom);
+            ctx.lineTo(posX, posY + 5 * zoom);
+            ctx.lineTo(posX - 7 * zoom, posY - 3 * zoom);
+            ctx.closePath();
+            ctx.fillStyle = isHovered ? theme.textHighlight : col;
+            ctx.fill();
+            ctx.restore();
+          }
+
+          enqueueOverlay("interactive", slot.index, posX, posY, objImg ? 1 : 0, isHovered);
+          break;
+        }
         case "monster": {
           const m = tick.monsters[slot.index];
           const mp = state.smoothMonsters.get(m.id) ?? m.position;
@@ -788,7 +1204,10 @@ export function renderEntityLayer(
           const footY = pos.y + FOOT_OFFSET * zoom;
 
           const anim = state.anim.observe(m.id, mp, m.health, dt, { aiState: m.aiState, focus: smoothPlayer, hitDelay: pending.get(m.id) });
-          const sheet = animatedSprite(m.templateId, false, anim, r * 2 / zoom, zoom, spriteDpr, elapsed);
+          const mTeleProgress = m.telegraphRemainingSeconds && m.telegraphRemainingSeconds > 0
+            ? computeTelegraphProgress(m.telegraphRemainingSeconds, m.telegraphTotalSeconds)
+            : null;
+          const sheet = animatedSprite(m.templateId, false, anim, r * 2 / zoom, zoom, spriteDpr, elapsed, true, null, mTeleProgress, Boolean(m.isFrozen));
           const pose = sheet ? sheetPose(anim, elapsed, zoom) : computePose(anim, elapsed, zoom, isBoss ? 1.4 : isElite ? 1.15 : 1);
           if (state.anim.takeFootfall(anim)) {
             if (particles) state.motionFx.footstep(mp, anim.facing, isBoss ? 2.2 : isElite ? 1.4 : 0.85, DUST_RGB);
@@ -804,20 +1223,20 @@ export function renderEntityLayer(
           // Grounded isometric foot rings (under the sprite): status, rarity, target.
           ctx.save();
           if (isBoss && (m.bossIsVulnerable || m.bossIsEnraged)) {
-            footEllipse(ctx, pos.x, footY, r * 1.5 + Math.sin(elapsed * 8) * 2 * zoom);
+            footEllipse(ctx, pos.x, footY, r * 1.5 + Math.sin(elapsed * 8) * 2 * zoom, pitch);
             ctx.strokeStyle = m.bossIsVulnerable ? theme.bossVulnerable : theme.bossEnraged;
             ctx.lineWidth = 3;
             ctx.stroke();
           }
           if (m.isImmuneToDamage && !isReturning) {
-            footEllipse(ctx, pos.x, footY, r * 1.4);
+            footEllipse(ctx, pos.x, footY, r * 1.4, pitch);
             ctx.strokeStyle = theme.resEs;
             ctx.lineWidth = 2.5;
             ctx.stroke();
           }
           // G1: Rare Affix Pack aura ring
           if (m.rarePackColorHex && /^#[0-9a-fA-F]{6}$/.test(m.rarePackColorHex)) {
-            footEllipse(ctx, pos.x, footY, r * 1.32);
+            footEllipse(ctx, pos.x, footY, r * 1.32, pitch);
             ctx.setLineDash([6, 4]);
             ctx.strokeStyle = m.rarePackColorHex;
             ctx.lineWidth = 2.4;
@@ -825,37 +1244,65 @@ export function renderEntityLayer(
             ctx.setLineDash([]);
           }
           if (isRare || isMagic) {
-            footEllipse(ctx, pos.x, footY, r * 1.2);
+            footEllipse(ctx, pos.x, footY, r * 1.2, pitch);
             ctx.strokeStyle = isRare ? theme.rarityRare : theme.rarityMagic;
             ctx.lineWidth = 2.2;
             ctx.stroke();
           }
-          footEllipse(ctx, pos.x, footY, r * 1.02);
+          footEllipse(ctx, pos.x, footY, r * 1.02, pitch);
           ctx.strokeStyle = isBoss ? theme.borderGold : isRare ? theme.rarityRare : isMagic ? theme.rarityMagic : isTargeted ? theme.textHighlight : theme.borderSubtle;
           ctx.lineWidth = isTargeted ? 2.4 : 1.8;
           ctx.stroke();
           if (isTargeted) {
-            footEllipse(ctx, pos.x, footY, r * 1.15);
+            footEllipse(ctx, pos.x, footY, r * 1.15, pitch);
             ctx.strokeStyle = isBoss ? theme.textGold : theme.telegraphDanger;
             ctx.lineWidth = 2.2;
             ctx.stroke();
           }
           ctx.restore();
 
-          const spr = getCombatantImage(m.templateId);
+          const mSheetEntry = sheet ? null : getSheetEntry(m.templateId);
+          const mSheetImg = mSheetEntry ? getEntitySheetImage(m.templateId) : null;
+          const spr = (sheet || mSheetImg) ? null : getCombatantImage(m.templateId);
           const flash = state.vfx.hitFlash(m.id);
           if (isReturning) {
             ctx.save();
             ctx.globalAlpha = 0.62;
           }
-          if (sheet || spr) {
-            const size = sheet ? r * 2 / 0.72 : r * 2;
-            const sprite: SpriteSource = sheet ?? { img: getMipmappedSprite(spr!, size * spriteDpr) };
+          if (sheet) {
+            const size = r * 2 / 0.72;
             pose.flashWhite = Math.max(pose.flashWhite, 0.85 * flash);
-            anim.corpse = { sprite, w: size, h: size, heavy: isBoss, sheetId: sheet ? m.templateId : undefined, sheetDpr: spriteDpr };
-            const idle = sheet ? getAnimationFrame(m.templateId, false, size * spriteDpr, 0, 0)! : sprite;
+            anim.corpse = { sprite: sheet, w: size, h: size, heavy: isBoss, sheetId: m.templateId, sheetDpr: spriteDpr };
+            const idle = getAnimationFrame(m.templateId, false, size * spriteDpr, 0, 0) ?? sheet;
             recordPickBox(state, { kind: "monster", id: m.id, inCombat: m.aiState !== "Idle" && m.aiState !== "Returning" }, spritePickRect(idle,
-              { x: pos.x - size / 2, y: footY - size * (sprite.footRatio ?? 1), w: size, h: size }, anim.facing));
+              { x: pos.x - size / 2, y: footY - size * (sheet.footRatio ?? 1), w: size, h: size }, anim.facing));
+            drawPosedSprite(ctx, sheet, pos.x, footY, size, size, anim.facing, pose);
+          } else if (mSheetImg && mSheetEntry) {
+            const rf = resolveSpriteFrame(mSheetEntry, {
+              isAlive: true,
+              isFrozen: m.isFrozen,
+              windup: m.aiState === "Windup",
+              telegraphProgress: mTeleProgress,
+              attackT: anim.attackT,
+              speed: anim.speed,
+              walkPhase: anim.walkPhase,
+              elapsed,
+            });
+            const mPose = computePose(anim, elapsed, zoom, (isBoss ? 1.4 : isElite ? 1.15 : 1) * rf.bobAttenuation);
+            mPose.flashWhite = Math.max(mPose.flashWhite, 0.85 * flash);
+            const sprite: SpriteSource = { img: mSheetImg, src: rf.src };
+            const size = r * 2;
+            anim.corpse = { sprite, w: size, h: size, heavy: isBoss };
+            recordPickBox(state, { kind: "monster", id: m.id, inCombat: m.aiState !== "Idle" && m.aiState !== "Returning" }, spritePickRect(sprite,
+              { x: pos.x - size / 2, y: footY - size, w: size, h: size }, anim.facing));
+            drawPosedSprite(ctx, sprite, pos.x, footY, size, size, anim.facing, mPose);
+          } else if (spr) {
+            const size = r * 2;
+            const sprite: SpriteSource = { img: getMipmappedSprite(spr, size * spriteDpr) };
+            pose.flashWhite = Math.max(pose.flashWhite, 0.85 * flash);
+            anim.corpse = { sprite, w: size, h: size, heavy: isBoss };
+            recordPickBox(state, { kind: "monster", id: m.id, inCombat: m.aiState !== "Idle" && m.aiState !== "Returning" }, spritePickRect(sprite,
+              { x: pos.x - size / 2, y: footY - size, w: size, h: size }, anim.facing));
             drawPosedSprite(ctx, sprite, pos.x, footY, size, size, anim.facing, pose);
           } else {
             ctx.beginPath();
@@ -874,6 +1321,12 @@ export function renderEntityLayer(
           if (isReturning) {
             ctx.restore();
           }
+          drawEntityStatusOverlays(ctx, pos.x, footY, r * 2, elapsed, zoom, {
+            isFrozen: m.isFrozen,
+            isStunned: m.isStunned,
+            activeStatuses: m.activeStatuses,
+            bossChoreographyState: m.bossChoreographyState,
+          });
           enqueueOverlay("monster", slot.index, pos.x, footY - r, r, isTargeted);
           break;
         }
@@ -889,7 +1342,7 @@ export function renderEntityLayer(
           const auraStroke = !o.isAlive ? theme.deadMuted : o.inCombat ? theme.textGold : theme.allyCyan;
           const oFootY = oScreen.y + FOOT_OFFSET * zoom;
           const oFootR = 18 * zoom;
-          footEllipse(ctx, oScreen.x, oFootY, oFootR);
+          footEllipse(ctx, oScreen.x, oFootY, oFootR, pitch);
           ctx.fillStyle = auraFill;
           ctx.fill();
           ctx.strokeStyle = auraStroke;
@@ -909,17 +1362,37 @@ export function renderEntityLayer(
             drawPosedSprite(ctx, otherSheet, oScreen.x, oFootY, 52 * zoom / 0.72, 52 * zoom / 0.72, oAnim.facing, oPose);
             ctx.restore();
           } else {
-            const otherImg = getHeroSpriteImage(o.archetype);
-            if (otherImg) {
+            const fallbackEntry = getSheetEntry(o.archetype);
+            const fallbackSheet = fallbackEntry ? getHeroSheetImage(o.archetype) : null;
+            if (fallbackSheet && fallbackEntry) {
+              const otherFrame = resolveSpriteFrame(fallbackEntry, {
+                isAlive: o.isAlive,
+                attackT: oAnim.attackT,
+                isCasting: o.isAlive && o.inCombat && oAnim.speed <= 0.35 && Math.sin(elapsed * 2.1 + oAnim.seed) > 0.65,
+                speed: oAnim.speed,
+                walkPhase: oAnim.walkPhase,
+                elapsed,
+              });
+              const otherPose = o.isAlive
+                ? computePose(oAnim, elapsed, zoom, 0.7 * otherFrame.bobAttenuation)
+                : deathPose(oAnim.deadSeconds, oAnim.facing, zoom);
               ctx.save();
               ctx.globalAlpha = 0.94;
-              drawPosedSprite(ctx, { img: otherImg }, oScreen.x, oFootY, 52 * zoom, 52 * zoom, oAnim.facing, oPose);
+              drawPosedSprite(ctx, { img: fallbackSheet, src: otherFrame.src }, oScreen.x, oFootY, 52 * zoom, 52 * zoom, oAnim.facing, otherPose);
               ctx.restore();
             } else {
-              ctx.beginPath();
-              ctx.arc(oScreen.x, oScreen.y + (FOOT_OFFSET - 11) * zoom, 11 * zoom, 0, Math.PI * 2);
-              ctx.fillStyle = theme.allyCyan;
-              ctx.fill();
+              const otherImg = getHeroSpriteImage(o.archetype);
+              if (otherImg) {
+                ctx.save();
+                ctx.globalAlpha = 0.94;
+                drawPosedSprite(ctx, { img: otherImg }, oScreen.x, oFootY, 52 * zoom, 52 * zoom, oAnim.facing, oPose);
+                ctx.restore();
+              } else {
+                ctx.beginPath();
+                ctx.arc(oScreen.x, oScreen.y + (FOOT_OFFSET - 11) * zoom, 11 * zoom, 0, Math.PI * 2);
+                ctx.fillStyle = theme.allyCyan;
+                ctx.fill();
+              }
             }
           }
 
@@ -936,24 +1409,44 @@ export function renderEntityLayer(
           const npcFootR = (isHovered ? 23 : 19) * zoom;
 
           if (settings.showShadows) {
-            drawDirectionalShadow(ctx, nScreen.x, nFootY, 15 * zoom, 6 * zoom, 32 * zoom, biomeProfile, zoom, 1.0);
+            drawDirectionalShadow(ctx, nScreen.x, nFootY, 15 * zoom, 15 * zoom * pitch, 32 * zoom, biomeProfile, zoom, 1.0);
           }
-          ctx.beginPath();
-          footEllipse(ctx, nScreen.x, nFootY, npcFootR);
+          ctx.save();
+          footEllipse(ctx, nScreen.x, nFootY, npcFootR, pitch);
           ctx.fillStyle = isHovered
-            ? (isHostileFaction ? "rgba(224,109,83,0.28)" : "rgba(232,195,106,0.28)")
-            : "rgba(232,195,106,0.14)";
+            ? (isHostileFaction ? "rgba(224,109,83,0.28)" : "rgba(232,195,106,0.26)")
+            : "rgba(232,195,106,0.12)";
           ctx.fill();
-          ctx.strokeStyle = ringColor;
-          ctx.lineWidth = isHovered ? 2.4 : 1.4;
+          ctx.strokeStyle = isHovered ? theme.textHighlight : ringColor;
+          ctx.lineWidth = isHovered ? 2.1 : 1.3;
           ctx.stroke();
+          if (isHovered) {
+            footEllipse(ctx, nScreen.x, nFootY, 24.5 * zoom, pitch);
+            ctx.strokeStyle = ringColor;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+          ctx.restore();
 
           const npcImg = getNpcSpriteImage(npc.spriteId);
           if (npcImg) {
             const size = 46 * zoom;
             const image = getMipmappedSprite(npcImg, size * spriteDpr);
+            const breath = Math.sin(elapsed * 2.2 + (slot.index * 1.37));
+            const npcPose: Pose = {
+              dx: 0,
+              dy: 0,
+              rot: Math.sin(elapsed * 1.1 + slot.index * 1.7) * 0.015,
+              sx: 1 - breath * 0.01,
+              sy: 1 + breath * 0.018,
+              alpha: 1,
+              tintRed: 0,
+              flashWhite: 0,
+              gray: 0,
+            };
             recordPickBox(state, { kind: "npc", id: npc.id }, spritePickRect({ img: image }, { x: nScreen.x - size / 2, y: nFootY - size, w: size, h: size }));
-            ctx.drawImage(image, nScreen.x - size / 2, nFootY - size, size, size);
+            drawPosedSprite(ctx, { img: image }, nScreen.x, nFootY, size, size, 1, npcPose);
           } else {
             ctx.beginPath();
             recordPickBox(state, { kind: "npc", id: npc.id }, spritePickRect(null, { x: nScreen.x - 11 * zoom, y: nScreen.y - 17 * zoom, w: 22 * zoom, h: 22 * zoom }));
@@ -972,7 +1465,7 @@ export function renderEntityLayer(
           const castTarget = state.anim.takeNewCastsFrom(tick.visualPings, smoothPlayer, pAnim);
           if (castTarget && alive) state.anim.startAttack(pAnim, smoothPlayer, castTarget, PLAYER_ATTACK_SECONDS);
           const heroId = heroAnimationId(tick.player.archetype);
-          const heroSheet = animatedSprite(heroId, true, pAnim, 52, zoom, spriteDpr, elapsed, alive, tick.player.activeCast);
+          const heroSheet = animatedSprite(heroId, true, pAnim, 52, zoom, spriteDpr, elapsed, alive, tick.player.activeCast, null, Boolean(tick.player.isFrozen));
           const pPose: Pose = heroSheet ? sheetPose(pAnim, elapsed, zoom) : alive ? computePose(pAnim, elapsed, zoom, 0.7) : deathPose(pAnim.deadSeconds, pAnim.facing, zoom);
           const pFacing = pAnim.facing;
           if (alive && state.anim.takeFootfall(pAnim)) {
@@ -984,14 +1477,13 @@ export function renderEntityLayer(
           const pFootR = 20 * zoom;
           if (settings.showShadows) {
             const sh = shadowScale(pPose, zoom);
-            drawDirectionalShadow(ctx, pScreen.x, pFootY, 15 * zoom * sh, 6 * zoom * sh, 34 * zoom, biomeProfile, zoom, 1.0);
+            drawDirectionalShadow(ctx, pScreen.x, pFootY, 15 * zoom * sh, 15 * zoom * sh * pitch, 34 * zoom, biomeProfile, zoom, 1.0);
           }
-          ctx.beginPath();
-          footEllipse(ctx, pScreen.x, pFootY, pFootR);
+          footEllipse(ctx, pScreen.x, pFootY, pFootR, pitch);
           ctx.fillStyle = "rgba(46,176,138,0.22)";
           ctx.fill();
           ctx.strokeStyle = theme.beneficialTeal;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.9;
           ctx.stroke();
 
           if (heroSheet) {
@@ -1000,29 +1492,57 @@ export function renderEntityLayer(
             drawPosedSprite(ctx, sprite, pScreen.x, pFootY, size, size, pFacing, pPose);
             recordXraySprite(sprite, pScreen.x, pFootY, size, size, pFacing, pPose);
           } else {
-            const heroImg = getHeroSpriteImage(tick.player.archetype);
-            if (heroImg) {
-              const sprite: SpriteSource = { img: heroImg };
-              drawPosedSprite(ctx, sprite, pScreen.x, pFootY, 52 * zoom, 52 * zoom, pFacing, pPose);
-              recordXraySprite(sprite, pScreen.x, pFootY, 52 * zoom, 52 * zoom, pFacing, pPose);
+            const fallbackEntry = getSheetEntry(tick.player.archetype);
+            const fallbackSheet = fallbackEntry ? getHeroSheetImage(tick.player.archetype) : null;
+            if (fallbackSheet && fallbackEntry) {
+              const castProg = tick.player.activeCast
+                ? Math.max(0, Math.min(1, tick.player.activeCast.elapsedSeconds / Math.max(0.05, tick.player.activeCast.totalSeconds)))
+                : null;
+              const rf = resolveSpriteFrame(fallbackEntry, {
+                isAlive: alive,
+                isFrozen: tick.player.isFrozen,
+                attackT: pAnim.attackT,
+                isCasting: Boolean(tick.player.activeCast),
+                castProgress: castProg,
+                speed: pAnim.speed,
+                walkPhase: pAnim.walkPhase,
+                elapsed,
+              });
+              const fallbackPose: Pose = alive ? computePose(pAnim, elapsed, zoom, 0.7 * rf.bobAttenuation) : pPose;
+              const sprite: SpriteSource = { img: fallbackSheet, src: rf.src };
+              drawPosedSprite(ctx, sprite, pScreen.x, pFootY, 52 * zoom, 52 * zoom, pFacing, fallbackPose);
+              recordXraySprite(sprite, pScreen.x, pFootY, 52 * zoom, 52 * zoom, pFacing, fallbackPose);
             } else {
-              ctx.beginPath();
-              ctx.arc(pScreen.x, pScreen.y + (FOOT_OFFSET - 12) * zoom, 12 * zoom, 0, Math.PI * 2);
-              ctx.fillStyle = theme.heroFallback;
-              ctx.fill();
+              const heroImg = getHeroSpriteImage(tick.player.archetype);
+              if (heroImg) {
+                const sprite: SpriteSource = { img: heroImg };
+                drawPosedSprite(ctx, sprite, pScreen.x, pFootY, 52 * zoom, 52 * zoom, pFacing, pPose);
+                recordXraySprite(sprite, pScreen.x, pFootY, 52 * zoom, 52 * zoom, pFacing, pPose);
+              } else {
+                ctx.beginPath();
+                ctx.arc(pScreen.x, pScreen.y + (FOOT_OFFSET - 12) * zoom, 12 * zoom, 0, Math.PI * 2);
+                ctx.fillStyle = theme.heroFallback;
+                ctx.fill();
+              }
             }
+          }
+          if (alive) {
+            drawEntityStatusOverlays(ctx, pScreen.x, pFootY, 52 * zoom, elapsed, zoom, {
+              isFrozen: tick.player.isFrozen,
+              isStunned: tick.player.isStunned,
+              activeStatuses: tick.player.activeStatuses,
+            });
           }
 
           const grace = tick.player.respawnGraceRemainingSeconds ?? 0;
           if (grace > 0) {
             ctx.save();
-            ctx.beginPath();
-            footEllipse(ctx, pScreen.x, pFootY, (25 + Math.sin(elapsed * 6) * 1.5) * zoom);
+            footEllipse(ctx, pScreen.x, pFootY, (25 + Math.sin(elapsed * 6) * 1.5) * zoom, pitch);
             ctx.fillStyle = "rgba(232,195,106,0.16)";
             ctx.fill();
             ctx.setLineDash([5, 4]);
             ctx.strokeStyle = theme.textGold;
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2;
             ctx.stroke();
             ctx.restore();
           }
@@ -1068,6 +1588,7 @@ export function renderEntityLayer(
   // When deferred, the caller flushes it after lighting/atmosphere so World-UI stays bright and crisp.
   deferredUi.pending = true;
   if (!deferWorldUi) flushWorldUiOverlay(ctx, width, height, tick, state, settings, cam, w2s);
+  if (state.pointerScreen) refreshHover(state);
 }
 
 /**
@@ -1164,7 +1685,7 @@ function drawFloatingNumbers(
       }
       placedFloatX.push(x);
       placedFloatY.push(y);
-      const col = fn.isImmune ? theme.resEs : fn.isCritical ? theme.textGold : fn.isDot ? theme.dotViolet : theme.textPrimary;
+      const col = resolveFloatingNumberColor(theme, fn);
       ctx.save();
       ctx.globalAlpha = alpha;
       const pop = 1 + 0.7 * Math.max(0, 1 - (fn.totalSeconds - fn.remainingSeconds) / 0.15);
@@ -1193,6 +1714,8 @@ const OVERLAY_FONTS = {
   questMarker: CANVAS_FONTS.display(17, 700),
   npcName: CANVAS_FONTS.display(11, 600),
   npcNameHover: CANVAS_FONTS.display(12, 700),
+  interactiveLabel: CANVAS_FONTS.ui(11, 600),
+  interactiveLabelHover: CANVAS_FONTS.ui(11, 700),
 };
 
 function drawWorldOverlays(
@@ -1224,12 +1747,22 @@ function drawWorldOverlays(
     const sFootY = slot.footY;
     const dist = kind === "npc"
       ? Math.hypot(tick.player.position.x - npcs[index].worldX, tick.player.position.y - npcs[index].worldY)
-      : kind === "monster"
-        ? labelDistance(tick.player.position, tick.monsters[index].position)
-        : kind === "other"
-          ? labelDistance(tick.player.position, tick.otherPlayers![index].position)
-          : 0;
-    const id = kind === "npc" ? npcs[index].id : kind === "monster" ? tick.monsters[index].id : kind === "other" ? tick.otherPlayers![index].characterId : tick.player.id;
+      : kind === "interactive"
+        ? labelDistance(tick.player.position, tick.interactives[index].position)
+        : kind === "monster"
+          ? labelDistance(tick.player.position, tick.monsters[index].position)
+          : kind === "other"
+            ? labelDistance(tick.player.position, tick.otherPlayers![index].position)
+            : 0;
+    const id = kind === "npc"
+      ? npcs[index].id
+      : kind === "interactive"
+        ? tick.interactives[index].id
+        : kind === "monster"
+          ? tick.monsters[index].id
+          : kind === "other"
+            ? tick.otherPlayers![index].characterId
+            : tick.player.id;
     const queueName = (y: number, text: string, draw: () => void) => {
       const font = ctx.font;
       const w = Math.max(84, ctx.measureText(text).width + 14);
@@ -1241,6 +1774,55 @@ function drawWorldOverlays(
     {
       ctx.save();
       switch (kind) {
+        case "interactive": {
+          const obj = tick.interactives?.[index];
+          if (!obj || obj.isActivated) break;
+          const propId = resolveInteractivePropId(obj.id, obj.kind, obj.displayName);
+          const isRareVein = obj.kind === "RareResourceVein" || Boolean(obj.isRareNode);
+          const isResNode = obj.kind === "ResourceNode";
+          const col = isRareVein ? (obj.guardianActive ? theme.telegraphDanger : theme.rarityUnique)
+            : isResNode ? (obj.resourceCategory === "Herbalism" ? theme.beneficialTeal : obj.resourceCategory === "Relic" ? theme.allyCyan : theme.flameCrystal)
+              : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.isCorruptedShrine ? theme.dotViolet
+                : propId === "PROP_FLAME_VEIN" ? theme.flameCrystal
+                  : propId === "PROP_WELLSPRING" ? theme.beneficialTeal
+                    : theme.interactableGold;
+          const baseLabel = getCachedInteractiveLabel(obj, lang);
+          const labelText = isRareVein && obj.guardianActive ? `${baseLabel} [${t(lang, "guardianTag")}]` : baseLabel;
+          const isHovered = sflag;
+          const hasSprite = sr > 0;
+          const labelY = sy - (hasSprite ? 31 : 19) * zoom;
+          const font = isHovered ? OVERLAY_FONTS.interactiveLabelHover : OVERLAY_FONTS.interactiveLabel;
+          ctx.font = font;
+          const boxW = Math.max(52, Math.ceil(ctx.measureText(labelText).width) + 12);
+          state.worldLabels.push({
+            id: `interactive:${obj.id}`,
+            distance: dist,
+            hovered: isHovered,
+            x: sx - boxW / 2,
+            y: labelY - 12,
+            w: boxW,
+            h: 17,
+            draw: rect => {
+              recordPickBox(state, { kind: "interactive", id: obj.id, label: true }, paddedPickRect(rect));
+              ctx.save();
+              ctx.font = font;
+              ctx.textAlign = "center";
+              if (isHovered) {
+                ctx.fillStyle = "rgba(28,22,14,0.9)";
+                ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+                ctx.strokeStyle = col;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+              }
+              ctx.fillStyle = theme.shadowInk;
+              ctx.fillText(labelText, sx + 1, rect.y + 13);
+              ctx.fillStyle = isHovered ? theme.textHighlight : col;
+              ctx.fillText(labelText, sx, rect.y + 12);
+              ctx.restore();
+            },
+          });
+          break;
+        }
         case "monster": {
           const m = tick.monsters[index];
           if (!m) break;

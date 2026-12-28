@@ -29,5 +29,9 @@
     "MM05"
   ],
   "minAreaLevel": 8,
-  "rewardBonusMultiplier": 0.14
+  "rewardBonusMultiplier": 0.14,
+  "onDeathExplosionDamageType": "Cold",
+  "onDeathExplosionMultiplier": 1.15,
+  "onDeathExplosionRadiusMeters": 3.6,
+  "onDeathHazardId": null
 }

@@ -18,7 +18,7 @@
       "phase": 3,
       "hpThreshold": 0.33,
       "telegraphSeconds": 1.5,
-      "hazardId": "HZ_01",
+      "hazardId": "HZ_05",
       "addMonsterId": "MON002",
       "addCount": 2,
       "transitionMaxSeconds": 7,
@@ -33,5 +33,5 @@
       "refIds": null
     }
   ],
-  "bonusDropTableId": null
+  "bonusDropTableId": "DRP_COMPONENT_POOL"
 }

@@ -16,6 +16,7 @@ export function App() {
   const [user, setUser] = useState<UserProfileDto | null>(null);
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [activeSession, setActiveSession] = useState<EnterWorldResponse | null>(null);
+  const [isFirstGameLogin, setIsFirstGameLogin] = useState(false);
   const [showAdmin, setShowAdmin] = useState(() => window.location.pathname === "/admin");
   const [lang, setLang] = useState<UiLang>(() => getSavedLang());
   const [, setLocaleRevision] = useState(0);
@@ -40,6 +41,7 @@ export function App() {
     setAuthExpiredHandler(() => {
       clearTokens();
       setActiveSession(null);
+      setIsFirstGameLogin(false);
       setShowAdmin(false);
       setUser(null);
       setAuthNotice(t(lang, "sessionExpired"));
@@ -165,7 +167,11 @@ export function App() {
         initialSession={activeSession}
         userId={user.id}
         catalog={catalog}
-        onExitToRoster={() => setActiveSession(null)}
+        isFirstGameLogin={isFirstGameLogin}
+        onExitToRoster={() => {
+          setActiveSession(null);
+          setIsFirstGameLogin(false);
+        }}
       />
     );
   }
@@ -176,7 +182,10 @@ export function App() {
       lang={lang}
       catalog={catalog}
       onLangChange={setLang}
-      onEnterWorld={(session) => setActiveSession(session)}
+      onEnterWorld={(session, firstLogin) => {
+        setIsFirstGameLogin(firstLogin);
+        setActiveSession(session);
+      }}
       onOpenAdmin={() => {
         setShowAdmin(true);
         if (window.location.pathname !== "/admin") {
@@ -186,6 +195,7 @@ export function App() {
       onLogout={async () => {
         await api.logout();
         setUser(null);
+        setIsFirstGameLogin(false);
         setShowAdmin(false);
       }}
     />

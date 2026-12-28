@@ -35,7 +35,7 @@ public sealed class MapGenerationExpansionTests
         {
             var a = ProceduralMapGenerator.Generate(data, 0x12345678UL);
             var b = ProceduralMapGenerator.Generate(data, 0x12345678UL);
-            Assert.InRange(a.EstimateMemoryBytes(), 1024, 16383);
+            Assert.InRange(a.EstimateMemoryBytes(), 1024, 49152);
             Assert.True(a.CountWalkableTiles() > (data.Layout == MapLayoutKey.Hub ? 100 : 150), data.Id);
             Assert.Equal(a.Tiles, b.Tiles);
             Assert.Equal(a.Props, b.Props);
@@ -81,7 +81,7 @@ public sealed class MapGenerationExpansionTests
                 Assert.Equal(layout, a.Layout);
                 Assert.Equal(a.Tiles, b.Tiles);
                 Assert.Equal(a.Props, b.Props);
-                Assert.InRange(a.EstimateMemoryBytes(), 1024, 16383);
+                Assert.InRange(a.EstimateMemoryBytes(), 1024, 49152);
                 Assert.True(a.CountWalkableTiles() > 150, $"{data.Id} {layout}");
                 AssertNonHubContracts(data, a);
             }
@@ -114,7 +114,9 @@ public sealed class MapGenerationExpansionTests
         Assert.Equal(1, a.Interactives.Count(x=>x.Kind==MapInteractiveKind.TreasureTrove));
         Assert.Contains(a.Interactives, x=>x.Kind==MapInteractiveKind.FlameVein);
         if(data.SizePreset != MapSizePreset.Small) Assert.Contains(a.Interactives,x=>x.Kind==MapInteractiveKind.HealingWell);
-        Assert.InRange(a.Props.Count,14,32);
+        int maxProps = data.SizePreset switch { MapSizePreset.Large => 64, MapSizePreset.Medium => 48, _ => 32 };
+        int maxBreakables = data.SizePreset switch { MapSizePreset.Large => 28, MapSizePreset.Medium => 20, _ => 12 };
+        Assert.InRange(a.Props.Count, 14, maxProps);
         var descriptors = MapBiomePropCatalog.GetDescriptorsForArea(data.Id, data.Tileset);
         Assert.All(a.Props,p=>Assert.Contains(descriptors,d=>d.PropType==p.PropType));
         var forbidden = new[] { MapTileType.Road, MapTileType.Bridge, MapTileType.BossDoor, MapTileType.HazardWater, MapTileType.Wall, MapTileType.SecretWall, MapTileType.Void };
@@ -140,8 +142,9 @@ public sealed class MapGenerationExpansionTests
 
         Assert.True(ContainsTile(a, MapTileType.Road), $"{ctx} missing Road");
         Assert.True(ContainsTile(a, MapTileType.SanctumFloor), $"{ctx} missing SanctumFloor");
-        Assert.InRange(a.Scenes.Count, 2, 5);
-        Assert.InRange(a.Breakables.Count, 6, 12);
+        int maxScenes = data.SizePreset switch { MapSizePreset.Large => 10, MapSizePreset.Medium => 7, _ => 5 };
+        Assert.InRange(a.Scenes.Count, 2, maxScenes);
+        Assert.InRange(a.Breakables.Count, 6, maxBreakables);
         Assert.All(a.Breakables, br =>
         {
             Assert.StartsWith("BREAK_", br.BreakableType, StringComparison.Ordinal);

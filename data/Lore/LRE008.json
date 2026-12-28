@@ -6,6 +6,6 @@
   "introKey": "",
   "unlockEvent": "MonsterKilled",
   "unlockRefId": "MON005",
-  "hidden": false,
+  "hidden": true,
   "maxWords": 80
 }

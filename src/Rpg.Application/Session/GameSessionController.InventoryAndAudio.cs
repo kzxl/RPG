@@ -105,7 +105,7 @@ public sealed partial class GameSessionController
         return true;
     }
 
-    public ItemInstance? TryClaimNearestLoot(float rangeMeters = RuntimeConfig.GroundLootPickupRangeMeters, ItemRarity minRarity = ItemRarity.Common, string? lootFilterMode = null)
+    public ItemInstance? TryClaimNearestLoot(float rangeMeters = RuntimeConfig.GroundLootPickupRangeMeters, ItemRarity minRarity = ItemRarity.Common, string? lootFilterMode = null, Func<Guid, bool>? canClaimItem = null)
     {
         if (GroundLoot.Count == 0) return null;
         float rSq = rangeMeters * rangeMeters;
@@ -115,6 +115,7 @@ public sealed partial class GameSessionController
         for (int i = 0; i < GroundLoot.Count; i++)
         {
             var item = GroundLoot[i].Item;
+            if (canClaimItem != null && !canClaimItem(item.InstanceId)) continue;
             if (currencyOnly)
             {
                 if (!IsPriorityLoot(item)) continue;

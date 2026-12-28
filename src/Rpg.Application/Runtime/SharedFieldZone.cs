@@ -36,6 +36,44 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
     public string AreaId { get; }
     public int Tier { get; }
     public ulong AreaSeed { get; }
+    public Rpg.Application.Party.PartyLootMode LootMode { get; set; } = Rpg.Application.Party.PartyLootMode.FreeForAll;
+    private readonly Dictionary<Guid, Guid> _lootOwners = new();
+    private int _roundRobinCursor;
+
+    public static bool CanClaimLoot(Guid characterId, Guid? lootOwnerId, Rpg.Application.Party.PartyLootMode mode)
+    {
+        if (mode == Rpg.Application.Party.PartyLootMode.FreeForAll) return true;
+        if (!lootOwnerId.HasValue || lootOwnerId.Value == Guid.Empty) return true;
+        return lootOwnerId.Value == characterId;
+    }
+
+    private bool CanClaimLootItem(Guid claimantCharacterId, Guid itemInstanceId)
+    {
+        Guid? owner = null;
+        lock (_occupantGate)
+        {
+            if (_lootOwners.TryGetValue(itemInstanceId, out var recorded)) owner = recorded;
+        }
+        return CanClaimLoot(claimantCharacterId, owner, LootMode);
+    }
+
+    public void AssignLootOwner(Guid itemInstanceId, Guid? ownerCharacterId = null)
+    {
+        lock (_occupantGate)
+        {
+            if (ownerCharacterId.HasValue && ownerCharacterId.Value != Guid.Empty)
+            {
+                _lootOwners[itemInstanceId] = ownerCharacterId.Value;
+                return;
+            }
+            if (LootMode == Rpg.Application.Party.PartyLootMode.RoundRobin && _occupants.Count > 0)
+            {
+                var ids = _occupants.Keys.OrderBy(x => x).ToArray();
+                _lootOwners[itemInstanceId] = ids[_roundRobinCursor % ids.Length];
+                _roundRobinCursor++;
+            }
+        }
+    }
     public int OccupantCount { get { lock (_occupantGate) return _occupants.Count; } }
     public bool IsDormant => OccupantCount == 0;
     public bool IsSoloPaused
@@ -52,6 +90,16 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
     public DateTimeOffset CreatedUtc { get; } = DateTimeOffset.UtcNow;
     public long CompletedTicks => Interlocked.Read(ref _ticks);
     public SharedZoneStateSnapshot? LatestSnapshot { get; private set; }
+
+    /// <summary>
+    /// LiveEvent BossInvasion intensity resolver forwarded to the zone session. When it yields a positive value the zone
+    /// ticks a timed roaming invasion boss (non-town zones only); kill bonuses reach occupants through <see cref="OnZoneReward"/>.
+    /// </summary>
+    public Func<float>? BossInvasionModifierResolver
+    {
+        get => _session.BossInvasionModifierResolver;
+        set => _session.BossInvasionModifierResolver = value;
+    }
 
     public SharedFieldZoneActor(string ownerKey, Guid? partyId, Guid ownerCharacterId, string channelId, string areaId, int tier, ulong areaSeed, ContentRegistry? catalog = null)
     {
@@ -207,17 +255,24 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
         Rpg.Core.Items.ItemRarity minRarity,
         string? lootFilterMode,
         float interactRangeMeters,
+        Guid claimantCharacterId,
+        int? availableVigor = null,
         CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             session.Player.Position = playerPos;
-            var item = session.TryClaimNearestLoot(pickupRangeMeters, minRarity, lootFilterMode);
+            var item = session.TryClaimNearestLoot(
+                pickupRangeMeters,
+                minRarity,
+                lootFilterMode,
+                id => CanClaimLootItem(claimantCharacterId, id));
             if (item != null)
             {
+                lock (_occupantGate) { _lootOwners.Remove(item.InstanceId); }
                 CaptureUnsafe(session);
                 return (item, true, (string?)null, (string?)$"Picked up {item.DisplayName}", (Rpg.Application.Contracts.StatusToastDto?)null, (GameSessionController.InteractivePersonalCredit?)null);
             }
-            bool interacted = session.TryInteractWorldObjectAt(playerPos, out var nav, out var credit, interactRangeMeters, applyPersonalCredit: false);
+            bool interacted = session.TryInteractWorldObjectAt(playerPos, out var nav, out var credit, interactRangeMeters, applyPersonalCredit: false, availableVigor: availableVigor);
             CaptureUnsafe(session);
             return ((Rpg.Core.Items.ItemInstance?)null, interacted, nav, interacted ? session.LastStatusToast : null, interacted ? session.LastStatusToastStructured : null, interacted ? credit : null);
         }, ct);
@@ -244,7 +299,11 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             if (targetMonsterId.HasValue)
             {
                 var explicitTarget = session.ActiveMonsters.FirstOrDefault(m => m.Combatant.IsAlive && m.Combatant.Id == targetMonsterId.Value);
-                if (explicitTarget != null) aim = explicitTarget.Combatant.Position;
+                if (explicitTarget != null)
+                {
+                    aim = explicitTarget.Combatant.Position;
+                    Rpg.Core.AI.EnemyAiSystem.RecordThreat(explicitTarget, attackerCharacterId, MathF.Max(1f, baseDamage));
+                }
             }
 
             float shatterRadius = MathF.Max(2.2f, radiusMeters);
@@ -302,24 +361,26 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             return new GameInstanceActor.CooperativeSkillHitResult(hits.Count, kills);
         }, ct);
 
-    public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, Vector2 playerPos, CancellationToken ct = default)
+    public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, Vector2 playerPos, Guid claimantCharacterId, CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             int idx = session.GroundLoot.FindIndex(g => g.Item.InstanceId == itemInstanceId);
             if (idx < 0) return (Rpg.Core.Items.ItemInstance?)null;
             var range = Rpg.Core.Common.RuntimeConfig.GroundLootPickupRangeMeters + 0.4f;
             if (Vector2.DistanceSquared(playerPos, session.GroundLoot[idx].WorldPosition) > range * range) return null;
+            if (!CanClaimLootItem(claimantCharacterId, itemInstanceId)) return (Rpg.Core.Items.ItemInstance?)null;
             var item = session.GroundLoot[idx].Item;
             session.GroundLoot.RemoveAt(idx);
+            lock (_occupantGate) { _lootOwners.Remove(itemInstanceId); }
             CaptureUnsafe(session);
             return item;
         }, ct);
 
-    public Task<(bool Success, string? NavigateScreen, string Toast, Rpg.Application.Contracts.StatusToastDto? ToastStructured, GameSessionController.InteractivePersonalCredit? PersonalCredit)> InteractByIdAsync(string interactiveId, Vector2 playerPos, CancellationToken ct = default)
+    public Task<(bool Success, string? NavigateScreen, string Toast, Rpg.Application.Contracts.StatusToastDto? ToastStructured, GameSessionController.InteractivePersonalCredit? PersonalCredit)> InteractByIdAsync(string interactiveId, Vector2 playerPos, int? availableVigor = null, CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             session.Player.Position = playerPos;
-            bool ok = session.TryInteractById(interactiveId, out var nav, out var credit, applyPersonalCredit: false);
+            bool ok = session.TryInteractById(interactiveId, out var nav, out var credit, applyPersonalCredit: false, availableVigor: availableVigor);
             CaptureUnsafe(session);
             return (ok, nav, session.LastStatusToast, session.LastStatusToastStructured, ok ? credit : null);
         }, ct);
@@ -330,6 +391,15 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             session.HandlePlayerRespawnInZone(checkpoint, isFullWipe: fullReset, safeRadius: safeRadius);
             CaptureUnsafe(session);
             return true;
+        }, ct);
+
+    /// <summary>Attempts an immediate invasion-boss spawn inside the zone; returns the spawned monster id, or null.</summary>
+    public Task<Guid?> TrySpawnInvasionBossAsync(CancellationToken ct = default)
+        => ExecuteAsync(session =>
+        {
+            var boss = session.TrySpawnInvasionBoss();
+            CaptureUnsafe(session);
+            return boss?.Combatant.Id;
         }, ct);
 
     public Task<T> ExecuteAsync<T>(Func<GameSessionController, T> work, CancellationToken ct = default)
@@ -380,6 +450,8 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
                     session.Player.Health = session.Player.MaxHealth;
                     session.Player.EnergyShield = session.Player.MaxEnergyShield;
                     session.StepSimulationTicks(1);
+                    if (session.BossInvasionModifierResolver != null || session.ActiveInvasionBoss != null)
+                        session.TickInvasionBoss((float)RuntimeConfig.FixedTickDelta);
                     long tick = Interlocked.Increment(ref _ticks);
                     if (tick % 3 == 0) CaptureUnsafe(session);
                     return true;

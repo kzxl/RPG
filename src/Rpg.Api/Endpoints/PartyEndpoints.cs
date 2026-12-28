@@ -10,6 +10,7 @@ public sealed record PartyInstanceRequest(Guid InstanceId);
 public sealed record PartyInviteRequest(Guid InstanceId, Guid TargetCharacterId);
 public sealed record PartyRespondRequest(Guid InstanceId, Guid InviteId, bool Accept);
 public sealed record PartyKickRequest(Guid InstanceId, Guid TargetCharacterId);
+public sealed record PartyLootModeRequest(Guid InstanceId, PartyLootMode LootMode);
 
 public static class PartyEndpoints
 {
@@ -192,6 +193,25 @@ public static class PartyEndpoints
 
             var extra = targetActor != null ? new[] { targetActor.OwnerUserId } : Array.Empty<Guid>();
             await coordinator.BroadcastPartyUpdatedAsync(res.Value, extra);
+            return Results.Ok(res.Value);
+        });
+
+        group.MapPut("/{partyId:guid}/loot-mode", async (
+            Guid partyId,
+            ClaimsPrincipal user,
+            [FromBody] PartyLootModeRequest req,
+            GameInstanceManager instances,
+            PartyCombatCoordinator coordinator) =>
+        {
+            var owned = instances.GetOwnedActor(user.GetRequiredUserId(), req.InstanceId);
+            if (!owned.Success || owned.Value == null)
+                return ApiProblemHelper.Problem("Instance error", owned.ErrorMessage, owned.StatusCode, owned.ErrorKey, owned.ErrorArgs);
+
+            var res = coordinator.Directory.SetLootMode(partyId, owned.Value.CharacterId, req.LootMode);
+            if (!res.Success || res.Value == null)
+                return ApiProblemHelper.Problem("Loot mode update failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
+
+            await coordinator.BroadcastPartyUpdatedAsync(res.Value);
             return Results.Ok(res.Value);
         });
 

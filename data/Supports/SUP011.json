@@ -9,7 +9,7 @@
   "modifiers": [
     {
       "id": "MOD_SUP011_01",
-      "type": "DamageMultiplier",
+      "type": "AreaOfEffect",
       "mode": "Increased",
       "appliesTo": "Area",
       "value": 0.3,

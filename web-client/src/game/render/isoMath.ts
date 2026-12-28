@@ -207,26 +207,33 @@ export function drawDiamond(
 
 /** The only pointer hit test; boxes are in CSS screen coordinates, in draw order. */
 export function pickAt(state: Pick<RenderState, "pickBoxes">, sx: number, sy: number): PickBox | null {
-  let topLabel: PickBox | null = null;
+  let topLootLabel: PickBox | null = null;
+  let topOtherLabel: PickBox | null = null;
   let combat = false;
   const pickBoxes = state.pickBoxes;
   for (let i = 0; i < pickBoxes.length; i++) {
     const b = pickBoxes[i];
     if (sx < b.x || sx > b.x + b.w || sy < b.y || sy > b.y + b.h) continue;
-    if (b.label) topLabel = b;
+    if (b.label) {
+      if (b.kind === "loot") topLootLabel = b;
+      else topOtherLabel = b;
+    }
     if (b.kind === "monster" && b.inCombat) combat = true;
   }
-  if (topLabel) return topLabel;
+  if (topLootLabel) return topLootLabel;
   let best: PickBox | null = null;
   let score = Infinity;
   for (let i = 0; i < pickBoxes.length; i++) {
     const b = pickBoxes[i];
+    if (b.label) continue;
     if (sx < b.x || sx > b.x + b.w || sy < b.y || sy > b.y + b.h) continue;
     if (combat && (b.kind === "npc" || b.kind === "interactive")) continue;
     const d = ((sx - b.x - b.w / 2) / b.w) ** 2 + ((sy - b.y - b.h / 2) / b.h) ** 2;
     if (d <= score) { score = d; best = b; }
   }
-  return best;
+  if (best) return best;
+  if (combat && topOtherLabel && (topOtherLabel.kind === "npc" || topOtherLabel.kind === "interactive")) return null;
+  return topOtherLabel;
 }
 
 export function refreshHover(state: RenderState): void {

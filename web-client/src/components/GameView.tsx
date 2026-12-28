@@ -22,12 +22,14 @@ import { getAreaDisplayName, getMonsterDisplayName } from "../game/displayNames"
 import { cyclePerfOverlayMode, getGameSettings, persistGameSettings, subscribeGameSettings, updateGameSettings, type GameSettings } from "../game/gameSettings";
 import { playSfx } from "../game/soundEngine";
 import {
-  findPendingChapterForArea,
-  hasSeenChapter,
   markChapterSeen,
   PROLOGUE_CHAPTER,
+  resolveChapterTrigger,
+  unlockedChapterIds,
   type StoryChapterDef,
+  type StoryChapterId,
 } from "../game/story/actChapters";
+import { markAccountIntroSeen, shouldShowFirstLoginIntro } from "../game/story/prologue";
 import { preloadWorld } from "../game/worldPreload";
 import { LoadingScreen } from "./LoadingScreen";
 import { StoryCutscene } from "./StoryCutscene";
@@ -39,7 +41,8 @@ import {
 } from "../game/isoRenderer";
 import { useGameHubSession, type HubNavigateScreen } from "../hooks/useGameHubSession";
 import { useGameLoop } from "../hooks/useGameLoop";
-import { formatStatusToast, getSavedLang, hydrateServerLocale, subscribeServerLocale, t, tServer, type UiLang } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, getSavedLang, hydrateServerLocale, subscribeServerLocale, t, tServer, type UiLang } from "../i18n/uiText";
+import { OPEN_ATLAS_AREA_EVENT } from "./BestiaryCodexPanel";
 import { CharacterDrawer } from "./CharacterDrawer";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 import { CrucibleDrawer } from "./CrucibleDrawer";
@@ -64,6 +67,7 @@ interface Props {
   initialSession: EnterWorldResponse;
   userId: string;
   catalog: CatalogResponse | null;
+  isFirstGameLogin?: boolean;
   onExitToRoster: () => void;
 }
 
@@ -116,7 +120,7 @@ export function upsertToastItem(
   };
 }
 
-export function GameView({ initialSession, userId, catalog, onExitToRoster }: Props) {
+export function GameView({ initialSession, userId, catalog, isFirstGameLogin = false, onExitToRoster }: Props) {
   const instanceId = initialSession.instanceId;
   const [build, setBuild] = useState<InventoryAndBuildSnapshot>(initialSession.build);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
@@ -126,6 +130,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   const [unreadChat, setUnreadChat] = useState(0);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [pendingPayoutCount, setPendingPayoutCount] = useState(0);
+  const [respawnBusy, setRespawnBusy] = useState<"checkpoint" | "town" | null>(null);
   const [mapTab, setMapTab] = useState<"atlas" | "channels" | "spire">("atlas");
   const [charTab, setCharTab] = useState<"stats" | "passives" | "fishbone" | "skills" | "quests" | "codex">("stats");
   const [economyTab, setEconomyTab] = useState<EconomyTab>("market");
@@ -313,6 +318,16 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     void api.listPendingPayouts().then((items) => setPendingPayoutCount(items.length)).catch(() => {});
   }, []);
   const closeNpc = useCallback(() => setActiveNpc(null), []);
+
+  // Locked lore "View on Atlas" (Codex lives inside CharacterDrawer, so it broadcasts instead of prop-drilling).
+  useEffect(() => {
+    const onOpenAtlasArea = () => {
+      setMapTab("atlas");
+      setDrawer("map");
+    };
+    window.addEventListener(OPEN_ATLAS_AREA_EVENT, onOpenAtlasArea);
+    return () => window.removeEventListener(OPEN_ATLAS_AREA_EVENT, onOpenAtlasArea);
+  }, []);
   const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
 
   const refreshBuild = useCallback(async () => {
@@ -358,8 +373,22 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   const [assetsReady, setAssetsReady] = useState(false);
   const [loadingVisible, setLoadingVisible] = useState(true);
   const [activeChapter, setActiveChapter] = useState<StoryChapterDef | null>(() =>
-    hasSeenChapter(initialSession.worldTick.characterId, "PROLOGUE") ? null : PROLOGUE_CHAPTER
+    shouldShowFirstLoginIntro({
+      userId,
+      characterId: initialSession.worldTick.characterId,
+      isFirstGameLogin,
+      level: initialSession.build.level,
+      experienceTotal: initialSession.worldTick.player.experienceTotal,
+      currentAreaId: initialSession.build.currentAreaId,
+      clearedAreaCount: (initialSession.build.clearedAreaIds ?? []).length,
+      unlockedWaypointCount: (initialSession.build.unlockedWaypointIds ?? []).length,
+      allocatedPassiveCount: (initialSession.build.allocatedPassiveIds ?? []).length,
+    })
+      ? PROLOGUE_CHAPTER
+      : null
   );
+  const chapterAreaIdRef = useRef(initialSession.mapTerrain.areaId);
+  const chapterUnlockedRef = useRef<readonly StoryChapterId[]>(unlockedChapterIds(initialSession.build));
   const loadingOpaqueRef = useRef(true);
 
   const { terrain, setTerrain, tick, setTick, connected, hubRef, terrainRef, tickRef, acknowledgeToast } = useGameHubSession({
@@ -493,12 +522,25 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   }, [terrain.areaId]);
 
   useEffect(() => {
+    if (!activeChapter || loadingVisible) return;
+    if (activeChapter.id === "PROLOGUE") {
+      markAccountIntroSeen(userId, initialSession.worldTick.characterId);
+    } else {
+      markChapterSeen(initialSession.worldTick.characterId, activeChapter.id);
+    }
+  }, [activeChapter, initialSession.worldTick.characterId, loadingVisible, userId]);
+
+  useEffect(() => {
     if (loadingVisible || activeChapter) return;
-    const pending = findPendingChapterForArea(
-      initialSession.worldTick.characterId,
-      terrain.areaId,
-      build
-    );
+    const pending = resolveChapterTrigger({
+      characterId: initialSession.worldTick.characterId,
+      areaId: terrain.areaId,
+      prevAreaId: chapterAreaIdRef.current,
+      build,
+      prevUnlockedIds: chapterUnlockedRef.current,
+    });
+    chapterAreaIdRef.current = terrain.areaId;
+    chapterUnlockedRef.current = unlockedChapterIds(build);
     if (pending) {
       setActiveChapter(pending);
     }
@@ -695,9 +737,19 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
     if (tickRef.current.player.moveTarget) hubRef.current?.stopAction();
     if (p.kind === "loot") hubRef.current?.pickupLoot(p.id);
     if (p.kind === "interactive") hubRef.current?.interactObject(p.id);
-    if (p.kind === "portal") hubRef.current?.useExitPortal();
+    if (p.kind === "portal") {
+      if (p.id.startsWith("exit:") && p.id.length > 5) {
+        const destAreaId = p.id.slice(5);
+        void api
+          .travelWaypoint(instanceId, destAreaId)
+          .then((res) => handleWorldUpdatedRef.current(res))
+          .catch((err: unknown) => pushToast(formatApiError(langRef.current, err, "errActionFailed"), "error"));
+      } else {
+        hubRef.current?.useExitPortal();
+      }
+    }
     if (p.kind === "npc") setActiveNpc(npcsRef.current.find(n => n.id === p.id) ?? null);
-  }, [hubRef, tickRef]);
+  }, [hubRef, instanceId, pushToast, tickRef]);
 
   const startInteraction = useCallback((kind: PendingInteraction["kind"], id: string, position: { x: number; y: number }) => {
     const tick = tickRef.current;
@@ -728,7 +780,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
       if (!p) return;
       const available = p.kind === "loot" ? tick.groundLoot.some(l => l.itemInstanceId === p.id)
         : p.kind === "npc" ? npcsRef.current.some(n => n.id === p.id)
-        : p.kind === "portal" ? !!terrainRef.current?.exitPortalPosition
+        : p.kind === "portal" ? (p.id === "exit" ? !!terrainRef.current?.exitPortalPosition : !!terrainRef.current?.exitPortalPositions?.[p.id.replace(/^exit:/, "")])
         : tick.interactives.some(o => o.id === p.id && !o.isActivated) || (tick.breakables ?? []).some(b => b.id === p.id && !b.isBroken);
       const plan = planInteraction(
         p,
@@ -829,6 +881,34 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
       "info",
       res.messageStructured ?? res.worldTick.lastStatusToastStructured ?? res.build.lastStatusToastStructured
     );
+  }
+  const handleWorldUpdatedRef = useRef(handleWorldUpdated);
+  handleWorldUpdatedRef.current = handleWorldUpdated;
+
+  async function handleRespawnCheckpoint() {
+    if (respawnBusy) return;
+    setRespawnBusy("checkpoint");
+    try {
+      const res = await api.respawn(instanceId);
+      handleWorldUpdated(res);
+    } catch (err) {
+      pushToast(formatApiError(lang, err, "respawnCheckpoint"), "error");
+    } finally {
+      setRespawnBusy(null);
+    }
+  }
+
+  async function handleRespawnInTown() {
+    if (respawnBusy) return;
+    setRespawnBusy("town");
+    try {
+      const res = await api.respawnInTown(instanceId);
+      handleWorldUpdated(res);
+    } catch (err) {
+      pushToast(formatApiError(lang, err, "respawnTown"), "error");
+    } finally {
+      setRespawnBusy(null);
+    }
   }
 
   async function handleChannelSwitched(res: SwitchChannelResponse) {
@@ -935,6 +1015,14 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
   visibleBossIdRef.current = visibleBoss?.id ?? null;
   const targetMonster: MonsterTickDto | null =
     tick.monsters.find((m) => m.id === targetId && m.health > 0 && m.kind !== "Boss") ?? null;
+  const unlockedWaypoints = build.unlockedWaypointIds ?? [];
+  const respawnTownId =
+    (build.lastTownAreaId && unlockedWaypoints.includes(build.lastTownAreaId) ? build.lastTownAreaId : null) ??
+    (["AR16", "AR15", "AR04"].find((id) => unlockedWaypoints.includes(id)) ?? null);
+  const respawnTownMap = respawnTownId ? catalog?.maps.find((m) => m.id === respawnTownId) : undefined;
+  const respawnTownName = respawnTownMap
+    ? tServer(lang, respawnTownMap.nameKey ?? respawnTownMap.name, respawnTownMap.name)
+    : respawnTownId;
 
   renderStateRef.current.onHoverChange = hit => {
     const state = renderStateRef.current;
@@ -957,7 +1045,6 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
           const sx = e.clientX - rect.left;
           const sy = e.clientY - rect.top;
           const state = renderStateRef.current;
-
           pendingInteractionRef.current = null;
           basicAttackRef.current = null;
           const hit = pickAt(state, sx, sy);
@@ -966,9 +1053,14 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
             if (hit.kind !== "monster") {
               const tick = tickRef.current;
               const npc = npcsRef.current.find(n => n.id === hit.id);
+              const portalPos = hit.kind === "portal"
+                ? (hit.id === "exit"
+                  ? terrainRef.current?.exitPortalPosition
+                  : terrainRef.current?.exitPortalPositions?.[hit.id.replace(/^exit:/, "")])
+                : null;
               const position = hit.kind === "loot" ? tick.groundLoot.find(l => l.itemInstanceId === hit.id)?.position
                 : hit.kind === "npc" && npc ? { x: npc.worldX, y: npc.worldY }
-                : hit.kind === "portal" ? terrainRef.current?.exitPortalPosition
+                : hit.kind === "portal" ? portalPos
                 : tick.interactives.find(o => o.id === hit.id)?.position ?? tick.breakables?.find(b => b.id === hit.id)?.position;
               if (position) startInteraction(hit.kind, hit.id, position);
             }
@@ -988,7 +1080,7 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
               hubRef.current?.castSkillWithOptions(1, w.x, w.y, true);
               return;
             }
-            // 6. Ground move
+            // Ground move
             state.selectedTargetId = null;
             setTargetId(null);
             isDraggingMoveRef.current = settingsRef.current.holdLmbMove;
@@ -1017,8 +1109,12 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
         onPointerLeave={() => {
           isDraggingMoveRef.current = false;
           if (basicAttackRef.current) basicAttackRef.current.held = false;
-          renderStateRef.current.pointerScreen = null;
-          renderStateRef.current.hoveredTargetId = null;
+          const state = renderStateRef.current;
+          state.pointerScreen = null;
+          state.hoverWorld = null;
+          state.hoveredPick = null;
+          state.hoveredTargetId = null;
+          setCursorMode("crosshair");
         }}
         onWheel={(e) => {
           if (settingsRef.current.lockCameraZoom) return;
@@ -1251,15 +1347,40 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
       )}
 
       {!p.isAlive && (
-        <div className="death-overlay">
+        <div className="death-overlay" role="dialog" aria-modal="true" aria-labelledby="death-modal-title">
           <div className="panel-ornate death-card">
             <DeathSkullIcon size={56} className="death-icon" />
-            <h2 className="death-title">{t(lang, "youHaveFallen")}</h2>
+            <h2 id="death-modal-title" className="death-title">{t(lang, "youHaveFallen")}</h2>
             <OrnateDivider className="death-divider" />
             <p className="muted death-subtitle">{t(lang, "fallenSubtitle")}</p>
-            <button type="button" className="btn btn-primary death-respawn-btn" onClick={() => hubRef.current?.respawn()}>
-              {t(lang, "respawnCheckpoint")}
-            </button>
+            <div className="death-actions">
+              <button
+                type="button"
+                className="btn btn-primary death-respawn-btn death-action-btn"
+                disabled={respawnBusy !== null}
+                onClick={() => void handleRespawnCheckpoint()}
+              >
+                <span className="death-action-label">
+                  {respawnBusy === "checkpoint" ? t(lang, "respawning") : t(lang, "respawnCheckpoint")}
+                </span>
+                <span className="death-action-meta">{t(lang, "respawnCheckpointHint")}</span>
+              </button>
+              <button
+                type="button"
+                className="btn death-respawn-btn death-action-btn"
+                disabled={respawnBusy !== null || !respawnTownId}
+                onClick={() => void handleRespawnInTown()}
+              >
+                <span className="death-action-label">
+                  {respawnBusy === "town" ? t(lang, "respawning") : t(lang, "respawnTown")}
+                </span>
+                <span className="death-action-meta">
+                  {respawnTownName
+                    ? `${respawnTownName} • ${t(lang, "respawnTownHint")}`
+                    : t(lang, "respawnTownLocked")}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1299,7 +1420,8 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
               setDrawer("economy");
             } else if (screen === "Inventory") {
               void refreshBuild();
-              setDrawer("inventory");
+              // Inventory is a separate right-docked panel, not a center drawer.
+              openFromHub("inventory");
             } else if (screen === "Crucible") {
               void refreshBuild();
               setDrawer("crucible");
@@ -1345,7 +1467,11 @@ export function GameView({ initialSession, userId, catalog, onExitToRoster }: Pr
               : activeChapter.subtitle[lang]
           }
           onDone={() => {
-            markChapterSeen(initialSession.worldTick.characterId, activeChapter.id);
+            if (activeChapter.id === "PROLOGUE") {
+              markAccountIntroSeen(userId, initialSession.worldTick.characterId);
+            } else {
+              markChapterSeen(initialSession.worldTick.characterId, activeChapter.id);
+            }
             setActiveChapter(null);
           }}
         />

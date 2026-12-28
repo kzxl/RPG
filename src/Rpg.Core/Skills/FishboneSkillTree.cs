@@ -78,7 +78,7 @@ public sealed partial class FishboneSkillTree
         => _ranks.Sum(kv => _catalog.TryGetValue(kv.Key, out var n) && n.CoreSkillId == skillId ? kv.Value : 0);
 
     public int GetAvailablePoints(CharacterProgression progression)
-        => Math.Max(0, progression.SpecializationPointsEarned + progression.Level + 5 - TotalAllocatedRanks);
+        => Math.Max(0, progression.SpecializationPointsEarned + (progression.Level / 2) + 3 - TotalAllocatedRanks);
 
     public IReadOnlyList<FishboneNodeData> GetNodesForSkill(string skillId)
         => _catalog.Values

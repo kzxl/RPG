@@ -179,6 +179,9 @@ public sealed record AchievementData
     public bool Hidden { get; init; }
     public IReadOnlyList<AchievementRequirement> Requirements { get; init; } = [];
     public string RewardTextKey { get; init; } = string.Empty;
+    public long RewardFlameDust { get; init; }
+    public long RewardBonusXp { get; init; }
+    public string? RewardTitleKey { get; init; }
 }
 
 public enum LoreKind

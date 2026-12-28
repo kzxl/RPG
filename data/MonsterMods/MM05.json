@@ -18,5 +18,9 @@
   "allowedTags": [],
   "excludedModIds": [],
   "minAreaLevel": 1,
-  "rewardBonusMultiplier": 0.1
+  "rewardBonusMultiplier": 0.1,
+  "onDeathExplosionDamageType": null,
+  "onDeathExplosionMultiplier": 1.15,
+  "onDeathExplosionRadiusMeters": 3.6,
+  "onDeathHazardId": null
 }

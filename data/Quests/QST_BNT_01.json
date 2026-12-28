@@ -1,0 +1,44 @@
+{
+  "id": "QST_BNT_01",
+  "actId": "ACT01",
+  "category": "Bounty",
+  "titleKey": "loc.qst.qst_bnt_01.title",
+  "summaryKey": "loc.qst.qst_bnt_01.summary",
+  "minLevel": 1,
+  "prerequisiteQuestIds": [],
+  "requiredFlags": [],
+  "giverNpcId": "NPC_KESTREL",
+  "turnInNpcId": "NPC_KESTREL",
+  "autoAccept": false,
+  "steps": [
+    {
+      "id": "STP_BNT_01_1",
+      "objectiveKey": "loc.qst.bnt01.step1",
+      "targetAreaId": null,
+      "objectives": [
+        {
+          "id": "OBJ_BNT_01_UNDEAD",
+          "kind": "KillByTag",
+          "refId": "Undead",
+          "requiredCount": 8,
+          "optional": false,
+          "descriptionKey": "loc.qst.obj.obj_bnt_01_undead",
+          "onCompleteFlags": null
+        }
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 400,
+    "flameDust": 120,
+    "dropTableId": null,
+    "passivePoints": 0,
+    "unlockWaypointIds": null,
+    "unlockActId": null,
+    "setFlags": null
+  },
+  "repeatablePolicy": "Daily",
+  "liveEventCode": null,
+  "choiceGroupId": "BNT_DAILY_HUNT",
+  "choiceOptionId": "UNDEAD"
+}

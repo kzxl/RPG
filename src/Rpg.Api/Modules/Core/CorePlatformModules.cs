@@ -66,6 +66,14 @@ public sealed class EconomyModule : IRpgApiModule
 {
     public string ModuleId => "economy"; public string Version => "1.0.0"; public int Order => 50;
     public IReadOnlyList<string> OwnedTablePrefixes => ["ec_", "account_stash_items", "market_listings", "pending_currency_payouts"]; public IReadOnlyList<string> Dependencies => ["characters", "world-runtime"];
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration) => services.AddSingleton<SocialEconomyService>();
-    public void MapEndpoints(IEndpointRouteBuilder app) => app.MapSocialEconomyEndpoints();
+    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton<SocialEconomyService>();
+        services.AddSingleton<Rpg.Api.Services.Economy.CommissionAndTradeService>();
+    }
+    public void MapEndpoints(IEndpointRouteBuilder app)
+    {
+        app.MapSocialEconomyEndpoints();
+        app.MapWorldEconomyEndpoints();
+    }
 }

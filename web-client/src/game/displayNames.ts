@@ -70,7 +70,53 @@ const MATERIAL_FALLBACK_NAMES: Record<string, Record<UiLang, string>> = {
   MAT_FALLGLASSDUST: { en: "Fallglass Dust", vi: "Bụi Lưu Ly Tro" },
   MAT_VOIDESSENCE: { en: "Void Essence", vi: "Tinh Hoa Hư Vô" },
   MAT_ASH_SLAG: { en: "Ash Slag", vi: "Xỉ Tro" },
+  MAT_ASH_ORE: { en: "Ash Iron Ore", vi: "Quặng Thiết Tro" },
+  MAT_EMBER_HERB: { en: "Ember Herb", vi: "Hỏa Tàn Thảo" },
+  MAT_FROST_CRYSTAL: { en: "Frost Crystal", vi: "Hàn Băng Tinh" },
+  MAT_RARE_HEARTSTONE: { en: "Heartstone Core", vi: "Tâm Thạch Hạch" },
+  MAT_ASH_INGOT: { en: "Ash Iron Ingot", vi: "Thỏi Thiết Tro" },
+  MAT_FROST_VIAL: { en: "Frost Glass Vial", vi: "Bình Lưu Ly Hàn" },
+  CAT_AFFINITY_SEAL: { en: "Affinity Seal Catalyst", vi: "Xúc Tác Ấn Cộng Hưởng" },
+  ELX_IRONSKIN: { en: "Ironskin Elixir", vi: "Linh Dược Thiết Bì" },
+  ELX_EMBER_FURY: { en: "Ember Fury Elixir", vi: "Linh Dược Hỏa Nộ" },
+  ELX_WARD_BREAKER: { en: "Wardbreaker Elixir", vi: "Linh Dược Phá Hộ" },
+  ELX_HUNTER_DRAUGHT: { en: "Hunter's Draught", vi: "Huyết Tửu Thợ Săn" },
 };
+
+const WORLD_RECIPE_FALLBACK_NAMES: Record<string, Record<UiLang, string>> = {
+  RCP_SMELT_ASH_INGOT: { en: "Smelt Ash Iron Ingot", vi: "Luyện Thỏi Thiết Tro" },
+  RCP_SMELT_FROST_VIAL: { en: "Blow Frost Glass Vial", vi: "Thổi Bình Lưu Ly Hàn" },
+  RCP_BREW_IRONSKIN: { en: "Brew Ironskin Elixir", vi: "Chế Linh Dược Thiết Bì" },
+  RCP_BREW_EMBER_FURY: { en: "Brew Ember Fury Elixir", vi: "Chế Linh Dược Hỏa Nộ" },
+  RCP_BREW_WARD_BREAKER: { en: "Brew Wardbreaker Elixir", vi: "Chế Linh Dược Phá Hộ" },
+  RCP_BREW_HUNTER_DRAUGHT: { en: "Brew Hunter's Draught", vi: "Chế Huyết Tửu Thợ Săn" },
+  RCP_FORGE_AFFINITY_SEAL: { en: "Forge Affinity Seal", vi: "Rèn Ấn Cộng Hưởng" },
+};
+
+export function getWorldRecipeDisplayName(recipeId: string, fallback: string, lang: UiLang): string {
+  const key = `loc.rcp.${recipeId.toLowerCase()}.name`;
+  const fb = WORLD_RECIPE_FALLBACK_NAMES[recipeId]?.[lang] ?? fallback;
+  return tServer(lang, key, fb);
+}
+
+export function getGatheringProfessionLabel(prof: string, lang: UiLang): string {
+  switch (prof) {
+    case "Mining": return t(lang, "gatheringMining");
+    case "Herbalism": return t(lang, "gatheringHerbalism");
+    case "RelicSalvaging":
+    case "Relic": return t(lang, "gatheringRelic");
+    default: return prof;
+  }
+}
+
+export function getWorldRecipeCategoryLabel(cat: string, lang: UiLang): string {
+  switch (cat) {
+    case "Smelting": return t(lang, "recipeCatSmelting");
+    case "Alchemy": return t(lang, "recipeCatAlchemy");
+    case "Catalyst": return t(lang, "recipeCatCatalyst");
+    default: return cat;
+  }
+}
 
 const DAMAGE_TYPE_NAMES: Record<string, Record<UiLang, string>> = {
   Physical: { en: "Physical", vi: "Vật lý" },
@@ -722,6 +768,24 @@ export function getBiomeLabel(biome: string, lang: UiLang): string {
     case "frost":
     case "snow": return t(lang, "biomeFrosthaven");
     default: return biome;
+  }
+}
+
+export function getLayoutLabel(layout: string, lang: UiLang): string {
+  switch ((layout ?? "").toLowerCase()) {
+    case "linear": return t(lang, "layoutLinear");
+    case "rooms": return t(lang, "layoutRooms");
+    case "hub": return t(lang, "layoutHub");
+    case "arenasingle":
+    case "arena_single": return t(lang, "layoutArenaSingle");
+    case "crossroads": return t(lang, "layoutCrossroads");
+    case "courtyardgrid":
+    case "courtyard_grid": return t(lang, "layoutCourtyardGrid");
+    case "canyonsplit":
+    case "canyon_split": return t(lang, "layoutCanyonSplit");
+    case "spiraldescent":
+    case "spiral_descent": return t(lang, "layoutSpiralDescent");
+    default: return layout;
   }
 }
 

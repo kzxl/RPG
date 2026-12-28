@@ -35,6 +35,40 @@
       "damageType": "Physical",
       "executeTargetHpBelow": 1,
       "unlockPhase": 1
+    },
+    {
+      "skillId": "SKL001",
+      "weight": 1.6,
+      "minRangeMeters": 2,
+      "maxRangeMeters": 7,
+      "idealRangeMeters": 5,
+      "windupMs": 650,
+      "recoveryMs": 450,
+      "cooldownSeconds": 3.5,
+      "damageScale": 1.1,
+      "damageType": "Fire",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 2,
+      "shape": "Line",
+      "telegraphRadiusMeters": 8,
+      "telegraphWidth": 1.2
+    },
+    {
+      "skillId": "SKL005",
+      "weight": 1.8,
+      "minRangeMeters": 0,
+      "maxRangeMeters": 4.4,
+      "idealRangeMeters": 2.8,
+      "windupMs": 800,
+      "recoveryMs": 500,
+      "cooldownSeconds": 5,
+      "damageScale": 1.2,
+      "damageType": "Fire",
+      "executeTargetHpBelow": 1,
+      "unlockPhase": 3,
+      "shape": "Cone",
+      "telegraphRadiusMeters": 5,
+      "telegraphWidth": 90
     }
   ],
   "phaseThresholds": [

@@ -42,6 +42,98 @@ export function isWithinSight(tick: WorldTickSnapshot, wx: number, wy: number, r
   return inRange(tick.player.position) || (tick.otherPlayers ?? []).some((ally) => ally.isAlive && inRange(ally.position));
 }
 
+/** Sight radius (meters) mirrored from the server fog reveal; compass chevrons only point beyond it. */
+export const MINIMAP_SIGHT_METERS = 13;
+
+export interface CompassChevron {
+  x: number;
+  y: number;
+  /** Radians, 0 = pointing toward +x (screen right). */
+  angle: number;
+  distance: number;
+}
+
+/**
+ * Places an edge chevron on the sight ring around `origin` pointing at `target`, clamped inside the
+ * minimap bounds. Returns null when the target already sits inside the ring (no compass needed).
+ */
+export function computeCompassChevron(
+  origin: { x: number; y: number },
+  target: { x: number; y: number },
+  ringRadius: number,
+  bounds: { width: number; height: number },
+  margin = 5
+): CompassChevron | null {
+  const dx = target.x - origin.x;
+  const dy = target.y - origin.y;
+  const distance = Math.hypot(dx, dy);
+  if (!Number.isFinite(distance) || distance <= Math.max(0, ringRadius) || distance < 1e-6) return null;
+  const ux = dx / distance;
+  const uy = dy / distance;
+  const r = Math.max(margin, ringRadius);
+  const maxX = Math.max(margin, bounds.width - margin);
+  const maxY = Math.max(margin, bounds.height - margin);
+  return {
+    x: Math.min(maxX, Math.max(margin, origin.x + ux * r)),
+    y: Math.min(maxY, Math.max(margin, origin.y + uy * r)),
+    angle: Math.atan2(uy, ux),
+    distance,
+  };
+}
+
+interface CompassTarget {
+  x: number;
+  y: number;
+  isQuest: boolean;
+  isUnlocked: boolean;
+}
+
+/** Collects discovered exit portals (multi-exit aware) plus the tracked quest's destination portal. */
+export function collectCompassTargets(
+  terrain: MapTerrainSnapshot,
+  isDiscovered: (wx: number, wy: number) => boolean,
+  isExitUnlocked: boolean,
+  questTargetAreaId?: string | null
+): CompassTarget[] {
+  const out: CompassTarget[] = [];
+  const portals = terrain.exitPortalPositions;
+  if (portals && Object.keys(portals).length > 0) {
+    for (const [dest, pos] of Object.entries(portals)) {
+      if (!pos) continue;
+      const isQuest = !!questTargetAreaId && dest === questTargetAreaId;
+      if (!isQuest && !isDiscovered(pos.x, pos.y)) continue;
+      out.push({ x: pos.x, y: pos.y, isQuest, isUnlocked: isExitUnlocked });
+    }
+  } else if (terrain.exitPortalPosition) {
+    const pos = terrain.exitPortalPosition;
+    const isQuest = !!questTargetAreaId && terrain.nextExitAreaId === questTargetAreaId;
+    if (isQuest || isDiscovered(pos.x, pos.y)) out.push({ x: pos.x, y: pos.y, isQuest, isUnlocked: isExitUnlocked });
+  }
+  return out;
+}
+
+/** Arrowhead outline (tip, right wing, notch, left wing) around the chevron anchor, rotated by its angle. */
+export function chevronPoints(c: CompassChevron, size: number): Array<{ x: number; y: number }> {
+  const cos = Math.cos(c.angle);
+  const sin = Math.sin(c.angle);
+  const local: Array<[number, number]> = [[size, 0], [-size * 0.7, size * 0.75], [-size * 0.25, 0], [-size * 0.7, -size * 0.75]];
+  return local.map(([lx, ly]) => ({ x: c.x + lx * cos - ly * sin, y: c.y + lx * sin + ly * cos }));
+}
+
+function drawChevron(ctx: CanvasRenderingContext2D, c: CompassChevron, size: number, fill: string, outline: string): void {
+  if (typeof ctx.moveTo !== "function" || typeof ctx.lineTo !== "function") return;
+  const pts = chevronPoints(c, size);
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath?.();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+}
+
 function drawStaticTerrain(
   ctx: CanvasRenderingContext2D,
   terrain: MapTerrainSnapshot,
@@ -158,8 +250,27 @@ export function renderMinimap(
     if (!isVisibleMarker(obj.position.x, obj.position.y)) continue;
     if (obj.isActivated) continue;
     const ip = toMini(obj.position.x, obj.position.y);
-    ctx.fillStyle = obj.isCorruptedShrine ? theme.dotViolet : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.kind === "Wellspring" ? theme.resEs : theme.interactableGold;
-    ctx.fillRect(ip.x - 1.8, ip.y - 1.8, 3.6, 3.6);
+    if (obj.kind === "RareResourceVein" || obj.isRareNode) {
+      ctx.fillStyle = obj.guardianActive ? theme.telegraphDanger : theme.rarityUnique;
+      ctx.beginPath();
+      ctx.arc(ip.x, ip.y, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = theme.interactableGold;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (obj.kind === "ResourceNode") {
+      ctx.fillStyle = obj.resourceCategory === "Herbalism" ? theme.beneficialTeal : obj.resourceCategory === "Relic" ? theme.allyCyan : theme.flameCrystal;
+      ctx.beginPath();
+      ctx.moveTo(ip.x, ip.y - 2.6);
+      ctx.lineTo(ip.x + 2.6, ip.y);
+      ctx.lineTo(ip.x, ip.y + 2.6);
+      ctx.lineTo(ip.x - 2.6, ip.y);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = obj.isCorruptedShrine ? theme.dotViolet : /ambush|beacon/i.test(`${obj.id} ${obj.kind}`) ? theme.ambushBeacon : obj.kind === "Wellspring" ? theme.resEs : theme.interactableGold;
+      ctx.fillRect(ip.x - 1.8, ip.y - 1.8, 3.6, 3.6);
+    }
   }
 
   // High-tier ground loot blips
@@ -186,6 +297,17 @@ export function renderMinimap(
     const e = toMini(terrain.exitPortalPosition.x, terrain.exitPortalPosition.y);
     ctx.fillStyle = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
     ctx.fillRect(e.x - 2.5, e.y - 2.5, 5, 5);
+  }
+  // Multi-exit hub/zone portals (Wave 2B2): every discovered destination gets its own marker.
+  const extraPortals = terrain.exitPortalPositions;
+  if (extraPortals) {
+    for (const pos of Object.values(extraPortals)) {
+      if (!pos || !(isHub || isVisibleMarker(pos.x, pos.y))) continue;
+      const e = toMini(pos.x, pos.y);
+      ctx.strokeStyle = tick.isExitUnlocked ? theme.interactableGold : theme.telegraphDanger;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(e.x - 2.5, e.y - 2.5, 5, 5);
+    }
   }
 
   // NPCs + quest markers
@@ -251,4 +373,20 @@ export function renderMinimap(
   ctx.beginPath();
   ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
   ctx.fill();
+
+  // Edge compass: chevrons on the sight ring pointing at off-center discovered exits / tracked quest target.
+  const targets = collectCompassTargets(
+    terrain,
+    (wx, wy) => isHub || isWorldExplored(terrain, cachedExplored, wx, wy),
+    tick.isExitUnlocked,
+    tick.trackedQuest?.targetAreaId ?? null
+  );
+  const ringPx = MINIMAP_SIGHT_METERS * scale;
+  for (const t of targets) {
+    const tp = toMini(t.x, t.y);
+    const chevron = computeCompassChevron(p, tp, ringPx, { width, height });
+    if (!chevron) continue;
+    const fill = t.isQuest ? theme.questAvailable : t.isUnlocked ? theme.interactableGold : theme.telegraphDanger;
+    drawChevron(ctx, chevron, t.isQuest ? 4.2 : 3.4, fill, theme.shadowInk);
+  }
 }

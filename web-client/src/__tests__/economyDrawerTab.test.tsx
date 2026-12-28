@@ -105,5 +105,21 @@ describe("Shared chest and market navigation tab selection", () => {
     expect(gameViewSrc).toContain('setEconomyTab(screen === "Stash" ? "stash" : "market")');
     expect(gameViewSrc).toContain("initialTab={economyTab}");
     expect(gameViewSrc).toContain("onTabChange={setEconomyTab}");
+
+    const tradeHtml = renderToStaticMarkup(
+      <SocialEconomyDrawer
+        instanceId="inst-1"
+        myUserId="user-1"
+        build={makeBuild()}
+        initialTab="trade"
+        lang="vi"
+        onBuildUpdated={() => {}}
+        onClose={() => {}}
+      />
+    );
+    expect(tradeHtml).toContain("Giao thương Thương Trấn");
+    expect(tradeHtml).toContain("Bảng Ủy Thác (Ký Quỹ)");
+    expect((tradeHtml.match(/class="panel market-list-box"/g) ?? []).length).toBe(2);
+    expect(tradeHtml).not.toContain('class="node-card"');
   });
 });

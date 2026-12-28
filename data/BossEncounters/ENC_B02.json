@@ -13,6 +13,16 @@
       "addCount": 2,
       "transitionMaxSeconds": 8,
       "vulnerableWindowSeconds": 4
+    },
+    {
+      "phase": 3,
+      "hpThreshold": 0.25,
+      "telegraphSeconds": 1.8,
+      "hazardId": "HZ_06",
+      "addMonsterId": "MON001",
+      "addCount": 3,
+      "transitionMaxSeconds": 8,
+      "vulnerableWindowSeconds": 4
     }
   ],
   "onKillEffects": [
@@ -37,5 +47,5 @@
       "value": 0
     }
   ],
-  "bonusDropTableId": null
+  "bonusDropTableId": "DRP_CURRENCY_POOL"
 }

@@ -6,6 +6,6 @@
   "introKey": "loc.lore.lre009.intro",
   "unlockEvent": "BossAggro",
   "unlockRefId": "B01",
-  "hidden": false,
+  "hidden": true,
   "maxWords": 55
 }

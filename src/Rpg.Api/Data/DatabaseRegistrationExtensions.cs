@@ -13,12 +13,13 @@ public static class DatabaseRegistrationExtensions
 
     public static IServiceCollection AddRpgPersistence(this IServiceCollection services, IConfiguration configuration)
     {
-        string provider = (configuration[ProviderConfigKey] ?? SqliteProvider).Trim();
-        string connectionString = configuration.GetConnectionString("DefaultConnection") ?? "Data Source=rpg_server.db";
-
         services.AddSingleton<SqlitePragmaInterceptor>();
         services.AddDbContextFactory<RpgDbContext>((sp, options) =>
         {
+            IConfiguration effectiveConfig = sp.GetService<IConfiguration>() ?? configuration;
+            string provider = (effectiveConfig[ProviderConfigKey] ?? SqliteProvider).Trim();
+            string connectionString = effectiveConfig.GetConnectionString("DefaultConnection") ?? "Data Source=rpg_server.db";
+
             if (provider.Equals(SqliteProvider, StringComparison.OrdinalIgnoreCase))
             {
                 options.UseSqlite(connectionString)

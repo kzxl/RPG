@@ -54,7 +54,11 @@ public enum ModifierType
     ResourceCost,
     CooldownReduction,
     DamageOverTime,
-    DamageOverTimeMultiplier
+    DamageOverTimeMultiplier,
+    AreaOfEffect,
+    LootRarity,
+    AilmentChance,
+    AilmentEffect
 }
 
 public enum CombatantKind

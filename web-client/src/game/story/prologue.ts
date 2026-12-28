@@ -74,6 +74,7 @@ export const PROLOGUE: CutsceneShot[] = [
 ];
 
 const SEEN_KEY = "ashwalker_prologue_seen_";
+const USER_SEEN_KEY = "ashwalker_intro_seen_user_";
 
 export function hasSeenPrologue(characterId: string): boolean {
   try {
@@ -89,4 +90,46 @@ export function markPrologueSeen(characterId: string): void {
   } catch {
     // Without storage the prologue simply replays next session.
   }
+}
+
+export function hasSeenAccountIntro(userId: string, characterId?: string): boolean {
+  try {
+    if (localStorage.getItem(USER_SEEN_KEY + userId) === "1") return true;
+    if (characterId && localStorage.getItem(SEEN_KEY + characterId) === "1") return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+export function markAccountIntroSeen(userId: string, characterId?: string): void {
+  try {
+    localStorage.setItem(USER_SEEN_KEY + userId, "1");
+    if (characterId) localStorage.setItem(SEEN_KEY + characterId, "1");
+  } catch {
+    // Storage unavailable; progress-based guard still prevents replay for returning players.
+  }
+}
+
+export function shouldShowFirstLoginIntro(params: {
+  userId: string;
+  characterId: string;
+  isFirstGameLogin: boolean;
+  level: number;
+  experienceTotal: number;
+  currentAreaId: string;
+  clearedAreaCount: number;
+  unlockedWaypointCount: number;
+  allocatedPassiveCount: number;
+}): boolean {
+  if (!params.isFirstGameLogin) return false;
+  if (hasSeenAccountIntro(params.userId, params.characterId)) return false;
+  return (
+    params.level <= 1 &&
+    params.experienceTotal <= 0 &&
+    params.currentAreaId === "AR01" &&
+    params.clearedAreaCount === 0 &&
+    params.unlockedWaypointCount <= 1 &&
+    params.allocatedPassiveCount === 0
+  );
 }

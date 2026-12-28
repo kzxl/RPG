@@ -14,6 +14,7 @@ import {
   refreshHover,
   screenToWorld,
   worldToScreen,
+  type PickBox,
   type RenderState,
 } from "./render/isoMath";
 import { renderLootLayer } from "./render/lootLayer";
@@ -36,8 +37,9 @@ export {
   screenToWorld,
   worldToScreen,
   pickAt,
+  refreshHover,
 };
-export type { RenderState };
+export type { PickBox, RenderState };
 
 export function renderArena(
   ctx: CanvasRenderingContext2D,
@@ -52,7 +54,8 @@ export function renderArena(
   npcs: readonly NpcDto[] = [],
   npcQuestMarkers?: Readonly<Record<string, string>>,
   uiOverlayCtx?: CanvasRenderingContext2D | null,
-  lang: UiLang = "en"
+  lang: UiLang = "en",
+  suppressCanvasMotes = false
 ): void {
   state.pickBoxes.length = 0;
   state.worldLabels.length = 0;
@@ -75,6 +78,7 @@ export function renderArena(
   ctx.fillRect(0, 0, width, height);
 
   if (!terrain || !tick) {
+    state.hoveredTargetId = null;
     const theme = getCanvasTheme();
     ctx.fillStyle = theme.textMuted;
     ctx.font = CANVAS_FONTS.display(15, 600);
@@ -94,6 +98,7 @@ export function renderArena(
     state.smoothMonsters.clear();
     state.smoothOthers.clear();
     state.hoveredTargetId = null;
+    state.hoveredPick = null;
     state.selectedTargetId = null;
     state.vfx = new SkillVfxSystem();
     state.anim = new EntityAnimator();
@@ -166,6 +171,9 @@ export function renderArena(
   // Legacy timer kept decaying for compatibility; it no longer drives a separate camera jitter.
   if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   const cam: Vec2Dto = getCameraCenter(state, tick);
+  if (state.pointerScreen) {
+    state.hoverWorld = screenToWorld(state.pointerScreen.x, state.pointerScreen.y, cam, width, height, zoom, pitch);
+  }
   // Unified hitstop: world actors/animator/debris/motionFx slow down with VFX; camera and VFX stay on real dt.
   const simDt = dt * state.vfx.timeScale;
 
@@ -219,7 +227,7 @@ export function renderArena(
   renderEntityLayer(ctx, width, height, simDt, elapsed, tick, state, settings, cam, halfW, halfH, pal, npcs, npcQuestMarkers, w2s, terrain, true, lang);
   pixelFx.draw(ctx, toScreen, zoom, "overlay");
   renderLightingLayer(ctx, width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
-  renderAtmosphereLayer(ctx,width,height,elapsed,terrain,settings,cam);
+  renderAtmosphereLayer(ctx, width, height, elapsed, terrain, settings, cam, suppressCanvasMotes ? { suppressMotes: true } : undefined);
   // Deferred World-UI (x-ray, HP bars, names, cast bars, damage numbers) stays unaffected by lighting/vignette.
   if (uiOverlayCtx) {
     uiOverlayCtx.clearRect(0, 0, width, height);

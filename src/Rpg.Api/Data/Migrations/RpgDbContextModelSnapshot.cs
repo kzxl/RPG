@@ -251,6 +251,68 @@ namespace Rpg.Api.Data.Migrations
                     b.ToTable("ev_live_events", (string)null);
                 });
 
+            modelBuilder.Entity("Rpg.Api.Data.CommissionOrderEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("DeliveryClaimed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("EscrowDustAmount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FulfillerCharacterName")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("FulfillerUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MaterialId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PosterCharacterName")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PosterUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TownAreaId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FulfillerUserId");
+
+                    b.HasIndex("PosterUserId");
+
+                    b.HasIndex("Status", "TownAreaId");
+
+                    b.ToTable("ec_commission_orders", (string)null);
+                });
+
             modelBuilder.Entity("Rpg.Api.Data.MarketListingEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -308,6 +370,13 @@ namespace Rpg.Api.Data.Migrations
 
                     b.Property<DateTime?>("SoldAtUtc")
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("StackMaterialId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StackQuantity")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -468,6 +537,68 @@ namespace Rpg.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Rpg.Api.Data.CommissionOrderEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("DeliveryClaimed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("EscrowDustAmount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FulfillerCharacterName")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("FulfillerUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MaterialId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PosterCharacterName")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PosterUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TownAreaId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FulfillerUserId");
+
+                    b.HasIndex("PosterUserId");
+
+                    b.HasIndex("Status", "TownAreaId");
+
+                    b.ToTable("ec_commission_orders", (string)null);
                 });
 
             modelBuilder.Entity("Rpg.Api.Data.MarketListingEntity", b =>

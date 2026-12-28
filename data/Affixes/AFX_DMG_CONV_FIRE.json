@@ -7,7 +7,7 @@
     "id": "AFX_DMG_CONV_FIRE",
     "type": "DamageConversion",
     "mode": "Added",
-    "appliesTo": "PhysicalToFire",
+    "appliesTo": "Physical->Fire",
     "value": 0,
     "priority": 0,
     "description": ""

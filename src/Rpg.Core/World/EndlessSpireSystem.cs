@@ -16,7 +16,9 @@ public sealed record SpireFloorConfig(
     int MapModifierCount,
     bool IsBossMilestone,
     string? MilestoneBossId,
-    int RewardComponentCount);
+    int RewardComponentCount,
+    MapLayoutKey? LayoutOverride = null,
+    string? BiomeOverride = null);
 
 /// <summary>
 /// Pure floor-scaling engine for the Endless Spire. All values derive from <c>(runSeed, floorNumber)</c>
@@ -25,6 +27,19 @@ public sealed record SpireFloorConfig(
 public static class EndlessSpireEngine
 {
     public static readonly IReadOnlyList<string> DefaultBossPool = ["B01", "B02", "B03"];
+    public static readonly IReadOnlyList<MapLayoutKey> SpireLayoutPool =
+    [
+        MapLayoutKey.Rooms,
+        MapLayoutKey.CourtyardGrid,
+        MapLayoutKey.CanyonSplit,
+        MapLayoutKey.SpiralDescent,
+        MapLayoutKey.Crossroads,
+        MapLayoutKey.ArenaSingle
+    ];
+    public static readonly IReadOnlyList<string> SpireBiomePool =
+    [
+        "caldera", "frost", "fen", "chasm", "spear_pass", "glass_march", "crypt", "keep"
+    ];
 
     private const ulong SeedStride = 0x9E3779B97F4A7C15UL;
 
@@ -43,6 +58,10 @@ public static class EndlessSpireEngine
             milestoneBossId = pool[new SeededRng(floorSeed).NextInt(0, pool.Count)];
         }
 
+        var overrideRng = new SeededRng(floorSeed ^ 0xA5A5A5A5UL);
+        var layoutOverride = SpireLayoutPool[(overrideRng.NextInt(0, SpireLayoutPool.Count) + (floorNumber - 1)) % SpireLayoutPool.Count];
+        string biomeOverride = SpireBiomePool[(overrideRng.NextInt(0, SpireBiomePool.Count) + (floorNumber - 1)) % SpireBiomePool.Count];
+
         return new SpireFloorConfig(
             FloorNumber: floorNumber,
             FloorSeed: floorSeed,
@@ -52,7 +71,9 @@ public static class EndlessSpireEngine
             MapModifierCount: Math.Clamp(1 + (floorNumber - 1) / 10, 1, 4),
             IsBossMilestone: isBossMilestone,
             MilestoneBossId: milestoneBossId,
-            RewardComponentCount: 1 + (floorNumber / 5) + (isBossMilestone ? 2 : 0));
+            RewardComponentCount: 1 + (floorNumber / 5) + (isBossMilestone ? 2 : 0),
+            LayoutOverride: layoutOverride,
+            BiomeOverride: biomeOverride);
     }
 
     /// <summary>SplitMix64 finalizer (`11` §8.4): every step is invertible, so the mix never collapses inputs.</summary>

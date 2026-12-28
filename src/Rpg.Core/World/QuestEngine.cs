@@ -32,9 +32,16 @@ public sealed class QuestEngine
                 state = new QuestProgressState { QuestId = q.Id, Status = QuestStatus.Locked };
                 States[q.Id] = state;
             }
+            if (state.Status == QuestStatus.Available && IsChoiceLockedOut(q))
+            {
+                // A sibling option was chosen after this quest became available: retract the offer.
+                state.Status = QuestStatus.Locked;
+                continue;
+            }
             if (state.Status == QuestStatus.Locked && ArePrerequisitesMet(q, playerLevel))
             {
                 state.Status = q.AutoAccept ? QuestStatus.Active : QuestStatus.Available;
+                if (state.Status == QuestStatus.Active) RecordChoice(q);
             }
         }
     }
@@ -45,9 +52,129 @@ public sealed class QuestEngine
         InitializeAndEvaluateAutoAccepts(playerLevel);
         var state = States[questId];
         if (state.Status != QuestStatus.Available) return false;
+        if (IsChoiceLockedOut(def)) return false;
         state.Status = QuestStatus.Active;
         state.CurrentStepIndex = 0;
+        if (RecordChoice(def))
+        {
+            // Retract sibling offers in the same choice group immediately.
+            InitializeAndEvaluateAutoAccepts(playerLevel);
+        }
         return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Branching choice groups
+    // ---------------------------------------------------------------------------------------------
+
+    /// <summary>Story-flag prefix used to persist the chosen option of a choice group (survives save/load with StoryFlags).</summary>
+    public const string ChoiceFlagPrefix = "CHOICE:";
+
+    public static string BuildChoiceFlag(string choiceGroupId, string optionId)
+        => $"{ChoiceFlagPrefix}{choiceGroupId.Trim()}={optionId.Trim()}";
+
+    /// <summary>Returns the option chosen for <paramref name="choiceGroupId"/>, or null when the group is still open.</summary>
+    public string? GetChosenOption(string choiceGroupId)
+    {
+        if (string.IsNullOrWhiteSpace(choiceGroupId)) return null;
+        string prefix = $"{ChoiceFlagPrefix}{choiceGroupId.Trim()}=";
+        string? chosen = null;
+        foreach (string flag in _storyFlags)
+        {
+            if (!flag.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            string option = flag[prefix.Length..];
+            // Deterministic tie-break if a corrupted save carries two flags for one group.
+            if (chosen == null || string.CompareOrdinal(option, chosen) < 0) chosen = option;
+        }
+        return chosen;
+    }
+
+    /// <summary>True when <paramref name="def"/> belongs to a choice group whose chosen option is a different sibling.</summary>
+    public bool IsChoiceLockedOut(QuestDefinition def)
+    {
+        if (string.IsNullOrWhiteSpace(def.ChoiceGroupId)) return false;
+        string? chosen = GetChosenOption(def.ChoiceGroupId);
+        return chosen != null && !string.Equals(chosen, def.GetResolvedChoiceOptionId(), StringComparison.Ordinal);
+    }
+
+    private bool RecordChoice(QuestDefinition def)
+    {
+        if (string.IsNullOrWhiteSpace(def.ChoiceGroupId)) return false;
+        if (GetChosenOption(def.ChoiceGroupId) != null) return false;
+        return _storyFlags.Add(BuildChoiceFlag(def.ChoiceGroupId, def.GetResolvedChoiceOptionId()));
+    }
+
+    private void ClearChoice(string choiceGroupId)
+    {
+        string prefix = $"{ChoiceFlagPrefix}{choiceGroupId.Trim()}=";
+        _storyFlags.RemoveWhere(f => f.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Repeatable bounties
+    // ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Resets every quest of <paramref name="category"/> whose repeat cadence equals <paramref name="policy"/> so it can be
+    /// accepted again. Completed (and stale Active) quests return to Locked and are re-evaluated; quests that are
+    /// ReadyToTurnIn are preserved so pending rewards are never lost. Choice groups made up exclusively of the reset
+    /// quests are reopened. Unrelated quests (any other category or policy) are never touched.
+    /// </summary>
+    /// <returns>Ordinal-sorted IDs of the quests that were reset.</returns>
+    public IReadOnlyList<string> ResetRepeatableBounties(QuestCategory category, RepeatablePolicy policy, int playerLevel = 1)
+    {
+        var reset = new List<string>();
+        if (policy == RepeatablePolicy.None) return reset;
+
+        foreach (var def in _catalog.Values.OrderBy(x => x.Id, StringComparer.Ordinal))
+        {
+            if (def.Category != category || def.GetRepeatablePolicy() != policy) continue;
+            if (ResetQuestStateCore(def)) reset.Add(def.Id);
+        }
+
+        ReopenChoiceGroupsOwnedBy(category, policy);
+        InitializeAndEvaluateAutoAccepts(playerLevel);
+        return reset;
+    }
+
+    /// <summary>Resets a single repeatable quest (policy Daily/Weekly) so it can be re-accepted. Non-repeatable quests are rejected.</summary>
+    public bool TryResetRepeatableQuest(string questId, int playerLevel = 1)
+    {
+        if (!_catalog.TryGetValue(questId, out var def)) return false;
+        var policy = def.GetRepeatablePolicy();
+        if (policy == RepeatablePolicy.None) return false;
+        if (!ResetQuestStateCore(def)) return false;
+        if (!string.IsNullOrWhiteSpace(def.ChoiceGroupId) &&
+            string.Equals(GetChosenOption(def.ChoiceGroupId), def.GetResolvedChoiceOptionId(), StringComparison.Ordinal))
+        {
+            ClearChoice(def.ChoiceGroupId);
+        }
+        InitializeAndEvaluateAutoAccepts(playerLevel);
+        return true;
+    }
+
+    private bool ResetQuestStateCore(QuestDefinition def)
+    {
+        if (!States.TryGetValue(def.Id, out var state)) return false;
+        if (state.Status is not (QuestStatus.Completed or QuestStatus.Active)) return false;
+        state.Status = QuestStatus.Locked;
+        state.CurrentStepIndex = 0;
+        state.ObjectiveCounts.Clear();
+        return true;
+    }
+
+    private void ReopenChoiceGroupsOwnedBy(QuestCategory category, RepeatablePolicy policy)
+    {
+        var groups = _catalog.Values
+            .Where(d => !string.IsNullOrWhiteSpace(d.ChoiceGroupId))
+            .GroupBy(d => d.ChoiceGroupId!.Trim(), StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal);
+        foreach (var group in groups)
+        {
+            bool ownedByPolicy = group.All(d => d.Category == category && d.GetRepeatablePolicy() == policy);
+            bool anyPendingTurnIn = group.Any(d => States.TryGetValue(d.Id, out var st) && st.Status == QuestStatus.ReadyToTurnIn);
+            if (ownedByPolicy && !anyPendingTurnIn) ClearChoice(group.Key);
+        }
     }
 
     public QuestRewardGrant? TurnInQuest(string questId, string? npcId, int playerLevel = 1)
@@ -60,6 +187,7 @@ public sealed class QuestEngine
             return null;
 
         state.Status = QuestStatus.Completed;
+        RecordChoice(def);
         if (def.Rewards.SetFlags != null)
         {
             foreach (string flag in def.Rewards.SetFlags)
@@ -303,6 +431,7 @@ public sealed class QuestEngine
     private bool ArePrerequisitesMet(QuestDefinition q, int playerLevel)
     {
         if (playerLevel < q.MinLevel) return false;
+        if (IsChoiceLockedOut(q)) return false;
         foreach (string reqQuest in q.PrerequisiteQuestIds)
         {
             if (!States.TryGetValue(reqQuest, out var reqState) || reqState.Status != QuestStatus.Completed)

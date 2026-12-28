@@ -932,6 +932,188 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    townAreaId?: string;
+                    status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/commissions/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PostCommissionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/commissions/{commissionId}/fulfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                    commissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/commissions/{commissionId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                    commissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/commissions/claim-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2045,6 +2227,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instances/{instanceId}/world/respawn-town": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instances/{instanceId}/world/town-portal": {
         parameters: {
             query?: never;
@@ -2415,6 +2632,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instances/{instanceId}/market/list-stackable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateStackableMarketListingRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/party/me": {
         parameters: {
             query?: never;
@@ -2631,6 +2887,45 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/party/{partyId}/loot-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partyId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PartyLootModeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3338,6 +3633,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/world-economy/town-trade/{townAreaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    townAreaId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/world-economy/town-trade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TownTradeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/world-economy/craft-recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CraftWorldRecipeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instances/{instanceId}/world-economy/use-elixir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UseElixirRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3381,6 +3828,12 @@ export interface components {
             /** Format: int32 */
             zoneIndex?: number;
             nameKey?: string | null;
+            /** Format: float */
+            totalSeconds?: number;
+            shape?: string | null;
+            direction?: components["schemas"]["Vec2Dto"];
+            /** Format: float */
+            width?: number;
         };
         ActiveStatusDto: {
             statusId?: string | null;
@@ -3901,6 +4354,9 @@ export interface components {
             itemInstanceId?: string;
             orbType?: string | null;
         };
+        CraftWorldRecipeRequest: {
+            recipeId?: string | null;
+        };
         CreateCharacterRequest: {
             name?: string | null;
             archetype?: string | null;
@@ -3923,6 +4379,14 @@ export interface components {
             /** Format: uuid */
             itemInstanceId?: string;
             orbType?: string | null;
+            /** Format: int32 */
+            priceAmount?: number;
+        };
+        CreateStackableMarketListingRequest: {
+            materialId?: string | null;
+            /** Format: int32 */
+            quantity?: number;
+            currencyId?: string | null;
             /** Format: int32 */
             priceAmount?: number;
         };
@@ -4116,6 +4580,17 @@ export interface components {
             /** Format: uuid */
             itemInstanceId?: string;
         };
+        FamilyMasteryDto: {
+            family?: string | null;
+            /** Format: int32 */
+            totalKills?: number;
+            /** Format: int32 */
+            tier?: number;
+            /** Format: float */
+            damageBonusPercent?: number;
+            /** Format: int32 */
+            nextTierKills?: number;
+        };
         FlaskStateDto: {
             name?: string | null;
             /** Format: int32 */
@@ -4228,6 +4703,18 @@ export interface components {
             lastStatusToastStructured?: components["schemas"]["StatusToastDto"];
             /** Format: int64 */
             lastStatusToastSequence?: number;
+            lastTownAreaId?: string | null;
+            /** Format: int32 */
+            vigor?: number;
+            /** Format: int32 */
+            maxVigor?: number;
+            gatheringMastery?: {
+                [key: string]: number;
+            } | null;
+            activeElixirs?: {
+                [key: string]: number;
+            } | null;
+            familyMasteries?: components["schemas"]["FamilyMasteryDto"][] | null;
         };
         ItemNamePartsDto: {
             baseNameKey?: string | null;
@@ -4296,6 +4783,11 @@ export interface components {
             guardingWaveSpawned?: boolean;
             displayNameKey?: string | null;
             displayNameArgs?: components["schemas"]["StatusToastArgDto"][] | null;
+            resourceCategory?: string | null;
+            /** Format: int32 */
+            resourceTier?: number;
+            isRareNode?: boolean;
+            guardianActive?: boolean;
         };
         MapPropDto: {
             id?: string | null;
@@ -4362,6 +4854,10 @@ export interface components {
             areaNameKey?: string | null;
             activeMapModifierKeys?: string[] | null;
             nextExitAreaNameKey?: string | null;
+            exitPortalPositions?: {
+                [key: string]: components["schemas"]["Vec2Dto"];
+            } | null;
+            elevationBase64?: string | null;
         };
         MaterialMasteryDto: {
             family?: string | null;
@@ -4418,6 +4914,16 @@ export interface components {
             telegraphSkillNameKey?: string | null;
             nameKey?: string | null;
             affixNameKeys?: string[] | null;
+            telegraphShape?: string | null;
+            telegraphOrigin?: components["schemas"]["Vec2Dto"];
+            telegraphDirection?: components["schemas"]["Vec2Dto"];
+            telegraphTargetPosition?: components["schemas"]["Vec2Dto"];
+            /** Format: float */
+            telegraphRadius?: number;
+            /** Format: float */
+            telegraphWidth?: number;
+            /** Format: float */
+            bossVulnerableRemainingSeconds?: number;
         };
         NewMapInstanceRequest: {
             areaId?: string | null;
@@ -4477,6 +4983,7 @@ export interface components {
             leaderCharacterId?: string;
             channelId?: string | null;
             members?: components["schemas"]["PartyMemberDto"][] | null;
+            lootMode?: components["schemas"]["PartyLootMode"];
         };
         PartyInstanceRequest: {
             /** Format: uuid */
@@ -4507,6 +5014,13 @@ export interface components {
             instanceId?: string;
             /** Format: uuid */
             targetCharacterId?: string;
+        };
+        /** @enum {string} */
+        PartyLootMode: "FreeForAll" | "RoundRobin" | "Instanced";
+        PartyLootModeRequest: {
+            /** Format: uuid */
+            instanceId?: string;
+            lootMode?: components["schemas"]["PartyLootMode"];
         };
         PartyMemberDto: {
             /** Format: uuid */
@@ -4596,6 +5110,14 @@ export interface components {
             townReturnAreaId?: string | null;
             /** Format: float */
             basicAttackRangeMeters?: number;
+        };
+        PostCommissionRequest: {
+            townAreaId?: string | null;
+            materialId?: string | null;
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int64 */
+            rewardDust?: number;
         };
         ProblemDetails: {
             type?: string | null;
@@ -4771,6 +5293,13 @@ export interface components {
         TownPortalRequest: {
             returnToPrevious?: boolean;
         };
+        TownTradeRequest: {
+            townAreaId?: string | null;
+            materialId?: string | null;
+            /** Format: int32 */
+            quantity?: number;
+            isBuy?: boolean;
+        };
         TrackedQuestSummaryDto: {
             questId?: string | null;
             title?: string | null;
@@ -4790,6 +5319,9 @@ export interface components {
         };
         UnequipSlotRequest: {
             slot?: string | null;
+        };
+        UseElixirRequest: {
+            elixirId?: string | null;
         };
         UserProfileDto: {
             /** Format: uuid */

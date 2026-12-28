@@ -105,6 +105,12 @@ public sealed partial class BossController
     public double Phase3CycleElapsed { get; private set; }
     public int PhaseTransitionCount { get; private set; }
 
+    /// <summary>
+    /// Set by the session while <see cref="BossEncounterChoreographer.IsVulnerable"/> is true. The Phase 3
+    /// immune/vulnerable cycle pauses and yields immunity so the two windows never overlap.
+    /// </summary>
+    public bool IsExternalVulnerableActive { get; set; }
+
     public int MaxPhases { get; }
     public IReadOnlyList<float> PhaseThresholds { get; }
 
@@ -169,7 +175,13 @@ public sealed partial class BossController
         }
 
         // Phase 3 immunity cycle: 10s Immune -> 5s Vulnerable repeat (`15` §7.4, Test A11)
-        if (CurrentPhase >= 3 && MaxPhases >= 3)
+        if (CurrentPhase >= 3 && MaxPhases >= 3 && IsExternalVulnerableActive)
+        {
+            // Choreographed vulnerable window owns the boss: pause the cycle clock and drop immunity.
+            IsInPhase3ImmuneWindow = false;
+            boss.Combatant.IsImmuneToDamage = false;
+        }
+        else if (CurrentPhase >= 3 && MaxPhases >= 3)
         {
             Phase3CycleElapsed += dt;
             double cycleLen = Phase3ImmuneSeconds + Phase3VulnerableSeconds;
@@ -192,6 +204,7 @@ public sealed partial class BossController
         AreArenaDoorsLocked = false;
         Phase2AddsSpawned = false;
         IsInPhase3ImmuneWindow = false;
+        IsExternalVulnerableActive = false;
         Phase3CycleElapsed = 0.0;
 
         boss.ResetCooldownsAndThreat();

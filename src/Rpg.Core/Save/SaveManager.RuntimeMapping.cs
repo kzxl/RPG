@@ -67,7 +67,8 @@ public sealed partial class SaveManager
         IReadOnlyCollection<string>? storyFlags = null,
         IReadOnlyList<SavedQuestStateDto>? questStates = null,
         string? contentVersion = null,
-        string? contentHash = null)
+        string? contentHash = null,
+        IReadOnlyDictionary<string, List<string>>? previousZoneFog = null)
     {
         var state = rng.GetState();
         var model = new SaveModel
@@ -126,7 +127,62 @@ public sealed partial class SaveManager
         }
 
         model.ContentHash = !string.IsNullOrWhiteSpace(contentHash) ? contentHash : model.ContentHash;
+        model.ExploredZoneFog = CaptureExploredZoneFog(world.CurrentMapInstance, previousZoneFog);
         return model;
+    }
+
+    /// <summary>Fog entry prefix recording the grid size (<c>"dim:WxH"</c>); it holds no comma so cell parsers skip it.</summary>
+    public const string FogDimensionKeyPrefix = "dim:";
+
+    public static string FormatFogDimensionKey(int width, int height) => $"{FogDimensionKeyPrefix}{width}x{height}";
+
+    /// <summary>
+    /// Builds the persisted fog map: every previously saved zone is carried over unchanged and the current map's explored
+    /// cells (grid coordinates, via <see cref="ZoneFogPersistence"/>) replace that zone's entry. The first list element is
+    /// the grid-dimension marker so a reload only restores fog onto a grid of identical size.
+    /// </summary>
+    public static Dictionary<string, List<string>> CaptureExploredZoneFog(
+        GeneratedMapInstance? currentMap,
+        IReadOnlyDictionary<string, List<string>>? previousZoneFog = null)
+    {
+        var fog = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        if (previousZoneFog != null)
+        {
+            foreach (var kv in previousZoneFog)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key) || kv.Value == null) continue;
+                fog[kv.Key] = kv.Value.ToList();
+            }
+        }
+
+        if (currentMap != null && !string.IsNullOrWhiteSpace(currentMap.AreaId))
+        {
+            var snapshot = ZoneFogPersistence.CaptureFog(
+                currentMap.AreaId, currentMap.Layout == MapLayoutKey.Hub, currentMap.GetExploredCells());
+            var entry = new List<string>(snapshot.ExploredCellKeys.Count + 1) { FormatFogDimensionKey(currentMap.Width, currentMap.Height) };
+            entry.AddRange(snapshot.ExploredCellKeys);
+            fog[currentMap.AreaId] = entry;
+        }
+
+        return new Dictionary<string, List<string>>(fog, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Restores explored fog onto <paramref name="map"/> when the saved fog has an entry for its area id and the recorded
+    /// grid dimensions match (entries without a dimension marker must fit inside the grid). Returns the revealed cell count.
+    /// </summary>
+    public static int RestoreExploredZoneFog(IReadOnlyDictionary<string, List<string>>? savedFog, GeneratedMapInstance? map)
+    {
+        if (savedFog == null || map == null || string.IsNullOrWhiteSpace(map.AreaId)) return 0;
+        if (!savedFog.TryGetValue(map.AreaId, out var keys) || keys == null || keys.Count == 0) return 0;
+
+        string? dimensionKey = keys.FirstOrDefault(k => k != null && k.StartsWith(FogDimensionKeyPrefix, StringComparison.Ordinal));
+        if (dimensionKey != null && !string.Equals(dimensionKey, FormatFogDimensionKey(map.Width, map.Height), StringComparison.Ordinal))
+            return 0;
+
+        var cells = ZoneFogPersistence.RestoreFogCells(keys);
+        if (dimensionKey == null && cells.Any(c => !map.InBounds(c.X, c.Y))) return 0;
+        return map.RestoreExploredCells(cells.OrderBy(c => c.X).ThenBy(c => c.Y));
     }
 
     public static List<string> ApplyToRuntime(
@@ -276,6 +332,11 @@ public sealed partial class SaveManager
         foreach (var a in model.ClearedAreaIds) world.ClearedAreaIds.Add(a);
         foreach (var a in model.CompletedActIds) world.CompletedActIds.Add(a);
         foreach (var b in model.KilledBossIds) world.KilledBossIds.Add(b);
+        if (world.CurrentMapInstance != null &&
+            string.Equals(world.CurrentMapInstance.AreaId, model.CurrentAreaId, StringComparison.Ordinal))
+        {
+            RestoreExploredZoneFog(model.ExploredZoneFog, world.CurrentMapInstance);
+        }
 
         achievements.RestoreState(model.UnlockedAchievementIds, model.AchievementCounters);
         clock.Restore(model.GameClockSeconds, model.TickCount);

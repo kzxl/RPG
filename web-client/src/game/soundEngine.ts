@@ -99,6 +99,76 @@ const AMBIENCE: Record<AmbienceId, { file: string; gain: number }> = {
   vault: { file: "ambience/vault.ogg", gain: 0.6 },
 };
 
+// ---------------------------------------------------------------- biome ambience beds (pure config types)
+
+export type AmbienceFilterType = "lowpass" | "highpass" | "bandpass";
+export type NoiseColor = "white" | "pink" | "brown";
+
+export interface AmbienceFilterConfig {
+  type: AmbienceFilterType;
+  frequency: number;
+  q: number;
+}
+
+/** Looping OGG layer re-voiced per biome via playback rate + filter. */
+export interface AmbienceSampleLayer {
+  file: AmbienceId;
+  playbackRate: number;
+  gain: number;
+  filter: AmbienceFilterConfig;
+}
+
+/** Procedural filtered-noise bed (wind, crystal wind, swamp, rumble, abyss) with optional sine drone. */
+export interface AmbienceNoiseLayer {
+  color: NoiseColor;
+  gain: number;
+  filter: AmbienceFilterConfig;
+  /** Slow gain swell frequency (Hz); 0 disables the LFO. */
+  lfoHz: number;
+  /** Swell depth as a fraction of `gain` (0..1). */
+  lfoDepth: number;
+  droneHz?: number;
+  droneGain?: number;
+}
+
+export interface AmbienceBedConfig {
+  /** Stable identity; the bed channel only crossfades when this changes. */
+  id: string;
+  sample: AmbienceSampleLayer | null;
+  noise: AmbienceNoiseLayer | null;
+}
+
+/**
+ * Deterministic noise generator (pure, no AudioContext) used to fill procedural ambience buffers.
+ * Output is clamped to [-1, 1].
+ */
+export function generateNoiseSamples(length: number, color: NoiseColor, seed = 1): Float32Array {
+  const out = new Float32Array(Math.max(0, Math.floor(length)));
+  let s = (seed >>> 0) || 1;
+  const rand = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return (s / 4294967296) * 2 - 1;
+  };
+  let b0 = 0, b1 = 0, b2 = 0, brown = 0;
+  for (let i = 0; i < out.length; i++) {
+    const white = rand();
+    let v: number;
+    if (color === "pink") {
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      v = (b0 + b1 + b2 + white * 0.1848) * 0.2;
+    } else if (color === "brown") {
+      brown = (brown + 0.02 * white) / 1.02;
+      v = brown * 3.5;
+    } else {
+      v = white;
+    }
+    out[i] = Math.max(-1, Math.min(1, v));
+  }
+  return out;
+}
+
 export function resolveCue(key: string): SfxCue | null {
   if (key in SFX_CUES) return SFX_CUES[key];
   return key.startsWith("SFX_") ? { files: [`${key}.wav`], gain: 0.6 } : null;
@@ -291,6 +361,7 @@ export function bindAudioUnlock(): void {
     void g.ctx.resume().then(() => {
       musicChannel.sync();
       ambienceChannel.sync();
+      ambienceBedChannel.sync();
     });
   };
   for (const ev of ["pointerdown", "keydown", "touchstart"]) {
@@ -305,7 +376,8 @@ export function bindAudioUnlock(): void {
 
 // ---------------------------------------------------------------- one-shots
 
-export function playSfx(key: string, gainScale = 1): void {
+/** `rateScale` multiplies the cue's randomized playback rate (biome footstep re-voicing). */
+export function playSfx(key: string, gainScale = 1, rateScale = 1): void {
   const cue = resolveCue(key);
   if (!cue || cue.files.length === 0) return;
   const settings = ensureSettings();
@@ -325,7 +397,8 @@ export function playSfx(key: string, gainScale = 1): void {
       const src = g.ctx.createBufferSource();
       src.buffer = buffer;
       const spread = cue.pitch ?? 0.04;
-      src.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread;
+      const rate = Number.isFinite(rateScale) && rateScale > 0 ? rateScale : 1;
+      src.playbackRate.value = (1 + (Math.random() * 2 - 1) * spread) * rate;
       const gain = g.ctx.createGain();
       gain.gain.value = cue.gain * gainScale;
       src.connect(gain).connect(g.sfx);
@@ -419,4 +492,135 @@ export function playMusic(id: MusicId | null): void {
 
 export function playAmbience(id: AmbienceId | null): void {
   ambienceChannel.set(id);
+}
+
+// ---------------------------------------------------------------- biome ambience bed channel
+
+const NOISE_BUFFER_SECONDS = 4;
+const noiseBuffers = new Map<NoiseColor, AudioBuffer>();
+
+function noiseBuffer(g: Graph, color: NoiseColor): AudioBuffer {
+  let buf = noiseBuffers.get(color);
+  if (!buf) {
+    const length = Math.floor(g.ctx.sampleRate * NOISE_BUFFER_SECONDS);
+    buf = g.ctx.createBuffer(1, length, g.ctx.sampleRate);
+    buf.getChannelData(0).set(generateNoiseSamples(length, color, color.length * 7919));
+    noiseBuffers.set(color, buf);
+  }
+  return buf;
+}
+
+function makeFilter(g: Graph, cfg: AmbienceFilterConfig): BiquadFilterNode {
+  const f = g.ctx.createBiquadFilter();
+  f.type = cfg.type;
+  f.frequency.value = cfg.frequency;
+  f.Q.value = cfg.q;
+  return f;
+}
+
+class AmbienceBedChannel {
+  private want: AmbienceBedConfig | null = null;
+  private curId: string | null = null;
+  private stopCurrent: ((g: Graph) => void) | null = null;
+  private token = 0;
+
+  set(cfg: AmbienceBedConfig | null): void {
+    if ((this.want?.id ?? null) === (cfg?.id ?? null)) return;
+    this.want = cfg;
+    this.sync();
+  }
+
+  sync(): void {
+    const g = runningGraph();
+    const wantId = this.want?.id ?? null;
+    if (!g || this.curId === wantId) return;
+    this.stopCurrent?.(g);
+    this.stopCurrent = null;
+    this.curId = wantId;
+    // Bump on every transition so a late-decoding sample from a stopped bed never starts.
+    const token = ++this.token;
+    const cfg = this.want;
+    if (!cfg) return;
+    try {
+      const out = g.ctx.createGain();
+      const t = g.ctx.currentTime;
+      out.gain.setValueAtTime(0, t);
+      out.gain.linearRampToValueAtTime(1, t + CROSSFADE_SECONDS);
+      out.connect(g.ambience);
+      const sources: AudioScheduledSourceNode[] = [];
+
+      if (cfg.noise) {
+        const n = cfg.noise;
+        const src = g.ctx.createBufferSource();
+        src.buffer = noiseBuffer(g, n.color);
+        src.loop = true;
+        const gain = g.ctx.createGain();
+        gain.gain.value = n.gain;
+        src.connect(makeFilter(g, n.filter)).connect(gain).connect(out);
+        sources.push(src);
+        if (n.lfoHz > 0 && n.lfoDepth > 0) {
+          const lfo = g.ctx.createOscillator();
+          lfo.frequency.value = n.lfoHz;
+          const depth = g.ctx.createGain();
+          depth.gain.value = n.gain * Math.min(1, n.lfoDepth);
+          lfo.connect(depth).connect(gain.gain);
+          sources.push(lfo);
+        }
+        if (n.droneHz && n.droneGain) {
+          const drone = g.ctx.createOscillator();
+          drone.type = "sine";
+          drone.frequency.value = n.droneHz;
+          const dg = g.ctx.createGain();
+          dg.gain.value = n.droneGain;
+          drone.connect(dg).connect(out);
+          sources.push(drone);
+        }
+        for (const s of sources) s.start();
+      }
+
+      if (cfg.sample) {
+        const layer = cfg.sample;
+        void loadBuffer(AMBIENCE[layer.file].file).then((buffer) => {
+          if (this.token !== token || !buffer) return;
+          try {
+            const src = g.ctx.createBufferSource();
+            src.buffer = buffer;
+            src.loop = true;
+            src.playbackRate.value = layer.playbackRate;
+            const gain = g.ctx.createGain();
+            gain.gain.value = layer.gain;
+            src.connect(makeFilter(g, layer.filter)).connect(gain).connect(out);
+            src.start();
+            sources.push(src);
+          } catch {
+            // Ambience must never break gameplay.
+          }
+        });
+      }
+
+      this.stopCurrent = (graphNow) => {
+        const now = graphNow.ctx.currentTime;
+        try {
+          out.gain.cancelScheduledValues(now);
+          out.gain.setValueAtTime(out.gain.value, now);
+          out.gain.linearRampToValueAtTime(0, now + CROSSFADE_SECONDS);
+          for (const s of sources) s.stop(now + CROSSFADE_SECONDS + 0.05);
+          if (sources[0]) sources[0].onended = () => out.disconnect();
+          else out.disconnect();
+        } catch {
+          // ignore teardown failures
+        }
+      };
+    } catch {
+      this.stopCurrent = null;
+    }
+  }
+}
+
+const ambienceBedChannel = new AmbienceBedChannel();
+
+/** Biome-aware ambience: re-voiced OGG layer and/or procedural noise bed. Replaces the plain loop channel. */
+export function playAmbienceBed(cfg: AmbienceBedConfig | null): void {
+  ambienceChannel.set(null);
+  ambienceBedChannel.set(cfg);
 }

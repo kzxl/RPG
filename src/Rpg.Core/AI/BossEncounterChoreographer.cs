@@ -61,6 +61,14 @@ public sealed class BossEncounterChoreographer
     public bool IsDefeated => State == BossChoreographyState.Defeated;
     public bool IsVulnerable => State == BossChoreographyState.Vulnerable;
 
+    /// <summary>Seconds left in the open vulnerable window (0 when not vulnerable).</summary>
+    public float VulnerableRemainingSeconds => IsVulnerable && _activeScript != null
+        ? MathF.Max(0f, _activeScript.VulnerableWindowSeconds - PhaseTimerSeconds)
+        : 0f;
+
+    /// <summary>Phase scripts ordered by phase (read-only view for diagnostics and tests).</summary>
+    public IReadOnlyList<BossPhaseScript> Scripts => _scripts;
+
     public static IReadOnlyList<BossPhaseScript> DefaultScripts { get; } =
     [
         new(

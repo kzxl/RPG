@@ -4,7 +4,8 @@
   "order": 3,
   "areaIds": [
     "AR08",
-    "AR03"
+    "AR03",
+    "AR16"
   ],
   "gateInType": "ActCompleted",
   "gateInRefId": "ACT02",

@@ -18,7 +18,7 @@
       "phase": 3,
       "hpThreshold": 0.33,
       "telegraphSeconds": 2,
-      "hazardId": "HZ_06",
+      "hazardId": "HZ_04",
       "addMonsterId": "MON005",
       "addCount": 2,
       "transitionMaxSeconds": 9,
@@ -31,7 +31,13 @@
       "refId": "B06_DEFEATED",
       "value": 0,
       "refIds": null
+    },
+    {
+      "kind": "GrantDropTable",
+      "refId": "DRP_COMPONENT_POOL",
+      "value": 0,
+      "refIds": null
     }
   ],
-  "bonusDropTableId": null
+  "bonusDropTableId": "DRP_CURRENCY_POOL"
 }

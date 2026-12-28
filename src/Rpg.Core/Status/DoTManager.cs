@@ -30,19 +30,93 @@ public sealed class DoTManager
         return sum;
     }
 
+    /// <summary>Hit damage (as a fraction of target max life) that earns the full authored Freeze duration.</summary>
+    public const float FreezeFullDurationLifeFraction = 0.10f;
+    public const float FreezeMinDurationSeconds = 0.1f;
+    public const float FreezeCapNormalSeconds = 1.8f;
+    public const float FreezeCapEliteSeconds = 1.2f;
+    public const float FreezeCapBossSeconds = 0.8f;
+
+    public static float FreezeCapFor(Stats.CombatantKind kind) => kind switch
+    {
+        Stats.CombatantKind.Boss => FreezeCapBossSeconds,
+        Stats.CombatantKind.EliteMonster => FreezeCapEliteSeconds,
+        _ => FreezeCapNormalSeconds
+    };
+
+    /// <summary>
+    /// Freeze (`STE005`) duration scaled by hit damage vs target max life and `AilmentEffect` magnitude,
+    /// capped at 1.8s normal / 1.2s elite / 0.8s boss. A non-positive hit (no hit info) keeps the authored base.
+    /// </summary>
+    public static float ResolveFreezeDuration(float baseDurationSeconds, float hitDamage, float targetMaxLife, Stats.CombatantKind targetKind, float ailmentEffectMultiplier = 1f)
+    {
+        float scale = 1f;
+        if (hitDamage > 0f && targetMaxLife > 0f)
+        {
+            scale = Math.Clamp(hitDamage / (targetMaxLife * FreezeFullDurationLifeFraction), 0f, 1f);
+        }
+
+        float duration = MathF.Max(0f, baseDurationSeconds) * scale * MathF.Max(0f, ailmentEffectMultiplier);
+        return Math.Clamp(duration, FreezeMinDurationSeconds, FreezeCapFor(targetKind));
+    }
+
+    /// <summary>Live stack count of <paramref name="statusId"/> on a target.</summary>
+    public int CountStacks(Guid targetId, string statusId)
+    {
+        if (!_byTarget.TryGetValue(targetId, out var list)) return 0;
+        int count = 0;
+        foreach (var inst in list)
+        {
+            if (string.Equals(inst.StatusId, statusId, StringComparison.OrdinalIgnoreCase)) count++;
+        }
+        return count;
+    }
+
+    /// <summary>Builds a conditional-modifier context from the target's live statuses (`Slice 2A`).</summary>
+    public ModifierEvalContext BuildEvalContext(Guid targetId, float casterLifeRatio, bool recentlyCrit)
+    {
+        var stacks = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (_byTarget.TryGetValue(targetId, out var list))
+        {
+            foreach (var inst in list)
+            {
+                stacks[inst.StatusId] = stacks.TryGetValue(inst.StatusId, out int n) ? n + 1 : 1;
+            }
+        }
+
+        return new ModifierEvalContext
+        {
+            TargetStatusIds = stacks.Keys.ToArray(),
+            TargetStatusStacks = stacks,
+            CasterLifeRatio = casterLifeRatio,
+            RecentlyCrit = recentlyCrit
+        };
+    }
+
+    /// <param name="ailmentEffectMultiplier">`AilmentEffect` magnitude: scales DoT DPS, and CC durations unless already scaled.</param>
+    /// <param name="durationAlreadyScaled">True when the caller resolved the final duration (e.g. Freeze cap); skips boss multipliers.</param>
     public bool ApplyStatus(
         StatusEffectDefinition def,
         Combatant source,
         Combatant target,
         float snapshottedDps,
         double gameClockSeconds,
-        float? durationOverrideSeconds = null)
+        float? durationOverrideSeconds = null,
+        float ailmentEffectMultiplier = 1f,
+        bool durationAlreadyScaled = false)
     {
         float duration = durationOverrideSeconds ?? def.DurationSeconds;
+        float effectMult = MathF.Max(0f, ailmentEffectMultiplier);
+        if (effectMult != 1f)
+        {
+            if (def.Category == StatusCategory.DamageOverTime) snapshottedDps *= effectMult;
+            else if (def.Category == StatusCategory.CrowdControl && !durationAlreadyScaled) duration *= effectMult;
+        }
+
         float bossMult = def.BossDurationMultiplier != 1.0f
             ? def.BossDurationMultiplier
             : (def.Id == "STE005" ? 0.5f : 1.0f);
-        if (target.Kind == Stats.CombatantKind.Boss && bossMult != 1.0f)
+        if (!durationAlreadyScaled && target.Kind == Stats.CombatantKind.Boss && bossMult != 1.0f)
         {
             duration *= bossMult;
         }

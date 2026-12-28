@@ -65,6 +65,12 @@ public sealed partial class GameSessionController
     public EquipmentManager Equipment { get; } = new();
     public InventoryGrid Inventory { get; } = new();
     public SkillExecutor SkillExecutor { get; } = new();
+
+    /// <summary>Content triggers (`TRG001–TRG004`) + trigger-support linked skills wired onto <see cref="Events"/>.</summary>
+    public TriggerRuntime TriggerRuntime { get; }
+
+    /// <summary>Salt deriving the trigger RNG stream from the session seed so trigger rolls never perturb <see cref="Rng"/>.</summary>
+    private const ulong TriggerRngSalt = 0x7A11_C0DE_2A00_0001UL;
     public EnemyAiSystem EnemyAi { get; } = new();
     public SpawnSystem SpawnSystem { get; } = new();
     public WorldMapManager WorldMap { get; } = new();
@@ -183,19 +189,19 @@ public sealed partial class GameSessionController
             string cKey = $"loc.cmp.{id.ToLowerInvariant()}.name";
             return (Loc.Get(cKey, "en") is var resolved && !resolved.StartsWith("loc.", StringComparison.Ordinal) ? resolved : comp.Name, cKey);
         }
-        if (id.StartsWith("MAT_", StringComparison.OrdinalIgnoreCase))
+        if (id.StartsWith("MAT_", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("ELX_", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("CAT_", StringComparison.OrdinalIgnoreCase))
         {
             string mKey = $"loc.mat.{id.ToLowerInvariant()}.name";
             string resolved = Loc.Get(mKey, "en");
-            string fallback = id.ToUpperInvariant() switch
-            {
-                "MAT_IRONSHARD" => "Iron Shard",
-                "MAT_ASHHIDE" => "Ash Hide",
-                "MAT_FALLGLASSDUST" => "Fallglass Dust",
-                "MAT_VOIDESSENCE" => "Void Essence",
-                "MAT_ASH_SLAG" => "Ash Slag",
-                _ => id
-            };
+            string fallback = WorldMaterialIds.IsTradeableMaterial(id)
+                ? WorldMaterialIds.GetDisplayName(id)
+                : id.ToUpperInvariant() switch
+                {
+                    "MAT_ASH_SLAG" => "Ash Slag",
+                    _ => id
+                };
             return (resolved.StartsWith("loc.", StringComparison.Ordinal) ? fallback : resolved, mKey);
         }
         if (CurrencyAliasResolver.TryResolveCanonicalId(id, out string canonicalId))
@@ -432,6 +438,26 @@ public sealed partial class GameSessionController
     public long BuildVersion { get; private set; }
     public string? TownReturnAreaId { get; private set; }
     public System.Numerics.Vector2? TownReturnPosition { get; private set; }
+    public string? LastTownAreaId { get; private set; }
+
+    public string? ResolveLastVisitedTownAreaId()
+    {
+        if (!string.IsNullOrWhiteSpace(LastTownAreaId) &&
+            IsTownArea(LastTownAreaId) &&
+            UnlockedWaypointIds.Contains(LastTownAreaId))
+        {
+            return LastTownAreaId;
+        }
+
+        string[] progressionTowns = ["AR16", "AR15", "AR04"];
+        foreach (string townId in progressionTowns)
+        {
+            if (UnlockedWaypointIds.Contains(townId))
+                return townId;
+        }
+
+        return UnlockedWaypointIds.FirstOrDefault(IsTownArea);
+    }
     public void BumpBuildVersion() => BuildVersion++;
     private long _audioSequence;
     private readonly IReadOnlyList<BaseItemData> _cachedBaseItems;
@@ -478,10 +504,56 @@ public sealed partial class GameSessionController
         InitializeQuestEngine();
         AttachWave2Systems();
         RegisterAudioVfxObservers();
+        TriggerRuntime = CreateTriggerRuntime(seed);
 
         if (initializeStarterLoadout)
         {
             InitializeStarterLoadout();
+        }
+    }
+
+    private TriggerRuntime CreateTriggerRuntime(ulong seed)
+    {
+        var runtime = new TriggerRuntime(Events, Clock, new SeededRng(seed ^ TriggerRngSalt), DoTs, Catalog.StatusEffects, SkillExecutor)
+        {
+            LinkedSkillProvider = EnumerateLinkedSkillTriggers,
+            WeaponDamageResolver = _ => Equipment.GetEquippedWeaponAverageDamage()
+        };
+
+        runtime.RegisterAll(Catalog.Triggers.Values.Select(t => new TriggerRuntimeDefinition
+        {
+            Id = t.Id,
+            EventKind = TriggerRuntime.MapEventKind(t.Event.ToString()),
+            Chance = t.Chance,
+            Priority = t.Priority,
+            MinIntervalSeconds = t.MinIntervalSeconds,
+            Effects = t.Effects
+        }));
+        runtime.RegisterLinkedSkillHandlers();
+        return runtime;
+    }
+
+    /// <summary>Skill-bar skills linked with a trigger support (`SupportData.IsTriggerSupport`), resolved lazily per event.</summary>
+    private IEnumerable<LinkedSkillTrigger> EnumerateLinkedSkillTriggers()
+    {
+        foreach (var slot in SkillBar.OrderBy(kv => kv.Key))
+        {
+            if (!Catalog.Skills.TryGetValue(slot.Value.SkillId, out var skill)) continue;
+
+            List<SupportData>? supports = null;
+            bool hasTrigger = false;
+            foreach (var supId in slot.Value.SupportIds)
+            {
+                if (!Catalog.Supports.TryGetValue(supId, out var sup)) continue;
+                supports ??= new List<SupportData>();
+                supports.Add(sup);
+                hasTrigger |= sup.ResolveTriggerKind() != SupportTriggerKind.None;
+            }
+
+            if (hasTrigger && supports != null)
+            {
+                yield return new LinkedSkillTrigger(Player.Id, skill, supports);
+            }
         }
     }
 
@@ -594,6 +666,7 @@ public sealed partial class GameSessionController
         _hymnBuffedIds.Clear();
         _warBannerAuraBuffedIds.Clear();
         _sanctuaryAuraBuffedIds.Clear();
+        _rareVeinGuardianIds.Clear();
         _pendingDeathBursts.Clear();
         bool mirrorFieldSession = IsMirroredFieldSession && !isTown;
         if (!mirrorFieldSession)
@@ -623,11 +696,12 @@ public sealed partial class GameSessionController
         MoveTargetWorld = null;
         ClearRespawnGrace();
         if (mirrorFieldSession) HazardSystem.Clear();
-        else HazardSystem.InitializeAreaHazards(areaId, Catalog.HazardPool, Rng);
+        else HazardSystem.InitializeAreaHazards(areaId, Catalog.HazardPool, Rng, WorldMap.CurrentMapInstance);
 
         UnlockedWaypointIds.Add(areaId);
         if (isTown)
         {
+            LastTownAreaId = areaId;
             if (areaId == "AR04") UnlockedWaypointIds.Add("AR05");
             RefillAllFlaskCharges();
         }

@@ -12,5 +12,8 @@
       "modifiers": 0
     }
   ],
-  "rewardTextKey": "loc.ach.ach002.reward"
+  "rewardTextKey": "loc.ach.ach002.reward",
+  "rewardFlameDust": 150,
+  "rewardBonusXp": 1500,
+  "rewardTitleKey": "loc.ach.ach002.name"
 }

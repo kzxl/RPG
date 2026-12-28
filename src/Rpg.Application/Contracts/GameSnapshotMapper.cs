@@ -92,7 +92,11 @@ public static class GameSnapshotMapper
             QuestObjectiveKey: trackedQuest == null ? "quest.explore_complete" : null,
             AreaNameKey: map?.Name ?? $"loc.map.{areaId.ToLowerInvariant()}.name",
             ActiveMapModifierKeys: mapModKeys.Count > 0 ? mapModKeys : null,
-            NextExitAreaNameKey: nextExitAreaNameKey);
+            NextExitAreaNameKey: nextExitAreaNameKey,
+            ExitPortalPositions: inst is { ExitPortalPositions.Count: > 0 }
+                ? inst.ExitPortalPositions.ToDictionary(kv => kv.Key, kv => ToDto(kv.Value), StringComparer.Ordinal)
+                : null,
+            ElevationBase64: inst?.GetElevationBase64());
     }
 
     public static WorldTickSnapshot BuildWorldTick(
@@ -218,6 +222,7 @@ public static class GameSnapshotMapper
             bool isBoss = m.Template.Kind == CombatantKind.Boss;
             session.ActiveRarePacks.TryGetValue(m.Combatant.Id, out var rarePack);
             var choreo = isBoss ? session.ActiveBossChoreographer : null;
+            bool hasTelegraph = m.PendingSkill != null && m.State == Rpg.Core.AI.MonsterAiState.Windup;
 
             monsters.Add(new MonsterTickDto(
                 Id: m.Combatant.Id,
@@ -252,7 +257,14 @@ public static class GameSnapshotMapper
                 TelegraphRadiusMeters: teleRadius,
                 TelegraphSkillNameKey: teleSkillKey,
                 NameKey: m.Template.Name,
-                AffixNameKeys: affixNameKeys.Count > 0 ? affixNameKeys : null));
+                AffixNameKeys: affixNameKeys.Count > 0 ? affixNameKeys : null,
+                TelegraphShape: hasTelegraph ? m.TelegraphShape.ToString() : null,
+                TelegraphOrigin: hasTelegraph ? ToDto(m.HasDirectionalTelegraph ? m.CommittedOrigin : m.Combatant.Position) : null,
+                TelegraphDirection: hasTelegraph ? ToDto(m.CommittedDirection) : null,
+                TelegraphTargetPosition: hasTelegraph ? ToDto(m.CommittedTargetPos) : null,
+                TelegraphRadius: hasTelegraph ? m.TelegraphRadius : 0f,
+                TelegraphWidth: hasTelegraph ? m.TelegraphWidth : 0f,
+                BossVulnerableRemainingSeconds: choreo?.VulnerableRemainingSeconds ?? 0f));
         }
 
         var loot = session.GroundLoot
@@ -296,9 +308,13 @@ public static class GameSnapshotMapper
                     z.IsTelegraphing,
                     z.IsActive,
                     MathF.Max(0f, (float)phaseRem),
-                    MathF.Max(0f, phaseTotal),
-                    z.ZoneIndex,
-                    $"loc.hz.{z.Data.Id.ToLowerInvariant()}.name");
+                    PhaseTotalSeconds: MathF.Max(0f, phaseTotal),
+                    ZoneIndex: z.ZoneIndex,
+                    NameKey: $"loc.hz.{z.Data.Id.ToLowerInvariant()}.name",
+                    TotalSeconds: MathF.Max(0f, phaseTotal),
+                    Shape: z.Data.LineWidthMeters > 0f ? "Line" : "Circle",
+                    Direction: z.Data.LineWidthMeters > 0f ? ToDto(z.LineAxis) : null,
+                    Width: z.Data.LineWidthMeters > 0f ? z.Data.LineWidthMeters : z.Data.RadiusMeters * 2f);
             })
             .ToList();
 
@@ -543,7 +559,16 @@ public static class GameSnapshotMapper
             HighestSpireFloor: session.SpireRun.HighestFloorCleared,
             ActiveSpireFloor: MapSpireFloor(session),
             LastStatusToastStructured: session.LastStatusToastStructured,
-            LastStatusToastSequence: session.LastStatusToastSequence);
+            LastStatusToastSequence: session.LastStatusToastSequence,
+            LastTownAreaId: session.ResolveLastVisitedTownAreaId(),
+            Vigor: session.Vigor,
+            MaxVigor: VigorConstants.MaxVigor,
+            GatheringMastery: Enum.GetValues<GatheringProfession>()
+                .ToDictionary(p => p.ToString(), p => session.GatheringMastery.GetRank(p), StringComparer.Ordinal),
+            ActiveElixirs: new Dictionary<string, float>(session.ActiveElixirs, StringComparer.Ordinal),
+            FamilyMasteries: session.BestiaryMastery.GetFamilyMasterySummary()
+                .Select(f => new FamilyMasteryDto(f.Family.ToString(), f.TotalKills, f.Tier, f.DamageBonusPercent, f.NextTierKills))
+                .ToList());
     }
 
     private static SpireFloorDto? MapSpireFloor(GameSessionController session)
@@ -715,7 +740,7 @@ public static class GameSnapshotMapper
         {
             foreach (var obj in inst.Interactives)
             {
-                string? displayNameKey = ResolveInteractiveDisplayNameKey(obj, areaId);
+                var (displayNameKey, displayNameArgs) = ResolveInteractiveDisplayName(obj, areaId);
                 list.Add(new MapInteractiveDto(
                     obj.Id,
                     obj.Kind.ToString(),
@@ -724,24 +749,49 @@ public static class GameSnapshotMapper
                     obj.IsActivated,
                     obj.IsCorruptedShrine,
                     obj.GuardingWaveSpawned,
-                    displayNameKey));
+                    DisplayNameKey: displayNameKey,
+                    DisplayNameArgs: displayNameArgs,
+                    ResourceCategory: string.IsNullOrEmpty(obj.ResourceCategory) ? null : obj.ResourceCategory,
+                    ResourceTier: obj.ResourceTier,
+                    IsRareNode: obj.IsRareNode,
+                    GuardianActive: obj.Kind == MapInteractiveKind.RareResourceVein && session.IsRareVeinGuardianActive(obj.Id)));
             }
         }
         return list;
     }
 
-    private static string? ResolveInteractiveDisplayNameKey(MapInteractiveObject obj, string areaId)
+    private static (string? Key, IReadOnlyList<StatusToastArgDto>? Args) ResolveInteractiveDisplayName(MapInteractiveObject obj, string areaId)
     {
         if (obj.Id == "SHRINE_HUB_BLESSING")
         {
-            return areaId.ToUpperInvariant() switch
+            string k = areaId.ToUpperInvariant() switch
             {
                 "AR15" => "loc.world.ironwatch_shrine",
                 "AR16" => "loc.world.frosthollow_shrine",
                 _ => "loc.world.hearthfall_shrine"
             };
+            return (k, null);
         }
-        return obj.Kind switch
+        if (obj.Kind == MapInteractiveKind.ResourceNode)
+        {
+            string k = obj.ResourceCategory switch
+            {
+                "Herbalism" => "loc.world.node_ember_herb",
+                "Relic" => "loc.world.node_fallglass_seam",
+                _ => "loc.world.node_ash_iron"
+            };
+            return (k, [new(Math.Max(1, obj.ResourceTier).ToString())]);
+        }
+        if (obj.Kind == MapInteractiveKind.RareResourceVein)
+        {
+            string k = obj.DisplayName.Contains("Frost", StringComparison.OrdinalIgnoreCase)
+                ? "loc.world.vein_frost_heartstone"
+                : obj.DisplayName.Contains("Molten", StringComparison.OrdinalIgnoreCase)
+                    ? "loc.world.vein_molten_heartstone"
+                    : "loc.world.vein_sovereign_heartstone";
+            return (k, [new(Math.Max(1, obj.ResourceTier).ToString())]);
+        }
+        string? simple = obj.Kind switch
         {
             MapInteractiveKind.AmbushBeacon => "loc.world.ambush_beacon",
             MapInteractiveKind.FlameVein => "loc.world.flame_vein",
@@ -751,6 +801,7 @@ public static class GameSnapshotMapper
             MapInteractiveKind.TreasureTrove => "loc.world.treasure_trove",
             _ => null
         };
+        return (simple, null);
     }
 
     private static List<ActiveStatusDto> MapActiveStatuses(GameSessionController session, Guid targetId)

@@ -45,6 +45,10 @@ export interface MapInteractiveDto {
   guardingWaveSpawned: boolean;
   displayNameKey?: string | null;
   displayNameArgs?: StatusToastArgDto[] | null;
+  resourceCategory?: string | null;
+  resourceTier?: number;
+  isRareNode?: boolean;
+  guardianActive?: boolean;
 }
 
 export interface MapSceneDto { id: string; sceneKind: string; center: Vec2Dto; radiusMeters: number; biomeProfile: string; label: string; hasAmbush: boolean; ambushTriggered?: boolean; }
@@ -117,7 +121,13 @@ export interface MapTerrainSnapshot {
   props?: MapPropDto[];
   scenes?: MapSceneDto[];
   biomeProfile?: string;
+  /** Wave 2B2: every distinct hub/zone exit portal keyed by destination area id. */
+  exitPortalPositions?: Record<string, Vec2Dto> | null;
+  elevationBase64?: string | null;
 }
+
+/** Ground telegraph geometry kind shared by hazards and committed monster casts. */
+export type TelegraphShapeKind = 'Circle' | 'Cone' | 'Line';
 
 export interface ActiveStatusDto {
   statusId: string;
@@ -160,6 +170,12 @@ export interface ActiveHazardDto {
   phaseTotalSeconds?: number;
   zoneIndex?: number;
   nameKey?: string | null;
+  /** Wave 2B2: full length of the current phase so late joiners render the correct fill ratio. */
+  totalSeconds?: number;
+  shape?: TelegraphShapeKind | string;
+  direction?: Vec2Dto | null;
+  /** Line: lane width in meters. Cone: full arc in degrees. */
+  width?: number;
 }
 
 export interface TrackedQuestSummaryDto {
@@ -262,6 +278,13 @@ export interface MonsterTickDto {
   bossChoreographyState?: string | null;
   bossIsVulnerable?: boolean;
   bossIsEnraged?: boolean;
+  telegraphShape?: TelegraphShapeKind | string | null;
+  telegraphOrigin?: Vec2Dto | null;
+  telegraphDirection?: Vec2Dto | null;
+  telegraphTargetPosition?: Vec2Dto | null;
+  telegraphRadius?: number;
+  telegraphWidth?: number;
+  bossVulnerableRemainingSeconds?: number;
 }
 
 export interface GroundLootDto {
@@ -293,6 +316,8 @@ export interface FloatingNumberDto {
   delaySeconds?: number;
   messageKey?: string | null;
   args?: StatusToastArgDto[] | null;
+  /** Optional damage element used to tint normal hit numbers (Fire, Cold, Lightning, Acid, Chaos, Physical). */
+  damageType?: string | null;
 }
 
 export interface VisualPingDto {
@@ -471,6 +496,20 @@ export interface InventoryAndBuildSnapshot {
   unlockedBlueprintIds?: string[];
   highestSpireFloor?: number;
   activeSpireFloor?: SpireFloorDto | null;
+  lastTownAreaId?: string | null;
+  vigor?: number;
+  maxVigor?: number;
+  gatheringMastery?: Record<string, number>;
+  activeElixirs?: Record<string, number>;
+  familyMasteries?: FamilyMasteryDto[];
+}
+
+export interface FamilyMasteryDto {
+  family: string;
+  totalKills: number;
+  tier: number;
+  damageBonusPercent: number;
+  nextTierKills: number;
 }
 
 export interface BestiaryEntryDto {
@@ -753,6 +792,7 @@ export interface PartyDto {
   leaderCharacterId: string;
   channelId: string;
   members: PartyMemberDto[];
+  lootMode?: string;
 }
 
 export interface PartyInviteDto {
@@ -799,6 +839,8 @@ export interface StashItemDto {
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[];
   nameParts?: ItemNamePartsDto | null;
+  stackMaterialId?: string | null;
+  stackQuantity?: number;
 }
 
 export interface MarketListingDto {
@@ -822,6 +864,40 @@ export interface MarketListingDto {
   monsterInfrequentId?: string | null;
   affixLines?: TooltipLineDto[];
   nameParts?: ItemNamePartsDto | null;
+  stackMaterialId?: string | null;
+  stackQuantity?: number;
+}
+
+export interface TownTradeQuoteDto {
+  townAreaId: string;
+  materialId: string;
+  displayName: string;
+  tag: "Surplus" | "HighDemand" | "Standard" | string;
+  buyPriceDust: number;
+  sellPriceDust: number;
+  cycleBucket: number;
+}
+
+export interface TownTradeBoardDto {
+  townAreaId: string;
+  cycleBucket: number;
+  quotes: TownTradeQuoteDto[];
+}
+
+export interface CommissionOrderDto {
+  id: string;
+  posterUserId: string;
+  posterCharacterName: string;
+  townAreaId: string;
+  materialId: string;
+  materialDisplayName: string;
+  quantity: number;
+  escrowDustAmount: number;
+  status: string;
+  fulfillerCharacterName?: string | null;
+  deliveryClaimed: boolean;
+  createdAtUtc: string;
+  completedAtUtc?: string | null;
 }
 
 export interface PendingPayoutDto {

@@ -22,7 +22,8 @@
       "appliesTo": "Fire",
       "value": 0.22,
       "priority": 0,
-      "description": ""
+      "description": "",
+      "keystone": "IgniteInheritsSkillDamageType"
     },
     {
       "id": "UNI002_MANA",

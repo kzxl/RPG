@@ -16,7 +16,11 @@ public sealed record MapInteractiveDto(
     bool IsCorruptedShrine,
     bool GuardingWaveSpawned,
     string? DisplayNameKey = null,
-    IReadOnlyList<StatusToastArgDto>? DisplayNameArgs = null);
+    IReadOnlyList<StatusToastArgDto>? DisplayNameArgs = null,
+    string? ResourceCategory = null,
+    int ResourceTier = 0,
+    bool IsRareNode = false,
+    bool GuardianActive = false);
 
 public sealed record ItemNamePartsDto(
     string BaseNameKey,
@@ -71,7 +75,9 @@ public sealed record MapTerrainSnapshot(
     string? QuestObjectiveKey = null,
     string? AreaNameKey = null,
     IReadOnlyList<string>? ActiveMapModifierKeys = null,
-    string? NextExitAreaNameKey = null);
+    string? NextExitAreaNameKey = null,
+    Dictionary<string, Vec2Dto>? ExitPortalPositions = null,
+    string? ElevationBase64 = null);
 
 public sealed record ActiveFieldInstanceDto(Guid ZoneId, string AreaId, int Tier, int OccupantCount, bool IsDormant, int RemainingTtlSeconds, bool IsPartyZone);
 
@@ -112,7 +118,11 @@ public sealed record ActiveHazardDto(
     float PhaseRemainingSeconds,
     float PhaseTotalSeconds = 0f,
     int ZoneIndex = 0,
-    string? NameKey = null);
+    string? NameKey = null,
+    float TotalSeconds = 0f,
+    string Shape = "Circle",
+    Vec2Dto? Direction = null,
+    float Width = 0f);
 
 public sealed record TrackedQuestSummaryDto(
     string QuestId,
@@ -200,7 +210,14 @@ public sealed record MonsterTickDto(
     float TelegraphRadiusMeters = 0f,
     string? TelegraphSkillNameKey = null,
     string? NameKey = null,
-    IReadOnlyList<string>? AffixNameKeys = null);
+    IReadOnlyList<string>? AffixNameKeys = null,
+    string? TelegraphShape = null,
+    Vec2Dto? TelegraphOrigin = null,
+    Vec2Dto? TelegraphDirection = null,
+    Vec2Dto? TelegraphTargetPosition = null,
+    float TelegraphRadius = 0f,
+    float TelegraphWidth = 0f,
+    float BossVulnerableRemainingSeconds = 0f);
 
 public sealed record GroundLootDto(
     Guid ItemInstanceId,
@@ -428,7 +445,20 @@ public sealed record InventoryAndBuildSnapshot(
     Guid? ActiveFieldZoneId = null,
     IReadOnlyList<ActiveFieldInstanceDto>? ActiveFieldInstances = null,
     StatusToastDto? LastStatusToastStructured = null,
-    long LastStatusToastSequence = 0);
+    long LastStatusToastSequence = 0,
+    string? LastTownAreaId = null,
+    int Vigor = 200,
+    int MaxVigor = 200,
+    IReadOnlyDictionary<string, int>? GatheringMastery = null,
+    IReadOnlyDictionary<string, float>? ActiveElixirs = null,
+    IReadOnlyList<FamilyMasteryDto>? FamilyMasteries = null);
+
+public sealed record FamilyMasteryDto(
+    string Family,
+    int TotalKills,
+    int Tier,
+    float DamageBonusPercent,
+    int NextTierKills);
 
 public sealed record BestiaryEntryDto(
     string MonsterId,

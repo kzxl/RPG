@@ -204,17 +204,58 @@ export function isChapterUnlocked(chapter: StoryChapterDef, build: InventoryAndB
     (build.quests ?? []).filter((q) => q.status === "Completed").map((q) => q.id)
   );
   const waypoints = new Set(build.unlockedWaypointIds ?? []);
+  // Act completion acts as the persistent story flag set.
+  const completedActs = new Set(build.completedActIds ?? []);
 
   if (chapter.id === "ACT2") {
-    return completedQuests.has("QST_ACT1_02") || waypoints.has("AR15") || waypoints.has("AR02");
+    return (
+      completedQuests.has("QST_ACT1_02") || waypoints.has("AR15") || waypoints.has("AR02") || completedActs.has("ACT01")
+    );
   }
   if (chapter.id === "ACT3") {
-    return completedQuests.has("QST_ACT2_01") || waypoints.has("AR16") || waypoints.has("AR08");
+    return (
+      completedQuests.has("QST_ACT2_01") || waypoints.has("AR16") || waypoints.has("AR08") || completedActs.has("ACT02")
+    );
   }
   if (chapter.id === "ENDGAME") {
-    return completedQuests.has("QST_ACT3_01") || waypoints.has("AR09");
+    return completedQuests.has("QST_ACT3_01") || waypoints.has("AR09") || completedActs.has("ACT03");
   }
   return false;
+}
+
+/** Non-prologue chapters unlocked by the given build (stable order). */
+export function unlockedChapterIds(build: InventoryAndBuildSnapshot): StoryChapterId[] {
+  return STORY_CHAPTERS.filter((c) => c.id !== "PROLOGUE" && isChapterUnlocked(c, build)).map((c) => c.id);
+}
+
+export interface ChapterTriggerInput {
+  characterId: string;
+  areaId: string;
+  /** Area id observed on the previous evaluation. */
+  prevAreaId: string;
+  build: InventoryAndBuildSnapshot;
+  /** Chapters already unlocked on the previous evaluation (baseline from the session's initial build). */
+  prevUnlockedIds: readonly StoryChapterId[];
+}
+
+/**
+ * Pure chapter trigger: fires on area entry (trigger-area match) OR immediately when quest completion,
+ * act-completion flags, or waypoint discovery unlock a chapter mid-session. Seen chapters never retrigger.
+ */
+export function resolveChapterTrigger(input: ChapterTriggerInput): StoryChapterDef | null {
+  const { characterId, areaId, prevAreaId, build, prevUnlockedIds } = input;
+  if (areaId !== prevAreaId) {
+    const byArea = findPendingChapterForArea(characterId, areaId, build);
+    if (byArea) return byArea;
+  }
+  const before = new Set(prevUnlockedIds);
+  for (const chapter of STORY_CHAPTERS) {
+    if (chapter.id === "PROLOGUE" || before.has(chapter.id)) continue;
+    if (!isChapterUnlocked(chapter, build)) continue;
+    if (hasSeenChapter(characterId, chapter.id)) continue;
+    return chapter;
+  }
+  return null;
 }
 
 export function findPendingChapterForArea(

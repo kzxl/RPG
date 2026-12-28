@@ -14,6 +14,8 @@ static int PrintHelp()
     Console.WriteLine("  --record              Save perf-probe baseline (`tests/perf-baseline.json`)");
     Console.WriteLine("  --compare             Compare perf-probe run against saved baseline");
     Console.WriteLine("  --export-ui-layouts   Export all 10 UI layout manifests (`screenshots/layouts/`)");
+    Console.WriteLine("  --export-godot-layouts Write the Godot capture guide (`screenshots/README_UI_CAPTURE.md`)");
+    Console.WriteLine("  --sim-extended        Run extended Wave 2 balance matrix (B02-B06, SB01-SB02, Spire, Crucible)");
     return 0;
 }
 
@@ -28,6 +30,8 @@ bool doPerfProbe = args.Contains("--perf-probe");
 bool doRecord = args.Contains("--record");
 bool doCompare = args.Contains("--compare");
 bool doExportUi = runAll || args.Contains("--export-ui-layouts");
+bool doExportGodot = args.Contains("--export-godot-layouts");
+bool doSimExtended = args.Contains("--sim-extended");
 
 string repoRoot = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(repoRoot, "Rpg.sln")))
@@ -136,7 +140,14 @@ if (doExportUi)
     UiLayoutCatalog.ExportAllLayoutsToDirectory(Path.Combine(uiOutDir, "scale_80"), 80f);
     UiLayoutCatalog.ExportAllLayoutsToDirectory(Path.Combine(uiOutDir, "scale_120"), 120f);
 
+    Console.WriteLine($"[ExportUiLayouts] Exported 10 canonical layout manifests (100% / 80% / 120%) -> {uiOutDir}");
+}
+
+if (doExportGodot)
+{
+    // Godot capture guide is opt-in only: the web client is the primary surface, so plain runs do not touch it.
     string guidePath = Path.Combine(repoRoot, "screenshots", "README_UI_CAPTURE.md");
+    Directory.CreateDirectory(Path.GetDirectoryName(guidePath)!);
     File.WriteAllText(guidePath,
         "# UI Screenshot & Alignment Inspector Guide\n\n" +
         "Every `.tscn` scene in `src/Rpg.Godot/UI/` has a pre-embedded `ScreenshotHelper` overlay (`UiScreenshotHelper.cs` + `ui_screenshot_helper.gd`).\n\n" +
@@ -145,7 +156,18 @@ if (doExportUi)
         "- `F12`: Auto-hide dev toolbar and save clean `1920x1080` PNG screenshot into `res://screenshots/`.\n" +
         "- `Shift + F12`: Capture clean PNG + cropped panel PNGs + live `.layout.json` node rect tree.\n" +
         "- `Ctrl + Shift + F12`: In `ScreenPreviewGallery.tscn`, batch-capture all 10 screens across 80% / 100% / 120% UI scales.\n");
-    Console.WriteLine($"[ExportUiLayouts] Exported 10 canonical layout manifests (100% / 80% / 120%) -> {uiOutDir}");
+    Console.WriteLine($"[ExportGodotLayouts] Wrote Godot capture guide -> {guidePath}");
+}
+
+if (doSimExtended)
+{
+    var extReport = BalanceBenchmarkRunner.RunExtendedScenarios(catalog, seed: 42UL);
+    Console.WriteLine($"[SimExtended] {extReport.SummaryText}");
+    foreach (var s in extReport.Scenarios)
+    {
+        Console.WriteLine($"  - [{(s.Passed ? "PASS" : "FAIL")}] {s.ScenarioId} ({s.Archetype}): TTK={s.TtkSeconds}s DPS={s.EffectiveDps} ({s.Notes})");
+    }
+    if (!extReport.AllBenchmarksPassed) exitCode = 1;
 }
 
 return exitCode;

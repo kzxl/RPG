@@ -32,6 +32,26 @@
       "value": 15,
       "priority": 0,
       "description": ""
+    },
+    {
+      "id": "UNI006_VENOM",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "All",
+      "value": 0.04,
+      "priority": 0,
+      "description": "",
+      "condition": "PerStack:STE002"
+    },
+    {
+      "id": "UNI006_RECENT",
+      "type": "DamageMultiplier",
+      "mode": "Increased",
+      "appliesTo": "All",
+      "value": 0.15,
+      "priority": 0,
+      "description": "",
+      "condition": "RecentlyCrit"
     }
   ],
   "flavorText": "loc.uni.uni006.flavor"

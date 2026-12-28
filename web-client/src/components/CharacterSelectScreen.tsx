@@ -14,12 +14,12 @@ interface Props {
   lang: UiLang;
   catalog: CatalogResponse | null;
   onLangChange: (lang: UiLang) => void;
-  onEnterWorld: (session: EnterWorldResponse) => void;
+  onEnterWorld: (session: EnterWorldResponse, isFirstGameLogin: boolean) => void;
   onOpenAdmin?: () => void;
   onLogout: () => void;
 }
 
-const APPEARANCES = ["ASHWALKER_MALE", "ASHWALKER_FEMALE"] as const;
+const APPEARANCES = ["ASHWALKER_MALE", "ASHWALKER_FEMALE", "VANGUARD", "ASSASSIN", "ARCANIST"] as const;
 
 export function CharacterSelectScreen({
   user,
@@ -110,8 +110,11 @@ export function CharacterSelectScreen({
     setEntering(true);
     setError(null);
     try {
+      const isFirstGameLogin = !characters.some(
+        (c) => c.playtimeSeconds > 0 || c.level > 1 || c.currentAreaId !== "AR01"
+      );
       const entered = await api.enterWorld(charId, selectedChannelId || undefined);
-      onEnterWorld(entered);
+      onEnterWorld(entered, isFirstGameLogin);
     } catch (err) {
       setEntering(false);
       setError(formatApiError(lang, err, "errEnterWorld"));

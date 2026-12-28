@@ -213,11 +213,11 @@ public partial class MapScreen : UiScreenBase
         }
 
         foreach (var c in _loreBox.GetChildren()) c.QueueFree();
-        int unlockedCount = session.Catalog.LoreEntries.Values.Count(l => session.UnlockedLoreIds.Contains(l.Id) || !l.Hidden);
+        int unlockedCount = session.Catalog.LoreEntries.Values.Count(l => session.UnlockedLoreIds.Contains(l.Id));
         AddHeader(_loreBox, $"{Loc.Key("loc.ui.map.lore_header")} ({unlockedCount}/{session.Catalog.LoreEntries.Count} Unlocked)");
         foreach (var lore in session.Catalog.LoreEntries.Values.OrderBy(l => l.Id, StringComparer.Ordinal).Take(10))
         {
-            bool unlocked = session.UnlockedLoreIds.Contains(lore.Id) || !lore.Hidden;
+            bool unlocked = session.UnlockedLoreIds.Contains(lore.Id);
             string prefix = unlocked ? "[OPEN]" : "[LOCKED]";
             string line = unlocked
                 ? $"{lore.Id} ({lore.Kind}): {Loc.Key(lore.Name)}"
