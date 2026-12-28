@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "1.0.0",
+  "sheets": {
+    "FX_ACID": {
+      "url": "/assets/vfx/fx/FX_ACID.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.506,
+        "y": 0.6955
+      },
+      "fillRatioX": 0.869,
+      "blendMode": "lighter"
+    },
+    "FX_ARCANE": {
+      "url": "/assets/vfx/fx/FX_ARCANE.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5024,
+        "y": 0.7857
+      },
+      "fillRatioX": 0.9048,
+      "blendMode": "lighter"
+    },
+    "FX_CHAOS_WAVE": {
+      "url": "/assets/vfx/fx/FX_CHAOS_WAVE.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.493,
+        "y": 0.6755
+      },
+      "fillRatioX": 0.7827,
+      "blendMode": "lighter"
+    },
+    "FX_CLEAVE": {
+      "url": "/assets/vfx/fx/FX_CLEAVE.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.501,
+        "y": 0.6646
+      },
+      "fillRatioX": 0.9286,
+      "blendMode": "lighter"
+    },
+    "FX_DUST": {
+      "url": "/assets/vfx/fx/FX_DUST.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5001,
+        "y": 0.6844
+      },
+      "fillRatioX": 0.881,
+      "blendMode": "lighter"
+    },
+    "FX_FIRE_BURST": {
+      "url": "/assets/vfx/fx/FX_FIRE_BURST.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5014,
+        "y": 0.5346
+      },
+      "fillRatioX": 0.881,
+      "blendMode": "lighter"
+    },
+    "FX_FROST_NOVA": {
+      "url": "/assets/vfx/fx/FX_FROST_NOVA.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5023,
+        "y": 0.5838
+      },
+      "fillRatioX": 0.9613,
+      "blendMode": "lighter"
+    },
+    "FX_HIT": {
+      "url": "/assets/vfx/fx/FX_HIT.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "fillRatioX": 0.8185,
+      "blendMode": "lighter"
+    },
+    "FX_LIGHTNING": {
+      "url": "/assets/vfx/fx/FX_LIGHTNING.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5005,
+        "y": 0.8019
+      },
+      "fillRatioX": 0.9345,
+      "blendMode": "lighter"
+    },
+    "FX_PORTAL": {
+      "url": "/assets/vfx/fx/FX_PORTAL.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.4989,
+        "y": 0.5036
+      },
+      "fillRatioX": 0.6786,
+      "blendMode": "lighter"
+    },
+    "FX_SLASH": {
+      "url": "/assets/vfx/fx/FX_SLASH.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "fillRatioX": 0.8958,
+      "blendMode": "lighter"
+    },
+    "FX_VORTEX": {
+      "url": "/assets/vfx/fx/FX_VORTEX.webp",
+      "kind": "fx",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "frameWidth": 336,
+      "frameHeight": 378,
+      "width": 1344,
+      "height": 756,
+      "anchor": {
+        "x": 0.4966,
+        "y": 0.5487
+      },
+      "fillRatioX": 0.878,
+      "blendMode": "lighter"
+    },
+    "MARK_ACID": {
+      "url": "/assets/vfx/fx/MARK_ACID.webp",
+      "kind": "mark",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "frameWidth": 1024,
+      "frameHeight": 1024,
+      "width": 1024,
+      "height": 1024,
+      "anchor": {
+        "x": 0.4991,
+        "y": 0.5177
+      },
+      "fillRatioX": 0.8516,
+      "blendMode": "lighter"
+    },
+    "MARK_CHAOS": {
+      "url": "/assets/vfx/fx/MARK_CHAOS.webp",
+      "kind": "mark",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "frameWidth": 1024,
+      "frameHeight": 1024,
+      "width": 1024,
+      "height": 1024,
+      "anchor": {
+        "x": 0.4983,
+        "y": 0.5117
+      },
+      "fillRatioX": 0.8252,
+      "blendMode": "lighter"
+    },
+    "MARK_FIRE": {
+      "url": "/assets/vfx/fx/MARK_FIRE.webp",
+      "kind": "mark",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "frameWidth": 1024,
+      "frameHeight": 1024,
+      "width": 1024,
+      "height": 1024,
+      "anchor": {
+        "x": 0.5014,
+        "y": 0.5177
+      },
+      "fillRatioX": 0.8564,
+      "blendMode": "lighter"
+    },
+    "MARK_FROST": {
+      "url": "/assets/vfx/fx/MARK_FROST.webp",
+      "kind": "mark",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "frameWidth": 1024,
+      "frameHeight": 1024,
+      "width": 1024,
+      "height": 1024,
+      "anchor": {
+        "x": 0.5004,
+        "y": 0.5204
+      },
+      "fillRatioX": 0.8936,
+      "blendMode": "lighter"
+    },
+    "MARK_LIGHTNING": {
+      "url": "/assets/vfx/fx/MARK_LIGHTNING.webp",
+      "kind": "mark",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "frameWidth": 1024,
+      "frameHeight": 1024,
+      "width": 1024,
+      "height": 1024,
+      "anchor": {
+        "x": 0.4986,
+        "y": 0.5144
+      },
+      "fillRatioX": 0.8398,
+      "blendMode": "lighter"
+    }
+  }
+}
