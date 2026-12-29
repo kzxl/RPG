@@ -24,7 +24,7 @@ jobs:
       - name: Canonical IP Compliance Gate
         shell: bash
         run: |
-          if git grep -n -i -E "grim.?dawn|grimdawn|database\.arz|beronath|kilrian|cronley|fleshwarped|\.dbr\b|\.arz\b|\bpoe\b|path of exile|last.?epoch|map.?device|monolith|waystone|riftgate|wraeclast|\bcairn\b|\bdiablo\b|tristram|horadrim|nephalem|tyrael|shaper|kitava|malachai|izaro|\bvaal\b" -- ':!docs/' ':!.project-rule.md' ':!.github/workflows/ci.yml' ':!screenshots/' ':!assets/ASSET_GENERATION_PLAYBOOK.md' ':!tests/Rpg.Tests/NpcCanonTests.cs'; then
+          if git grep -I -n -i -E "grim.?dawn|grimdawn|database\.arz|beronath|kilrian|cronley|fleshwarped|\.dbr\b|\.arz\b|\bpoe\b|path of exile|last.?epoch|map.?device|monolith|waystone|riftgate|wraeclast|\bcairn\b|\bdiablo\b|tristram|horadrim|nephalem|tyrael|shaper|kitava|malachai|izaro|\bvaal\b" -- ':!docs/' ':!.project-rule.md' ':!.github/workflows/ci.yml' ':!screenshots/' ':!assets/ASSET_GENERATION_PLAYBOOK.md' ':!tests/Rpg.Tests/NpcCanonTests.cs'; then
             echo "IP compliance check failed."
             exit 1
           fi
