@@ -14,25 +14,32 @@
       "id": "KES_1",
       "voiceCode": "V2",
       "text": "Scouting report: the crypt stairs flood two steps higher each night. Mark your route before the black water marks it for you.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_kestrel.line.kes_1"
     },
     {
       "id": "KES_2",
       "voiceCode": "V2",
       "text": "Count what crawls out of the drains and report the tally. Numbers keep this camp alive longer than courage.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_kestrel.line.kes_2"
     },
     {
       "id": "KES_3",
       "voiceCode": "V2",
       "text": "Recon update: the waterline is holding below the third step. Your work in the crypt bought us a dry season.",
-      "unlockCondition": "flag:ACT2_COMPLETE"
+      "unlockCondition": "flag:ACT2_COMPLETE",
+      "textKey": "loc.npc.npc_kestrel.line.kes_3"
     },
     {
       "id": "KES_4",
       "voiceCode": "V2",
       "text": "Northern patrols report four fractures awake. I am rotating my best scouts to Frosthollow.",
-      "unlockCondition": "flag:ENDGAME_INITIATED"
+      "unlockCondition": "flag:ENDGAME_INITIATED",
+      "textKey": "loc.npc.npc_kestrel.line.kes_4"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_kestrel.name",
+  "titleKey": "loc.npc.npc_kestrel.title",
+  "factionKey": "loc.faction.wardens.name"
 }

@@ -51,7 +51,10 @@ public sealed partial class GameSessionController
             }
         }
         BumpBuildVersion();
-        LastStatusToast = $"Applied {ActiveBuildArchetype} build preset";
+        string archKey = $"loc.arch.{ActiveBuildArchetype.ToLowerInvariant()}.name";
+        SetStatusToast(
+            $"Applied {ActiveBuildArchetype} build preset",
+            new Rpg.Application.Contracts.StatusToastDto("toast.build.applied_preset", [new(ActiveBuildArchetype, archKey)]));
     }
 
     public PassiveAllocationResult AllocatePassive(string nodeId)
@@ -62,7 +65,7 @@ public sealed partial class GameSessionController
             BumpBuildVersion();
             Achievements.RecordEvent("PassiveAllocated", nodeId, PassiveTree.AllocatedNodeIds.Count, isAbsoluteMax: true);
         }
-        LastStatusToast = res.Message;
+        SetStatusToast(res.Message, BuildPassiveResultToast(nodeId, res, isRefund: false, isUndo: false));
         return res;
     }
 
@@ -70,7 +73,7 @@ public sealed partial class GameSessionController
     {
         var res = PassiveTree.RefundWithCascade(nodeId, Player);
         if (res.Success) BumpBuildVersion();
-        LastStatusToast = res.Message;
+        SetStatusToast(res.Message, BuildPassiveResultToast(nodeId, res, isRefund: true, isUndo: false));
         return res;
     }
 
@@ -78,7 +81,7 @@ public sealed partial class GameSessionController
     {
         var res = PassiveTree.UndoLast(Player);
         if (res.Success) BumpBuildVersion();
-        LastStatusToast = res.Message;
+        SetStatusToast(res.Message, BuildPassiveResultToast(null, res, isRefund: false, isUndo: true));
         return res;
     }
 
@@ -86,7 +89,7 @@ public sealed partial class GameSessionController
     {
         var res = FishboneTree.Allocate(nodeId, Progression);
         if (res.Success) BumpBuildVersion();
-        LastStatusToast = res.Message;
+        SetStatusToast(res.Message, BuildFishboneResultToast(nodeId, res, isRefund: false));
         return res;
     }
 
@@ -94,7 +97,7 @@ public sealed partial class GameSessionController
     {
         var res = FishboneTree.RefundNode(nodeId);
         if (res.Success) BumpBuildVersion();
-        LastStatusToast = res.Message;
+        SetStatusToast(res.Message, BuildFishboneResultToast(nodeId, res, isRefund: true));
         return res;
     }
 
@@ -189,7 +192,9 @@ public sealed partial class GameSessionController
         Player.RestoreFullResources();
         GrantRespawnGrace(RespawnGraceDurationSeconds);
         WorldMap.CurrentMapInstance?.RevealAround(Player.Position);
-        LastStatusToast = "Respawned at area waypoint (20s protection until you move).";
+        SetStatusToast(
+            "Respawned at area waypoint (20s protection until you move).",
+            new Rpg.Application.Contracts.StatusToastDto("toast.player.respawned", [new(((int)RespawnGraceDurationSeconds).ToString())]));
     }
 
     public (string TargetAreaId, bool MovedToTown, bool WasRevived) PrepareForWorldLogin()
@@ -229,7 +234,9 @@ public sealed partial class GameSessionController
         string? targetTown = ResolveLastVisitedTownAreaId();
         if (string.IsNullOrWhiteSpace(targetTown))
         {
-            LastStatusToast = "Reach a town sanctuary first to respawn in town.";
+            SetStatusToast(
+                "Reach a town sanctuary first to respawn in town.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.respawn.need_town"));
             return (false, WorldMap.CurrentArea?.Id ?? "AR01", LastStatusToast);
         }
 
@@ -247,8 +254,11 @@ public sealed partial class GameSessionController
         RefillAllFlaskCharges();
         FlaskCooldownUntil.Clear();
 
-        string townName = Catalog.Maps.TryGetValue(targetTown, out var tm) ? Rpg.Core.Common.Loc.Key(tm.Name) : targetTown;
-        LastStatusToast = $"Respawned in {townName}.";
+        string? townKey = Catalog.Maps.TryGetValue(targetTown, out var tm) ? tm.Name : null;
+        string townName = townKey != null ? Rpg.Core.Common.Loc.Key(townKey) : targetTown;
+        SetStatusToast(
+            $"Respawned in {townName}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.respawn.in_town", [new(townName, townKey)]));
         return (true, targetTown, LastStatusToast);
     }
 
@@ -374,9 +384,26 @@ public sealed partial class GameSessionController
     {
         bool ok = Progression.TryAllocateAttribute(attributeName, points, Player);
         if (ok) BumpBuildVersion();
-        LastStatusToast = ok
-            ? $"Allocated +{points} {attributeName.ToUpperInvariant()}."
-            : $"Cannot allocate {attributeName.ToUpperInvariant()} (check unspent points).";
+        string normAttr = (attributeName ?? string.Empty).Trim().ToUpperInvariant();
+        string? attrKey = normAttr switch
+        {
+            "STR" or "STRENGTH" => "loc.stat.strength",
+            "DEX" or "DEXTERITY" => "loc.stat.dexterity",
+            "INT" or "INTELLIGENCE" => "loc.stat.intelligence",
+            _ => null
+        };
+        if (ok)
+        {
+            SetStatusToast(
+                $"Allocated +{points} {normAttr}.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.attr.allocated", [new(points.ToString()), new(normAttr, attrKey)]));
+        }
+        else
+        {
+            SetStatusToast(
+                $"Cannot allocate {normAttr} (check unspent points).",
+                new Rpg.Application.Contracts.StatusToastDto("toast.attr.cannot_allocate", [new(normAttr, attrKey)]));
+        }
         return ok;
     }
 
@@ -384,17 +411,28 @@ public sealed partial class GameSessionController
     {
         if (slotIndex < 1 || slotIndex > Rpg.Core.Common.RuntimeConfig.MaxSkillBarSlots)
         {
-            LastStatusToast = $"Skill slot {slotIndex} out of range (1–{Rpg.Core.Common.RuntimeConfig.MaxSkillBarSlots}).";
+            int maxSlots = Rpg.Core.Common.RuntimeConfig.MaxSkillBarSlots;
+            SetStatusToast(
+                $"Skill slot {slotIndex} out of range (1–{maxSlots}).",
+                new Rpg.Application.Contracts.StatusToastDto("toast.skill.slot_out_of_range", [new(slotIndex.ToString()), new(maxSlots.ToString())]));
             return false;
         }
         if (!Catalog.Skills.ContainsKey(skillId) || !Progression.UnlockedSkillIds.Contains(skillId))
         {
-            LastStatusToast = $"Skill {skillId} is invalid or not unlocked.";
+            var skArg = Catalog.Skills.TryGetValue(skillId, out var badSk)
+                ? new Rpg.Application.Contracts.StatusToastArgDto(Rpg.Core.Common.Loc.Key(badSk.Name), badSk.Name)
+                : new Rpg.Application.Contracts.StatusToastArgDto(skillId);
+            SetStatusToast(
+                $"Skill {skillId} is invalid or not unlocked.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.skill.invalid_or_locked", [skArg]));
             return false;
         }
         if (supportIds.Count > Rpg.Core.Common.RuntimeConfig.MaxSkillSockets)
         {
-            LastStatusToast = $"Max {Rpg.Core.Common.RuntimeConfig.MaxSkillSockets} supports per skill slot.";
+            int maxSup = Rpg.Core.Common.RuntimeConfig.MaxSkillSockets;
+            SetStatusToast(
+                $"Max {maxSup} supports per skill slot.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.skill.max_supports", [new(maxSup.ToString())]));
             return false;
         }
         var cleanSupports = new List<string>(supportIds.Count);
@@ -402,7 +440,12 @@ public sealed partial class GameSessionController
         {
             if (!Catalog.Supports.ContainsKey(supId) || !Progression.UnlockedSupportIds.Contains(supId))
             {
-                LastStatusToast = $"Support {supId} is invalid or not unlocked.";
+                var supArg = Catalog.Supports.TryGetValue(supId, out var badSup)
+                    ? new Rpg.Application.Contracts.StatusToastArgDto(Rpg.Core.Common.Loc.Key(badSup.Name), badSup.Name)
+                    : new Rpg.Application.Contracts.StatusToastArgDto(supId);
+                SetStatusToast(
+                    $"Support {supId} is invalid or not unlocked.",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.skill.support_invalid_or_locked", [supArg]));
                 return false;
             }
             if (!cleanSupports.Contains(supId, StringComparer.Ordinal))
@@ -411,7 +454,11 @@ public sealed partial class GameSessionController
 
         SkillBar[slotIndex] = (skillId, cleanSupports);
         BumpBuildVersion();
-        LastStatusToast = $"Bound {Rpg.Core.Common.Loc.Key(Catalog.Skills[skillId].Name)} to slot {slotIndex}.";
+        var boundSkill = Catalog.Skills[skillId];
+        string boundName = Rpg.Core.Common.Loc.Key(boundSkill.Name);
+        SetStatusToast(
+            $"Bound {boundName} to slot {slotIndex}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.skill.bound", [new(boundName, boundSkill.Name), new(slotIndex.ToString())]));
         return true;
     }
 

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { BannerFlagIcon, DeathSkullIcon, SpireTowerIcon } from "../GameIcons";
-import { api, ApiError } from "../../api/client";
+import { api } from "../../api/client";
 import type { ActionWorldResponse, SpireFloorDto } from "../../api/types";
-import { t, type UiLang } from "../../i18n/uiText";
+import { formatApiError, t, type UiLang } from "../../i18n/uiText";
 
 interface Props {
   instanceId: string;
@@ -32,7 +32,7 @@ export function SpireBanner({
       const res = await api.enterSpireFloor(instanceId, true);
       onWorldUpdated(res);
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : t(lang, "spireError"), "error");
+      onToast(formatApiError(lang, err, "spireError"), "error");
     } finally {
       setBusy(false);
     }
@@ -44,7 +44,7 @@ export function SpireBanner({
       const res = await api.abandonSpire(instanceId);
       onWorldUpdated(res);
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : t(lang, "spireError"), "error");
+      onToast(formatApiError(lang, err, "spireError"), "error");
     } finally {
       setBusy(false);
     }

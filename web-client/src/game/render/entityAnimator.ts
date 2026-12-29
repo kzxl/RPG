@@ -1,12 +1,14 @@
+import { chooseActorFrame, FOOT_OFFSET } from "./actorFrames";
+import { getAnimationFrame } from "../assetLoader";
 import type { Vec2Dto } from "../../api/types";
 import { playSfx } from "../soundEngine";
 
 const HIT_SECONDS = 0.24;
 const MONSTER_ATTACK_SECONDS = 0.3;
-const CORPSE_SECONDS = 1.6;
+const CORPSE_SECONDS = 2.5;
 const MAX_CORPSES = 24;
 
-export type SpriteSource = { img: CanvasImageSource; src?: readonly [number, number, number, number] };
+export type SpriteSource = { img: CanvasImageSource; src?: readonly [number, number, number, number]; footRatio?: number };
 
 export interface Pose {
   dx: number;
@@ -32,13 +34,31 @@ export interface ActorAnim {
   /** Body lean in radians, driven by a damped spring so starts, stops and turns overshoot and settle. */
   lean: number;
   leanVel: number;
+  /** Smoothed hero run lean (up to ~0.09 rad) along the screen-space heading. */
+  heroLean: number;
+  /** Last normalized screen-space run direction for sharp-turn and hard-stop skid detection. */
+  moveDirX: number;
+  moveDirY: number;
+  wasMoving: boolean;
+  /** 1 -> 0 squash pulse when starting to move or pivoting sharply. */
+  startSquashT: number;
+  /** 1 -> 0 settle squash when coming to a stop. */
+  stopSettleT: number;
+  skidCooldown: number;
+  skidPending: boolean;
+  skidDirX: number;
+  skidDirY: number;
   /** Per-actor gait tempo multiplier so a pack does not march in lockstep. */
   tempo: number;
   walkPhase: number;
+  distance: number;
+  skillRelease: boolean;
   lastFootStep: number;
   lastHealth: number;
   hitT: number;
   hitDir: Vec2Dto;
+  pendingHitDelay: number;
+  pendingHitDir: Vec2Dto;
   lastAi: string;
   windup: boolean;
   attackT: number;
@@ -50,13 +70,14 @@ export interface ActorAnim {
   corpse: CorpseVisual | null;
 }
 
-/** How to redraw an actor once it is removed; `footDy` is the screen offset from its world point to its feet. */
+/** How to redraw an actor once it is removed. */
 export interface CorpseVisual {
   sprite: SpriteSource;
   w: number;
   h: number;
-  footDy: number;
   heavy?: boolean;
+  sheetId?: string;
+  sheetDpr?: number;
 }
 
 interface Corpse extends CorpseVisual {
@@ -89,6 +110,8 @@ export interface ObserveOptions {
   /** World point the actor attacks toward and gets knocked away from. */
   focus?: Vec2Dto | null;
   isAlive?: boolean;
+  /** Seconds to defer hit recoil and hit frame until a visual projectile arrives. */
+  hitDelay?: number;
 }
 
 function isoDir(dx: number, dy: number): Vec2Dto {
@@ -103,6 +126,7 @@ export class EntityAnimator {
   private readonly corpses: Corpse[] = [];
   private frame = 0;
   private lastPingSequence = 0;
+  private readonly actorPingSequences = new WeakMap<ActorAnim, number>();
 
   beginFrame(dt: number): void {
     this.frame++;
@@ -137,8 +161,10 @@ export class EntityAnimator {
       for (let i = 0; i < id.length; i++) seed = (seed * 31 + id.charCodeAt(i)) % 6283;
       a = {
         prev: { ...pos }, speed: 0, accel: 0, facing: 1, turnT: 0, headingX: 0, lean: 0, leanVel: 0,
-        tempo: 0.88 + (seed % 100) / 400, walkPhase: (seed % 100) / 100, lastFootStep: 0, lastHealth: health,
-        hitT: 0, hitDir: { x: -1, y: 0 }, lastAi: "", windup: false,
+        heroLean: 0, moveDirX: 0, moveDirY: 0, wasMoving: false, startSquashT: 0, stopSettleT: 0,
+        skidCooldown: 0, skidPending: false, skidDirX: 0, skidDirY: 0,
+        tempo: 0.88 + (seed % 100) / 400, distance: 0, skillRelease: false, walkPhase: (seed % 100) / 100, lastFootStep: 0, lastHealth: health,
+        hitT: 0, hitDir: { x: -1, y: 0 }, pendingHitDelay: 0, pendingHitDir: { x: -1, y: 0 }, lastAi: "", windup: false,
         attackT: 0, attackSeconds: MONSTER_ATTACK_SECONDS, attackDir: { x: 1, y: 0 },
         deadSeconds: 0, seed: seed / 1000, seenFrame: this.frame, corpse: null,
       };
@@ -158,9 +184,11 @@ export class EntityAnimator {
       if (next !== a.facing && a.speed > 0.5) a.turnT = 1;
       a.facing = next;
     }
-    const screenLen = Math.hypot(sx, (dx + dy) * 0.5);
+    const sy = (dx + dy) * 0.5;
+    const screenLen = Math.hypot(sx, sy);
     const targetHeading = screenLen > 1e-5 && a.speed > 0.35 ? sx / screenLen : 0;
     a.headingX += (targetHeading - a.headingX) * (1 - Math.exp(-10 * dt));
+    if (step < 3) a.distance += step;
     a.walkPhase += dt * Math.min(a.speed, 8) * 1.7 * a.tempo;
     a.prev = { ...pos };
 
@@ -168,15 +196,64 @@ export class EntityAnimator {
     const leanTarget = a.headingX * 0.13 * gait + Math.max(-0.12, Math.min(0.12, a.accel / 160)) * a.facing;
     a.leanVel += ((leanTarget - a.lean) * 110 - a.leanVel * 13) * dt;
     a.lean += a.leanVel * dt;
+    a.heroLean += (a.headingX * 0.09 * gait - a.heroLean) * (1 - Math.exp(-10 * dt));
     a.turnT = Math.max(0, a.turnT - dt / 0.18);
 
+    // Ease-in/out squash/settle and sharp-turn / hard-stop skid detection.
+    a.startSquashT = Math.max(0, a.startSquashT - dt / 0.18);
+    a.stopSettleT = Math.max(0, a.stopSettleT - dt / 0.22);
+    a.skidCooldown = Math.max(0, a.skidCooldown - dt);
+    const movingNow = instSpeed > 0.45 && step < 3;
+    if (movingNow && screenLen > 1e-5) {
+      const curDirX = sx / screenLen;
+      const curDirY = sy / screenLen;
+      if (!a.wasMoving) {
+        a.startSquashT = 1;
+      } else if (a.speed > 1.8 && (a.moveDirX !== 0 || a.moveDirY !== 0)) {
+        const dot = curDirX * a.moveDirX + curDirY * a.moveDirY;
+        if (dot < 0.25 && a.skidCooldown <= 0) {
+          a.skidPending = true;
+          a.skidDirX = a.moveDirX;
+          a.skidDirY = a.moveDirY;
+          a.skidCooldown = 0.22;
+          a.startSquashT = Math.max(a.startSquashT, 0.75);
+        }
+      }
+      a.moveDirX = curDirX;
+      a.moveDirY = curDirY;
+    } else if (a.wasMoving) {
+      a.stopSettleT = prevSpeed > 2.0 ? 1 : 0.65;
+      if (prevSpeed > 2.0 && a.skidCooldown <= 0 && (a.moveDirX !== 0 || a.moveDirY !== 0)) {
+        a.skidPending = true;
+        a.skidDirX = a.moveDirX;
+        a.skidDirY = a.moveDirY;
+        a.skidCooldown = 0.22;
+      }
+    }
+    a.wasMoving = movingNow;
+
+    a.hitT = Math.max(0, a.hitT - dt / HIT_SECONDS);
+    if (a.pendingHitDelay > 0) {
+      a.pendingHitDelay -= dt;
+      if (a.pendingHitDelay <= 0) {
+        a.pendingHitDelay = 0;
+        a.hitT = 1;
+        a.hitDir = a.pendingHitDir;
+      }
+    }
     if (health < a.lastHealth - 0.5) {
-      a.hitT = 1;
-      a.hitDir = opts.focus ? isoDir(pos.x - opts.focus.x, pos.y - opts.focus.y) : { x: -a.facing, y: 0 };
-      if (a.hitDir.x === 0 && a.hitDir.y === 0) a.hitDir = { x: -a.facing, y: 0 };
+      const dir = opts.focus ? isoDir(pos.x - opts.focus.x, pos.y - opts.focus.y) : { x: -a.facing, y: 0 };
+      const resolvedDir = dir.x === 0 && dir.y === 0 ? { x: -a.facing, y: 0 } : dir;
+      const delay = opts.hitDelay ?? 0;
+      if (delay > 0) {
+        a.pendingHitDelay = a.pendingHitDelay > 0 ? Math.min(a.pendingHitDelay, delay) : delay;
+        a.pendingHitDir = resolvedDir;
+      } else {
+        a.hitT = 1;
+        a.hitDir = resolvedDir;
+      }
     }
     a.lastHealth = health;
-    a.hitT = Math.max(0, a.hitT - dt / HIT_SECONDS);
     a.attackT = Math.max(0, a.attackT - dt / a.attackSeconds);
 
     if (opts.aiState !== undefined) {
@@ -202,6 +279,15 @@ export class EntityAnimator {
     return a.speed > 0.6;
   }
 
+  /** Consumes a pending skid event (hard stop or sharp turn), populating `out` with screen-space momentum direction. */
+  takeSkid(a: ActorAnim, out: Vec2Dto): boolean {
+    if (!a.skidPending) return false;
+    a.skidPending = false;
+    out.x = a.skidDirX;
+    out.y = a.skidDirY;
+    return true;
+  }
+
   startAttack(a: ActorAnim, from: Vec2Dto, target: Vec2Dto | null, seconds: number): void {
     a.attackT = 1;
     a.attackSeconds = seconds;
@@ -209,17 +295,22 @@ export class EntityAnimator {
   }
 
   /** Returns casts with an origin at `pos` that have not been seen before (one per new ping sequence). */
-  takeNewCastsFrom(pings: ReadonlyArray<{ sequence?: number; origin?: Vec2Dto | null; center: Vec2Dto }>, pos: Vec2Dto): Vec2Dto | null {
+  takeNewCastsFrom(pings: ReadonlyArray<{ skillId?: string; sequence?: number; origin?: Vec2Dto | null; center: Vec2Dto }>, pos: Vec2Dto, actor?: ActorAnim): Vec2Dto | null {
     let target: Vec2Dto | null = null;
-    let maxSeq = this.lastPingSequence;
+    const lastSeq = actor ? this.actorPingSequences.get(actor) ?? 0 : this.lastPingSequence;
+    let maxSeq = lastSeq;
     for (const p of pings) {
       const seq = p.sequence ?? 0;
-      if (seq <= this.lastPingSequence) continue;
+      if (seq <= lastSeq) continue;
       maxSeq = Math.max(maxSeq, seq);
       const origin = p.origin ?? p.center;
-      if (Math.hypot(origin.x - pos.x, origin.y - pos.y) < 1.8) target = p.center;
+      if (Math.hypot(origin.x - pos.x, origin.y - pos.y) < 1.8) {
+        target = p.center;
+        if (actor) actor.skillRelease = !p.skillId?.startsWith("BASIC_");
+      }
     }
-    this.lastPingSequence = maxSeq;
+    if (actor) this.actorPingSequences.set(actor, maxSeq);
+    else this.lastPingSequence = maxSeq;
     return target;
   }
 
@@ -233,13 +324,18 @@ export class EntityAnimator {
   drawCorpses(ctx: CanvasRenderingContext2D, w2s: (pt: Vec2Dto) => Vec2Dto, zoom: number): void {
     for (const c of this.corpses) {
       const base = w2s(c.pos);
-      const pt = { x: base.x, y: base.y + c.footDy };
+      const pt = { x: base.x, y: base.y + FOOT_OFFSET * zoom };
       if (c.delay > 0) {
         drawPosedSprite(ctx, c.sprite, pt.x, pt.y, c.w, c.h, c.facing, neutralPose());
         continue;
       }
-      const pose = deathPose(c.age, c.facing, zoom);
-      pose.alpha = c.age < 0.9 ? 1 : Math.max(0, 1 - (c.age - 0.9) / (CORPSE_SECONDS - 0.9));
+      const pose = c.sheetId ? neutralPose() : deathPose(c.age, c.facing, zoom);
+      let sprite = c.sprite;
+      if (c.sheetId) {
+        const death = chooseActorFrame({ hero: false, alive: false, deathAge: c.age, hitAge: 1, windup: false, attackAge: -1, castProgress: null, moving: false, distance: 0, size: 38, elapsed: 0, phase: 0 });
+        sprite = getAnimationFrame(c.sheetId, false, c.w * (c.sheetDpr ?? 1), death.row, death.frame) ?? c.sprite;
+      }
+      pose.alpha = c.age < 1.9 ? 1 : Math.max(0, 1 - (c.age - 1.9) / (CORPSE_SECONDS - 1.9));
       if (c.age > 0.3 && c.age < 0.9) {
         const k = (c.age - 0.3) / 0.6;
         ctx.save();
@@ -251,7 +347,7 @@ export class EntityAnimator {
         ctx.stroke();
         ctx.restore();
       }
-      drawPosedSprite(ctx, c.sprite, pt.x, pt.y, c.w, c.h, c.facing, pose);
+      drawPosedSprite(ctx, sprite, pt.x, pt.y, c.w, c.h, c.facing, pose);
     }
   }
 }
@@ -286,6 +382,17 @@ export function computePose(a: ActorAnim, elapsed: number, zoom: number, amp = 1
   }
 
   p.rot += a.lean * Math.max(0.6, amp);
+
+  if (a.startSquashT > 0) {
+    const k = Math.sin(a.startSquashT * Math.PI);
+    p.sy *= 1 - 0.075 * k;
+    p.sx *= 1 + 0.065 * k;
+  }
+  if (a.stopSettleT > 0) {
+    const k = Math.sin(a.stopSettleT * Math.PI) * a.stopSettleT;
+    p.sy *= 1 - 0.065 * k;
+    p.sx *= 1 + 0.055 * k;
+  }
 
   if (a.turnT > 0) {
     const k = Math.sin(a.turnT * Math.PI);
@@ -388,9 +495,9 @@ export function drawPosedSprite(
   const draw = (source: CanvasImageSource = sprite.img) => {
     if (sprite.src) {
       const [sx, sy, sw, sh] = sprite.src;
-      ctx.drawImage(source, source === sprite.img ? sx : 0, source === sprite.img ? sy : 0, source === sprite.img ? sw : (source as HTMLCanvasElement).width, source === sprite.img ? sh : (source as HTMLCanvasElement).height, -w / 2, -h, w, h);
+      ctx.drawImage(source, source === sprite.img ? sx : 0, source === sprite.img ? sy : 0, source === sprite.img ? sw : (source as HTMLCanvasElement).width, source === sprite.img ? sh : (source as HTMLCanvasElement).height, -w / 2, -h * (sprite.footRatio ?? 1), w, h);
     } else {
-      ctx.drawImage(source, -w / 2, -h, w, h);
+      ctx.drawImage(source, -w / 2, -h * (sprite.footRatio ?? 1), w, h);
     }
   };
   ctx.save();
@@ -410,4 +517,33 @@ export function drawPosedSprite(
   }
   if (pose.gray > 0.01) { ctx.globalAlpha = baseAlpha * pose.gray; draw(getTintedSprite(sprite, "gray") ?? sprite.img); }
   ctx.restore();
+}
+
+export function sheetPose(a: ActorAnim, elapsed: number, zoom: number, longAction = false, isHero = false): Pose {
+  const p = neutralPose();
+  if (isHero) {
+    p.rot = Math.max(-0.09, Math.min(0.09, a.heroLean));
+    if (a.startSquashT > 0) {
+      const k = Math.sin(a.startSquashT * Math.PI);
+      p.sy *= 1 - 0.07 * k;
+      p.sx *= 1 + 0.06 * k;
+    }
+    if (a.stopSettleT > 0) {
+      const k = Math.sin(a.stopSettleT * Math.PI) * a.stopSettleT;
+      p.sy *= 1 - 0.06 * k;
+      p.sx *= 1 + 0.05 * k;
+    }
+  } else {
+    p.rot = Math.max(-0.04, Math.min(0.04, a.lean));
+  }
+  if (a.windup && !longAction) p.dx = Math.sin(elapsed * 45) * 0.6 * zoom;
+  if (a.attackT > 0 && !longAction) {
+    const k = Math.sin((1 - a.attackT) * Math.PI) * 5 * zoom;
+    p.dx += a.attackDir.x * k; p.dy += a.attackDir.y * k;
+  }
+  const recoil = a.hitT * a.hitT * 4 * zoom;
+  p.dx += a.hitDir.x * recoil; p.dy += a.hitDir.y * recoil;
+  p.tintRed = a.hitT * 0.6;
+  if (a.deadSeconds > 0) p.alpha = a.deadSeconds < 1.9 ? 1 : Math.max(0, 1 - (a.deadSeconds - 1.9) / 0.6);
+  return p;
 }

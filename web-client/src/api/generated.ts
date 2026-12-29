@@ -3797,6 +3797,7 @@ export interface components {
             /** Format: float */
             totalSeconds?: number;
             targetPosition?: components["schemas"]["Vec2Dto"];
+            skillNameKey?: string | null;
         };
         ActiveFieldInstanceDto: {
             /** Format: uuid */
@@ -3823,6 +3824,11 @@ export interface components {
             /** Format: float */
             phaseRemainingSeconds?: number;
             /** Format: float */
+            phaseTotalSeconds?: number;
+            /** Format: int32 */
+            zoneIndex?: number;
+            nameKey?: string | null;
+            /** Format: float */
             totalSeconds?: number;
             shape?: string | null;
             direction?: components["schemas"]["Vec2Dto"];
@@ -3842,6 +3848,7 @@ export interface components {
             stacks?: number;
             /** Format: float */
             dps?: number;
+            nameKey?: string | null;
         };
         AdminActionResultDto: {
             success?: boolean;
@@ -4096,6 +4103,17 @@ export interface components {
             category?: string | null;
             hidden?: boolean;
             rewardText?: string | null;
+            rewardTextKey?: string | null;
+        };
+        CatalogActDto: {
+            id?: string | null;
+            /** Format: int32 */
+            order?: number;
+            title?: string | null;
+            titleKey?: string | null;
+            flavor?: string | null;
+            flavorKey?: string | null;
+            areaIds?: string[] | null;
         };
         CatalogCanonicalCurrencyDto: {
             id?: string | null;
@@ -4108,6 +4126,8 @@ export interface components {
             /** Format: int64 */
             subunitValue?: number;
             isPrimaryTradeUnit?: boolean;
+            nameKey?: string | null;
+            descriptionKey?: string | null;
         };
         CatalogComponentDto: {
             id?: string | null;
@@ -4115,6 +4135,8 @@ export interface components {
             applicableSlots?: string[] | null;
             description?: string | null;
             targetCoreSkillIds?: string[] | null;
+            nameKey?: string | null;
+            descriptionKey?: string | null;
         };
         CatalogCrucibleRecipeDto: {
             blueprintId?: string | null;
@@ -4145,6 +4167,8 @@ export interface components {
             /** Format: float */
             cooldownReductionPerRank?: number;
             convertedDamageType?: string | null;
+            nameKey?: string | null;
+            descriptionKey?: string | null;
         };
         CatalogLoreEntryDto: {
             id?: string | null;
@@ -4201,6 +4225,8 @@ export interface components {
             uiX?: number;
             /** Format: float */
             uiY?: number;
+            nameKey?: string | null;
+            descriptionKey?: string | null;
         };
         CatalogQuestDto: {
             id?: string | null;
@@ -4209,6 +4235,7 @@ export interface components {
             title?: string | null;
             giverNpcId?: string | null;
             turnInNpcId?: string | null;
+            titleKey?: string | null;
         };
         CatalogResponseDto: {
             schemaVersion?: string | null;
@@ -4228,6 +4255,7 @@ export interface components {
             monsters?: components["schemas"]["CatalogMonsterDto"][] | null;
             crucibleRecipes?: components["schemas"]["CatalogCrucibleRecipeDto"][] | null;
             contentHash?: string | null;
+            acts?: components["schemas"]["CatalogActDto"][] | null;
         };
         CatalogSkillDto: {
             id?: string | null;
@@ -4245,12 +4273,16 @@ export interface components {
             tags?: string[] | null;
             /** Format: int32 */
             requiredLevel?: number;
+            nameKey?: string | null;
+            descriptionKey?: string | null;
         };
         CatalogSupportDto: {
             id?: string | null;
             name?: string | null;
             requiredTags?: string[] | null;
             excludedTags?: string[] | null;
+            nameKey?: string | null;
+            descriptionKey?: string | null;
         };
         ChannelChatMessageDto: {
             /** Format: uuid */
@@ -4367,6 +4399,7 @@ export interface components {
             /** Format: int32 */
             matchedMaterials?: number;
             build?: components["schemas"]["InventoryAndBuildSnapshot"];
+            messageStructured?: components["schemas"]["StatusToastDto"];
         };
         CrucibleCraftRequest: {
             blueprintId?: string | null;
@@ -4581,6 +4614,8 @@ export interface components {
             totalSeconds?: number;
             /** Format: float */
             delaySeconds?: number;
+            messageKey?: string | null;
+            args?: components["schemas"]["StatusToastArgDto"][] | null;
         };
         GroundLootDto: {
             /** Format: uuid */
@@ -4600,6 +4635,7 @@ export interface components {
             requiredLevel?: number;
             attachedComponentId?: string | null;
             affixPreview?: string[] | null;
+            nameParts?: components["schemas"]["ItemNamePartsDto"];
         };
         HealthStatusDto: {
             status?: string | null;
@@ -4664,6 +4700,9 @@ export interface components {
             /** Format: uuid */
             activeFieldZoneId?: string | null;
             activeFieldInstances?: components["schemas"]["ActiveFieldInstanceDto"][] | null;
+            lastStatusToastStructured?: components["schemas"]["StatusToastDto"];
+            /** Format: int64 */
+            lastStatusToastSequence?: number;
             lastTownAreaId?: string | null;
             /** Format: int32 */
             vigor?: number;
@@ -4676,6 +4715,17 @@ export interface components {
                 [key: string]: number;
             } | null;
             familyMasteries?: components["schemas"]["FamilyMasteryDto"][] | null;
+        };
+        ItemNamePartsDto: {
+            baseNameKey?: string | null;
+            topPrefixNameKey?: string | null;
+            topSuffixNameKey?: string | null;
+            uniqueNameKey?: string | null;
+            uniqueFlavorKey?: string | null;
+            hasMiPrefix?: boolean;
+            miNameKey?: string | null;
+            miNameFallback?: string | null;
+            miFlavorKey?: string | null;
         };
         ItemSummaryDto: {
             /** Format: uuid */
@@ -4702,6 +4752,7 @@ export interface components {
             requiredLevel?: number;
             affixLines?: components["schemas"]["TooltipLineDto"][] | null;
             compareLines?: components["schemas"]["TooltipLineDto"][] | null;
+            nameParts?: components["schemas"]["ItemNamePartsDto"];
         };
         LocaleResponseDto: {
             locale?: string | null;
@@ -4730,6 +4781,8 @@ export interface components {
             isActivated?: boolean;
             isCorruptedShrine?: boolean;
             guardingWaveSpawned?: boolean;
+            displayNameKey?: string | null;
+            displayNameArgs?: components["schemas"]["StatusToastArgDto"][] | null;
             resourceCategory?: string | null;
             /** Format: int32 */
             resourceTier?: number;
@@ -4797,6 +4850,10 @@ export interface components {
             fieldZoneId?: string | null;
             /** Format: int32 */
             instanceTtlSeconds?: number | null;
+            questObjectiveKey?: string | null;
+            areaNameKey?: string | null;
+            activeMapModifierKeys?: string[] | null;
+            nextExitAreaNameKey?: string | null;
             exitPortalPositions?: {
                 [key: string]: components["schemas"]["Vec2Dto"];
             } | null;
@@ -4852,6 +4909,11 @@ export interface components {
             bossIsVulnerable?: boolean;
             bossIsEnraged?: boolean;
             rarity?: string | null;
+            /** Format: float */
+            telegraphRadiusMeters?: number;
+            telegraphSkillNameKey?: string | null;
+            nameKey?: string | null;
+            affixNameKeys?: string[] | null;
             telegraphShape?: string | null;
             telegraphOrigin?: components["schemas"]["Vec2Dto"];
             telegraphDirection?: components["schemas"]["Vec2Dto"];
@@ -4882,12 +4944,16 @@ export interface components {
             quickActionScreen?: string | null;
             spriteId?: string | null;
             lines?: components["schemas"]["NpcDialogueLine"][] | null;
+            nameKey?: string | null;
+            titleKey?: string | null;
+            factionKey?: string | null;
         };
         NpcDialogueLine: {
             id?: string | null;
             voiceCode?: string | null;
             text?: string | null;
             unlockCondition?: string | null;
+            textKey?: string | null;
         };
         /**
          * Format: int32
@@ -5072,6 +5138,7 @@ export interface components {
             requiredCount?: number;
             optional?: boolean;
             completed?: boolean;
+            descriptionKey?: string | null;
         };
         QuestSnapshotDto: {
             id?: string | null;
@@ -5088,6 +5155,8 @@ export interface components {
             rewardXp?: number;
             /** Format: int64 */
             rewardFlameDust?: number;
+            titleKey?: string | null;
+            summaryKey?: string | null;
         };
         RefreshRequest: {
             refreshToken?: string | null;
@@ -5139,6 +5208,7 @@ export interface components {
             resourceType?: string | null;
             targeting?: string | null;
             tags?: string[] | null;
+            skillNameKey?: string | null;
         };
         SpireEnterRequest: {
             advanceNext?: boolean;
@@ -5175,6 +5245,16 @@ export interface components {
         StatusMessageDto: {
             status?: string | null;
         };
+        StatusToastArgDto: {
+            value?: string | null;
+            key?: string | null;
+            itemNameParts?: components["schemas"]["ItemNamePartsDto"];
+            items?: components["schemas"]["StatusToastDto"][] | null;
+        };
+        StatusToastDto: {
+            messageKey?: string | null;
+            args?: components["schemas"]["StatusToastArgDto"][] | null;
+        };
         SwitchChannelRequest: {
             channelId?: string | null;
         };
@@ -5186,6 +5266,7 @@ export interface components {
             worldTick?: components["schemas"]["WorldTickSnapshot"];
             build?: components["schemas"]["InventoryAndBuildSnapshot"];
             recentChat?: components["schemas"]["ChannelChatMessageDto"][] | null;
+            messageStructured?: components["schemas"]["StatusToastDto"];
         };
         SystemAnnouncementRequest: {
             title?: string | null;
@@ -5206,6 +5287,8 @@ export interface components {
             scope?: string | null;
             rollRange?: string | null;
             isAugmented?: boolean;
+            messageKey?: string | null;
+            messageArgs?: components["schemas"]["StatusToastArgDto"][] | null;
         };
         TownPortalRequest: {
             returnToPrevious?: boolean;
@@ -5224,6 +5307,15 @@ export interface components {
             targetAreaId?: string | null;
             turnInNpcName?: string | null;
             objectiveSummary?: string | null;
+            titleKey?: string | null;
+            objectiveKey?: string | null;
+            /** Format: int32 */
+            objectiveCurrentCount?: number | null;
+            /** Format: int32 */
+            objectiveRequiredCount?: number | null;
+            isReadyToTurnIn?: boolean;
+            summaryKey?: string | null;
+            turnInNpcNameKey?: string | null;
         };
         UnequipSlotRequest: {
             slot?: string | null;
@@ -5265,6 +5357,12 @@ export interface components {
             anyCritical?: boolean;
             /** Format: int64 */
             sequence?: number;
+            /** Format: float */
+            rangeMeters?: number;
+            /** Format: float */
+            lineWidthMeters?: number;
+            /** Format: float */
+            coneAngleDegrees?: number;
         };
         WaypointRequest: {
             areaId?: string | null;
@@ -5303,6 +5401,9 @@ export interface components {
             audioVfxEvents?: components["schemas"]["AudioVfxEventDto"][] | null;
             spireFloor?: components["schemas"]["SpireFloorDto"];
             breakables?: components["schemas"]["MapBreakableDto"][] | null;
+            lastStatusToastStructured?: components["schemas"]["StatusToastDto"];
+            /** Format: int64 */
+            lastStatusToastSequence?: number;
         };
     };
     responses: never;

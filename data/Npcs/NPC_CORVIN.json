@@ -14,19 +14,25 @@
       "id": "CRV_1",
       "voiceCode": "V1",
       "text": "Do not close your shutter against the warm sky. The eastbound wagons have already left; sing louder, Rapt, until the last unbeliever is warm.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_corvin.line.crv_1"
     },
     {
       "id": "CRV_2",
       "voiceCode": "V1",
       "text": "I stood at the outer lamp and listened to nothing answering me — no, hold the stair, while the Hymn crosses the water.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_corvin.line.crv_2"
     },
     {
       "id": "CRV_3",
       "voiceCode": "V1",
       "text": "Break the brazier if you must — the ember-tithe wagons already cleared the eastern bend, and the Hymn carries farther than fire.",
-      "unlockCondition": "flag:B02_DEFEATED"
+      "unlockCondition": "flag:B02_DEFEATED",
+      "textKey": "loc.npc.npc_corvin.line.crv_3"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_corvin.name",
+  "titleKey": "loc.npc.npc_corvin.title",
+  "factionKey": "loc.faction.ashen_choir.name"
 }

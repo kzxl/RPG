@@ -26,8 +26,9 @@ import {
   type CameraState,
   type CanvasPalette,
 } from "../game/passiveTree/passiveTreeCanvasRenderer";
+import { getPassiveNodeDescription, getPassiveNodeName } from "../game/displayNames";
 import { playSfx } from "../game/soundEngine";
-import { t, type UiLang } from "../i18n/uiText";
+import { getServerLocaleRevision, t, type UiLang } from "../i18n/uiText";
 
 export interface PassiveTreeCanvasProps {
   nodes: PassiveNode[];
@@ -92,17 +93,28 @@ export function PassiveTreeCanvas({
     return counts;
   }, [allocatedSet, nodes]);
 
+  const localeRev = getServerLocaleRevision();
+  const localizedNodeLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of nodes) {
+      map.set(n.id, getPassiveNodeName(n, lang));
+    }
+    return map;
+  }, [nodes, lang, localeRev]);
+
   const matchingNodeIds = useMemo(() => {
     const hasFilter = searchQuery.trim().length > 0 || branchFilter !== "ALL";
     if (!hasFilter) return null;
     const set = new Set<string>();
     for (const n of nodes) {
-      if (matchesPassiveFilter(n, searchQuery, branchFilter)) {
+      const locName = localizedNodeLabels.get(n.id);
+      const locDesc = getPassiveNodeDescription(n, lang);
+      if (matchesPassiveFilter(n, searchQuery, branchFilter, locName, locDesc)) {
         set.add(n.id);
       }
     }
     return set;
-  }, [branchFilter, nodes, searchQuery]);
+  }, [branchFilter, lang, localizedNodeLabels, nodes, searchQuery]);
 
   const activePathNodeId = hoveredId ?? selectedId;
   const prereqChain = useMemo(() => {
@@ -173,6 +185,8 @@ export function PassiveTreeCanvas({
     refundPreviewIds,
     matchingNodeIds,
     branchFilter,
+    lang,
+    localizedNodeLabels,
   });
   stateRef.current = {
     layout,
@@ -184,6 +198,8 @@ export function PassiveTreeCanvas({
     refundPreviewIds,
     matchingNodeIds,
     branchFilter,
+    lang,
+    localizedNodeLabels,
   };
 
   // Detect newly allocated nodes to spawn celebratory starburst VFX
@@ -407,6 +423,8 @@ export function PassiveTreeCanvas({
         palette: paletteRef.current ?? resolveCanvasPalette(stageRef.current),
         vfx: vfxRef.current,
         reducedMotion: reducedMotionRef.current,
+        lang: s.lang,
+        nodeLabels: s.localizedNodeLabels,
       });
 
       rafId = requestAnimationFrame(frame);
@@ -628,7 +646,7 @@ export function PassiveTreeCanvas({
     const lvPts = characterLevel ? Math.min(40, Math.max(1, Math.ceil(characterLevel / 2))) : null;
     const bonusPts = lvPts !== null ? Math.max(0, total - lvPts) : null;
     if (lvPts !== null && bonusPts !== null) {
-      return `${t(lang, "passiveBudgetBreakdown")}: Lv.${characterLevel} (${lvPts}/40) + Bonus (${bonusPts}/20) = ${total}/60`;
+      return `${t(lang, "passiveBudgetBreakdown")}: Lv.${characterLevel} (${lvPts}/40) + ${t(lang, "bonusPointsLabel")} (${bonusPts}/20) = ${total}/60`;
     }
     return `${t(lang, "passiveBudgetBreakdown")}: ${total}/60`;
   }, [allocatedIds.length, characterLevel, lang, totalPointsEarned, unspentPoints]);
@@ -671,7 +689,7 @@ export function PassiveTreeCanvas({
           <button
             className="btn btn-icon btn-sm"
             type="button"
-            aria-label="Zoom out"
+            aria-label={t(lang, "zoomOut")}
             onClick={() => zoomBy(-0.18)}
           >
             <Minus size={12} aria-hidden="true" />
@@ -680,7 +698,7 @@ export function PassiveTreeCanvas({
           <button
             className="btn btn-icon btn-sm"
             type="button"
-            aria-label="Zoom in"
+            aria-label={t(lang, "zoomIn")}
             onClick={() => zoomBy(0.18)}
           >
             <Plus size={12} aria-hidden="true" />
@@ -813,12 +831,12 @@ export function PassiveTreeCanvas({
             aria-hidden="true"
           >
             <div className="passive-tip-head">
-              <strong className="passive-tip-title">{hoveredLayout.node.name}</strong>
+              <strong className="passive-tip-title">{getPassiveNodeName(hoveredLayout.node, lang)}</strong>
               <span className={`char-status-pill ${hoveredLayout.tier === "keystone" ? "keystone" : ""}`}>
                 {tierLabel(hoveredLayout.tier)}
               </span>
             </div>
-            <div className="passive-tip-desc">{hoveredLayout.node.description}</div>
+            <div className="passive-tip-desc">{getPassiveNodeDescription(hoveredLayout.node, lang)}</div>
             <div className="passive-tip-foot">
               <span className="badge">{branchLabel(hoveredLayout.node.branch)}</span>
               {hoveredStatus === "allocated" ? (
@@ -843,7 +861,7 @@ export function PassiveTreeCanvas({
           <>
             <div className="drawer-section-head">
               <div className="inline-icon-row wrap">
-                <strong>{selectedNode.name}</strong>
+                <strong>{getPassiveNodeName(selectedNode, lang)}</strong>
                 <span className={`char-status-pill ${selectedLayout.tier === "keystone" ? "keystone" : ""}`}>
                   {selectedLayout.tier === "keystone" && <Sparkles size={11} aria-hidden="true" />}
                   {tierLabel(selectedLayout.tier)}
@@ -852,7 +870,7 @@ export function PassiveTreeCanvas({
               <span className="badge">{branchLabel(selectedNode.branch)}</span>
             </div>
 
-            <div className="muted small-label">{selectedNode.description}</div>
+            <div className="muted small-label">{getPassiveNodeDescription(selectedNode, lang)}</div>
 
             <div className="drawer-section-head">
               <div className="inline-icon-row wrap">

@@ -19,7 +19,7 @@ public static class AuthEndpoints
             var res = await auth.RegisterAsync(req, ct);
             return res.Success
                 ? Results.Created($"/api/v1/auth/me", res.Response)
-                : Results.Problem(title: "Registration failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Registration failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces<AuthResponse>(201)
         .ProducesProblem(400)
@@ -33,7 +33,7 @@ public static class AuthEndpoints
             var res = await auth.LoginAsync(req, ct);
             return res.Success
                 ? Results.Ok(res.Response)
-                : Results.Problem(title: "Authentication failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Authentication failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces<AuthResponse>(200)
         .ProducesProblem(400)
@@ -47,7 +47,7 @@ public static class AuthEndpoints
             var res = await auth.RefreshAsync(req.RefreshToken, ct);
             return res.Success
                 ? Results.Ok(res.Response)
-                : Results.Problem(title: "Token refresh failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Token refresh failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces<AuthResponse>(200)
         .ProducesProblem(400)

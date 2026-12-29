@@ -4,11 +4,19 @@ import {
   Sparkles,
   Swords,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { InventoryAndBuildSnapshot, PlayerTickDto, SkillSlotDto } from "../../api/types";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CatalogResponse, InventoryAndBuildSnapshot, PlayerTickDto, SkillSlotDto } from "../../api/types";
 import { getImageUrlForAsset, getSupportUrl } from "../../game/assetLoader";
+import {
+  getDamageTypeLabel,
+  getResourceTypeLabel,
+  getSkillDescription,
+  getSkillDisplayName,
+  getSkillSlotDisplayName,
+  getSupportDisplayName,
+} from "../../game/displayNames";
 import { formatKeybindLabel, updateGameSettings, type GameSettings, type RmbSkillSlot } from "../../game/gameSettings";
-import { t, type UiLang } from "../../i18n/uiText";
+import { formatTemplate, t, tServer, type UiLang } from "../../i18n/uiText";
 import type { ContextMenuState } from "../ContextMenu";
 import {
   CogRuneIcon,
@@ -28,6 +36,7 @@ interface Props {
   areaId: string;
   player: PlayerTickDto;
   build: InventoryAndBuildSnapshot;
+  catalog?: CatalogResponse | null;
   settings: GameSettings;
   drawer: DrawerKind;
   inventoryOpen?: boolean;
@@ -48,6 +57,7 @@ export function HudActionBar({
   areaId,
   player: p,
   build,
+  catalog,
   settings,
   drawer,
   inventoryOpen = false,
@@ -214,12 +224,45 @@ export function HudActionBar({
   const manaMaxCd = Math.max(0.1, manaFlask?.maxCooldownSeconds ?? 8);
 
   const inHub = areaId === "AR04";
+  const actionBarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = actionBarRef.current;
+    const root = bar?.closest<HTMLElement>(".game-root");
+    if (!bar || !root) return;
+    const measure = () => {
+      const barRect = bar.getBoundingClientRect();
+      const clearance = Math.ceil(root.getBoundingClientRect().bottom - barRect.top + 12);
+      root.style.setProperty("--hud-clearance", `${clearance}px`);
+      if (barRect.width > 0) {
+        root.style.setProperty("--hud-half-width", `${Math.ceil(barRect.width / 2)}px`);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    observer.observe(root);
+    window.addEventListener("resize", measure);
+    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
+  }, [settings.hudScale]);
+
   const hasReturnPortal = Boolean(p.townReturnAreaId ?? build.townReturnAreaId);
   const portalLabel = inHub && hasReturnPortal ? t(lang, "returnPortal") : t(lang, "townPortal");
   const portalDisabled = inHub && !hasReturnPortal;
+  const activeCast = p.activeCast;
+  const activeCastRatio = activeCast
+    ? Math.max(0, Math.min(1, activeCast.elapsedSeconds / Math.max(0.01, activeCast.totalSeconds)))
+    : null;
+  const activeCastName = activeCast
+    ? (activeCast.skillNameKey
+        ? tServer(lang, activeCast.skillNameKey, activeCast.skillName)
+        : getSkillDisplayName(activeCast.skillId, catalog, lang, activeCast.skillName))
+    : null;
+  const hoveredSkillName = hoveredSlot ? getSkillSlotDisplayName(hoveredSlot, lang, catalog) : null;
+  const hoveredSkillDesc = hoveredSlot ? getSkillDescription(hoveredSlot.skillId, catalog, lang) : "";
 
   return (
     <div
+      ref={actionBarRef}
       className="hud-bottom"
       style={
         settings.hudScale !== 1
@@ -236,8 +279,14 @@ export function HudActionBar({
         }
         aria-label={
           p.maxEnergyShield > 0
-            ? `Health ${Math.ceil(p.health)} of ${Math.ceil(p.maxHealth)}, Energy Shield ${Math.ceil(p.energyShield)} of ${Math.ceil(p.maxEnergyShield)}`
-            : `Health ${Math.ceil(p.health)} of ${Math.ceil(p.maxHealth)}`
+            ? formatTemplate(
+                t(lang, "healthEsGlobeAria"),
+                String(Math.ceil(p.health)),
+                String(Math.ceil(p.maxHealth)),
+                String(Math.ceil(p.energyShield)),
+                String(Math.ceil(p.maxEnergyShield))
+              )
+            : formatTemplate(t(lang, "healthGlobeAria"), String(Math.ceil(p.health)), String(Math.ceil(p.maxHealth)))
         }
       >
         <span className="globe-cavity">
@@ -295,14 +344,23 @@ export function HudActionBar({
       </div>
 
       <div className="panel-ornate hud-center-deck">
-        {hoveredSlot && (
+        {activeCast && activeCastRatio !== null && activeCastName && (
+          <div className="player-cast-bar" role="status" aria-live="polite">
+            <span className="player-cast-fill" style={{ transform: `scaleX(${activeCastRatio})` }} />
+            <span className="player-cast-label">
+              {t(lang, "castingLabel")}: {activeCastName}
+            </span>
+          </div>
+        )}
+        {hoveredSlot && hoveredSkillName && (
           <div className="skill-hover-tooltip panel" role="tooltip">
             <div className="skill-hover-head">
-              <strong>{hoveredSlot.skillName}</strong>
-              <span className="badge">{hoveredSlot.damageType}</span>
+              <strong>{hoveredSkillName}</strong>
+              <span className="badge">{getDamageTypeLabel(hoveredSlot.damageType, lang)}</span>
             </div>
+            {hoveredSkillDesc && <div className="skill-hover-desc">{hoveredSkillDesc}</div>}
             <div className="skill-hover-stats tabular">
-              <span>{t(lang, "costLabel")}: {Math.ceil(hoveredSlot.manaCost)} {hoveredSlot.resourceType ?? "Mana"}</span>
+              <span>{t(lang, "costLabel")}: {Math.ceil(hoveredSlot.manaCost)} {getResourceTypeLabel(hoveredSlot.resourceType ?? "Mana", lang)}</span>
               <span>{t(lang, "cooldownLabel")}: {hoveredSlot.cooldownSeconds.toFixed(1)}s</span>
               <span>DPS: {Math.round(hoveredSlot.estimatedDps)}</span>
               {hoveredSlot.rangeMeters ? <span>{t(lang, "rangeLabel")}: {hoveredSlot.rangeMeters.toFixed(1)}m</span> : null}
@@ -310,18 +368,21 @@ export function HudActionBar({
             </div>
             {hoveredSlot.supportIds.length > 0 && (
               <div className="skill-hover-supports">
-                {hoveredSlot.supportIds.map((supId) => (
-                  <span key={supId} className="skill-hover-sup-chip">
-                    <img src={getSupportUrl(supId)} alt={supId} className="support-mini-icon" />
-                    {supId}
-                  </span>
-                ))}
+                {hoveredSlot.supportIds.map((supId) => {
+                  const supName = getSupportDisplayName(supId, catalog, lang);
+                  return (
+                    <span key={supId} className="skill-hover-sup-chip">
+                      <img src={getSupportUrl(supId)} alt={supName} className="support-mini-icon" />
+                      {supName}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
         )}
 
-        <nav className="hud-micro-menu" aria-label="Game menu">
+        <nav className="hud-micro-menu" aria-label={t(lang, "gameMenuAria")}>
           <div className="hud-micro-group">
             <button
               type="button"
@@ -437,6 +498,7 @@ export function HudActionBar({
               const isManaCost = !slot.resourceType || slot.resourceType === "Mana";
               const outOfMana = isManaCost && p.mana < slot.manaCost;
               const sweepCirc = 2 * Math.PI * 18;
+              const slotSkillName = getSkillSlotDisplayName(slot, lang, catalog);
 
               return (
                 <button
@@ -445,7 +507,7 @@ export function HudActionBar({
                   className={`skill-slot ${outOfMana ? "oom" : ""} ${isRmb ? "rmb-bound" : ""}`}
                   data-state={cd > 0.05 ? "cooldown" : outOfMana ? "no-resource" : "ready"}
                   style={{ "--cooldown-progress": String(cdPct) } as React.CSSProperties}
-                  aria-label={slot.skillName}
+                  aria-label={slotSkillName}
                   onMouseEnter={() => {
                     setHoveredSlot(slot);
                     onHoverSkillRange(slot.skillId);
@@ -460,7 +522,7 @@ export function HudActionBar({
                     onOpenContextMenu({
                       x: e.clientX,
                       y: e.clientY,
-                      title: slot.skillName,
+                      title: slotSkillName,
                       entries: [
                         {
                           kind: "action",
@@ -495,9 +557,9 @@ export function HudActionBar({
                     });
                   }}
                 >
-                  <img src={getImageUrlForAsset("skill", slot.skillId)} alt={slot.skillName} />
+                  <img src={getImageUrlForAsset("skill", slot.skillId)} alt={slotSkillName} />
                   <span className="skill-hotkey">{slotKeyLabel}</span>
-                  {isRmb && <span className="skill-rmb-tag">RMB</span>}
+                  {isRmb && <span className="skill-rmb-tag">{t(lang, "rmbShort")}</span>}
                   {outOfMana && <span className="skill-mana-tag tabular">{Math.ceil(slot.manaCost)}</span>}
                   {slot.supportIds.length > 0 && (
                     <div className="skill-support-strip">
@@ -612,7 +674,7 @@ export function HudActionBar({
       <div
         className="resource-globe mana-globe"
         title={`MP ${Math.ceil(p.mana)}/${Math.ceil(p.maxMana)}`}
-        aria-label={`Mana ${Math.ceil(p.mana)} of ${Math.ceil(p.maxMana)}`}
+        aria-label={formatTemplate(t(lang, "manaGlobeAria"), String(Math.ceil(p.mana)), String(Math.ceil(p.maxMana)))}
       >
         <span className="globe-cavity">
           <span

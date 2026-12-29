@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Flame, FlaskConical, Hammer, Lock, Sparkles, Trash2, Unlock, X } from "lucide-react";
-import { api, ApiError } from "../api/client";
+import { api } from "../api/client";
 import type {
   CatalogCrucibleRecipeDto,
   CatalogResponse,
@@ -9,9 +9,18 @@ import type {
   MaterialMasteryDto,
 } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
+import {
+  getComponentDescription,
+  getComponentDisplayName,
+  getCrucibleOutcomeLabel,
+  getGatheringProfessionLabel,
+  getMaterialDisplayName,
+  getWorldRecipeCategoryLabel,
+  getWorldRecipeDisplayName,
+} from "../game/displayNames";
 import { ELIXIR_UI_META, WORLD_RECIPES } from "../game/worldPillar";
 import { useDialogA11y } from "../hooks/useDialogA11y";
-import { t, type UiLang } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, t, type UiLang } from "../i18n/uiText";
 
 interface Props {
   instanceId: string;
@@ -31,19 +40,11 @@ const MATERIAL_IDS = [
   { id: "MAT_VOIDESSENCE", family: "VoidEssence" },
 ] as const;
 
-const MATERIAL_LABELS: Record<string, Record<UiLang, string>> = {
-  MAT_IRONSHARD: { en: "Iron Shard", vi: "Mảnh Sắt" },
-  MAT_ASHHIDE: { en: "Ash Hide", vi: "Da Tro" },
-  MAT_FALLGLASSDUST: { en: "Fallglass Dust", vi: "Bụi Thủy Tinh Tro" },
-  MAT_VOIDESSENCE: { en: "Void Essence", vi: "Tinh Chất Hư Không" },
-  MAT_ASH_SLAG: { en: "Ash Slag", vi: "Xỉ Tro" },
-};
-
-const FAMILY_LABELS: Record<string, Record<UiLang, string>> = {
-  IronShard: { en: "Iron Shard", vi: "Mảnh Sắt" },
-  AshHide: { en: "Ash Hide", vi: "Da Tro" },
-  FallglassDust: { en: "Fallglass Dust", vi: "Bụi Thủy Tinh Tro" },
-  VoidEssence: { en: "Void Essence", vi: "Tinh Chất Hư Không" },
+const FAMILY_TO_MATERIAL_ID: Record<string, string> = {
+  IronShard: "MAT_IRONSHARD",
+  AshHide: "MAT_ASHHIDE",
+  FallglassDust: "MAT_FALLGLASSDUST",
+  VoidEssence: "MAT_VOIDESSENCE",
 };
 
 /** Human-readable fallback for unknown material ids: `MAT_STORM_GLASS` -> `Storm Glass`. */
@@ -58,11 +59,14 @@ export function humanizeMaterialId(id: string): string {
 }
 
 function matLabel(id: string, lang: UiLang): string {
-  return MATERIAL_LABELS[id]?.[lang] ?? humanizeMaterialId(id);
+  const localized = getMaterialDisplayName(id, lang);
+  return localized === id ? humanizeMaterialId(id) : localized;
 }
 
 function familyLabel(family: string, lang: UiLang): string {
-  return FAMILY_LABELS[family]?.[lang] ?? family.replace(/([a-z])([A-Z])/g, "$1 $2");
+  const matId = FAMILY_TO_MATERIAL_ID[family];
+  if (matId) return matLabel(matId, lang);
+  return family.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
 const KNOWN_MATERIAL_ORDER: readonly string[] = MATERIAL_IDS.map((m) => m.id);
@@ -151,7 +155,6 @@ export function CrucibleDrawer({
   const mastery = build.materialMastery ?? [];
   const unlocked = new Set(build.unlockedBlueprintIds ?? []);
   const recipes = catalog?.crucibleRecipes ?? [];
-  const compMap = new Map((catalog?.components ?? []).map((c) => [c.id, c]));
   const materialIds = deriveCrucibleMaterials(recipes, stash);
   const masteryFamilies = deriveMasteryFamilies(recipes, mastery);
   const familyStash = (family: string): number => {
@@ -186,9 +189,9 @@ export function CrucibleDrawer({
       const res = await api.experimentCrucible(instanceId, slots);
       setOutcome(res);
       setSlots([]);
-      onBuildUpdated(res.build, res.message);
+      onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t(lang, "crucibleFailed"));
+      setError(formatApiError(lang, err, "crucibleFailed"));
     } finally {
       setBusy(false);
     }
@@ -200,9 +203,9 @@ export function CrucibleDrawer({
     setError(null);
     try {
       const res = await api.craftCrucibleBlueprint(instanceId, blueprintId);
-      onBuildUpdated(res.build, res.message);
+      onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t(lang, "crucibleFailed"));
+      setError(formatApiError(lang, err, "crucibleFailed"));
     } finally {
       setBusy(false);
     }
@@ -334,8 +337,8 @@ export function CrucibleDrawer({
 
             {outcome && (
               <div className={`crucible-outcome-box outcome-${outcome.outcome.toLowerCase()}`}>
-                <strong className="small-label">{outcome.outcome}</strong>
-                <span className="small-label">{outcome.message}</span>
+                <strong className="small-label">{getCrucibleOutcomeLabel(outcome.outcome, lang)}</strong>
+                <span className="small-label">{formatStatusToast(lang, outcome.messageStructured, outcome.message)}</span>
                 {outcome.matchedMaterials > 0 && (
                   <span className="tiny-label tabular muted">
                     {t(lang, "matchedLabel")}: {outcome.matchedMaterials}
@@ -352,7 +355,8 @@ export function CrucibleDrawer({
             <div className="crucible-recipe-grid">
               {recipes.map((recipe) => {
                 const isUnlocked = unlocked.has(recipe.blueprintId);
-                const comp = compMap.get(recipe.resultComponentId);
+                const compName = getComponentDisplayName(recipe.resultComponentId, catalog, lang);
+                const compDesc = getComponentDescription(recipe.resultComponentId, catalog, lang);
                 const reqMap = recipe.requiredMaterials.reduce<Record<string, number>>((acc, id) => {
                   acc[id] = (acc[id] ?? 0) + 1;
                   return acc;
@@ -367,14 +371,14 @@ export function CrucibleDrawer({
                         <img
                           className="item-icon"
                           src={getImageUrlForAsset("component", recipe.resultComponentId)}
-                          alt={comp?.name ?? recipe.resultComponentId}
+                          alt={compName}
                         />
                         <div>
-                          <div className="slot-item-name">
-                            {isUnlocked ? (comp?.name ?? recipe.resultComponentId) : t(lang, "lockedBlueprint")}
+                          <div className="slot-item-name" title={isUnlocked ? compName : undefined}>
+                            {isUnlocked ? compName : t(lang, "lockedBlueprint")}
                           </div>
                           <div className="tiny-label muted tabular">
-                            {recipe.blueprintId} · {t(lang, "rankReq")} R{recipe.requiredMasteryRank}
+                            {t(lang, "rankReq")} R{recipe.requiredMasteryRank}
                           </div>
                         </div>
                       </div>
@@ -383,6 +387,7 @@ export function CrucibleDrawer({
 
                     {isUnlocked ? (
                       <>
+                        {compDesc && <div className="tiny-label muted">{compDesc}</div>}
                         <div className="crucible-req-row">
                           {Object.entries(reqMap).map(([id, need]) => {
                             const have = stash[id] ?? 0;
@@ -396,8 +401,8 @@ export function CrucibleDrawer({
                         <div className="crucible-preview-strip">
                           <strong>{t(lang, "forgePreview")}</strong>
                           {Object.entries(reqMap).map(([id, need]) => <span key={id} className="badge tabular">{t(lang, "forgeCost")}: {matLabel(id, lang)} {need} · {t(lang, "forgeOwned")}: {stash[id] ?? 0}</span>)}
-                          <span className="tiny-label">{t(lang, "forgeTarget")}: {comp?.name ?? recipe.resultComponentId}</span>
-                          <span className="tiny-label">{t(lang, "forgeOutcome")}: {comp?.name ?? recipe.resultComponentId}</span>
+                          <span className="tiny-label">{t(lang, "forgeTarget")}: {compName}</span>
+                          <span className="tiny-label">{t(lang, "forgeOutcome")}: {compName}</span>
                           {!canAfford && <span className="danger-text">{t(lang, "forgeInsufficient")}</span>}
                           {!rankOk && <span className="danger-text">{t(lang, "forgeMasteryRequired")}</span>}
                         </div>
@@ -433,16 +438,16 @@ export function CrucibleDrawer({
             <div className="drawer-section-head">
               <div className="field-label no-margin inline-icon-row">
                 <FlaskConical size={14} />
-                {lang === "vi" ? "Lò Nung & Giả Kim (Phân hệ Thế giới)" : "Smelting & Alchemy (World Economy)"}
+                {t(lang, "smeltingAlchemyTitle")}
               </div>
               <span className="badge tabular">
-                {lang === "vi" ? "Hoạt lực" : "Vigor"}: {build.vigor ?? 200}/{build.maxVigor ?? 200}
+                {t(lang, "vigorLabel")}: {build.vigor ?? 200}/{build.maxVigor ?? 200}
               </span>
             </div>
 
             <div className="crucible-req-row">
               {Object.entries(build.gatheringMastery ?? { Mining: 0, Herbalism: 0, RelicSalvaging: 0 }).map(([prof, rank]) => (
-                <span key={prof} className="badge tabular">{prof} R{rank}</span>
+                <span key={prof} className="badge tabular">{getGatheringProfessionLabel(prof, lang)} R{rank}</span>
               ))}
             </div>
 
@@ -451,8 +456,8 @@ export function CrucibleDrawer({
                 const canAfford = Object.entries(rec.inputs).every(([id, need]) => (stash[id] ?? 0) >= need);
                 return (
                   <div key={rec.recipeId} className="node-card crucible-recipe-card">
-                    <div className="slot-item-name">{rec.name}</div>
-                    <div className="tiny-label muted tabular">{rec.category} · {rec.dustCost} Dust</div>
+                    <div className="slot-item-name">{getWorldRecipeDisplayName(rec.recipeId, rec.name, lang)}</div>
+                    <div className="tiny-label muted tabular">{getWorldRecipeCategoryLabel(rec.category, lang)} · {rec.dustCost} {t(lang, "dustLabel")}</div>
                     <div className="crucible-req-row">
                       {Object.entries(rec.inputs).map(([id, need]) => {
                         const have = stash[id] ?? 0;
@@ -471,8 +476,8 @@ export function CrucibleDrawer({
                         setBusy(true);
                         setError(null);
                         void api.craftWorldRecipe(instanceId, rec.recipeId)
-                          .then((res) => { if (res.build) onBuildUpdated(res.build, res.message); })
-                          .catch((err) => setError(err instanceof ApiError ? err.message : "Craft failed."))
+                          .then((res) => { if (res.build) onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message)); })
+                          .catch((err) => setError(formatApiError(lang, err, "crucibleFailed")))
                           .finally(() => setBusy(false));
                       }}
                     >
@@ -489,10 +494,10 @@ export function CrucibleDrawer({
                 const activeSec = build.activeElixirs?.[elx.id] ?? 0;
                 return (
                   <div key={elx.id} className="node-card crucible-recipe-card">
-                    <div className="slot-item-name">{elx.name}</div>
+                    <div className="slot-item-name">{matLabel(elx.id, lang)}</div>
                     <div className="tiny-label muted">{lang === "vi" ? elx.summaryVi : elx.summaryEn}</div>
                     <div className="drawer-section-head">
-                      <span className="badge tabular">{lang === "vi" ? "Kho" : "Owned"}: {owned}</span>
+                      <span className="badge tabular">{t(lang, "ownedLabel")}: {owned}</span>
                       {activeSec > 0 && <span className="badge badge-warn tabular">{Math.ceil(activeSec)}s</span>}
                     </div>
                     <button
@@ -503,12 +508,12 @@ export function CrucibleDrawer({
                         setBusy(true);
                         setError(null);
                         void api.useElixir(instanceId, elx.id)
-                          .then((res) => { if (res.build) onBuildUpdated(res.build, res.message); })
-                          .catch((err) => setError(err instanceof ApiError ? err.message : "Activation failed."))
+                          .then((res) => { if (res.build) onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message)); })
+                          .catch((err) => setError(formatApiError(lang, err, "crucibleFailed")))
                           .finally(() => setBusy(false));
                       }}
                     >
-                      <FlaskConical size={13} /> {lang === "vi" ? "Uống" : "Drink"}
+                      <FlaskConical size={13} /> {t(lang, "drinkAction")}
                     </button>
                   </div>
                 );

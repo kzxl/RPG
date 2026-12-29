@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, Gamepad2, Globe, Monitor, Play, RotateCcw, Sliders, Volume2, VolumeX, X } from "lucide-react";
 import {
   applyQualityPreset,
+  CAMERA_ZOOM_MIN,
+  CAMERA_ZOOM_MAX,
   formatKeybindLabel,
   getGameSettings,
   resetGameSettings,
@@ -26,7 +28,7 @@ import {
 } from "../game/gameSettings";
 import { getSoundSettings, playSfx, setAmbienceVolume, setMusicVolume, setSoundMuted, setSoundVolume } from "../game/soundEngine";
 import { useDialogA11y } from "../hooks/useDialogA11y";
-import { setSavedLang, t, type UiLang, type UiTextKey } from "../i18n/uiText";
+import { formatTemplate, setSavedLang, t, type UiLang, type UiTextKey } from "../i18n/uiText";
 import { ConfirmModal } from "./hud/ConfirmModal";
 
 type SettingsTab = "graphics" | "camera" | "interface" | "controls" | "audio";
@@ -261,7 +263,7 @@ export function SettingsDrawer({ lang, onLangChange, onClose }: Props) {
                 <span className="muted small-label">{t(lang, "cameraHeight")}</span>
                 <span className="tabular settings-val">{settings.cameraZoom.toFixed(2)}x</span>
               </div>
-              <input type="range" min={0.7} max={1.45} step={0.05} value={settings.cameraZoom} aria-label={t(lang, "cameraHeight")} onChange={(e) => patch({ cameraZoom: Number(e.target.value) })} className="settings-range" />
+              <input type="range" min={CAMERA_ZOOM_MIN} max={CAMERA_ZOOM_MAX} step={0.05} value={settings.cameraZoom} aria-label={t(lang, "cameraHeight")} onChange={(e) => patch({ cameraZoom: Number(e.target.value) })} className="settings-range" />
               <label className="settings-row checkbox-row">
                 <span>{t(lang, "lockZoom")}</span>
                 <input type="checkbox" checked={settings.lockCameraZoom} onChange={(e) => patch({ lockCameraZoom: e.target.checked })} className="accent-check" />
@@ -374,7 +376,7 @@ export function SettingsDrawer({ lang, onLangChange, onClose }: Props) {
                   <span className="muted tiny-label">{t(lang, "rmbSkill")}</span>
                   <select className="input" aria-label={t(lang, "rmbSkill")} value={String(settings.rmbSkillSlot)} onChange={(e) => patch({ rmbSkillSlot: Number(e.target.value) as RmbSkillSlot })}>
                     {[1, 2, 3, 4, 5, 6, 7, 8].map((slotNum) => (
-                      <option key={slotNum} value={String(slotNum)}>Slot {slotNum}</option>
+                      <option key={slotNum} value={String(slotNum)}>{formatTemplate(t(lang, "skillSlotLabel"), String(slotNum))}</option>
                     ))}
                   </select>
                 </label>
@@ -391,7 +393,7 @@ export function SettingsDrawer({ lang, onLangChange, onClose }: Props) {
                       <button
                         type="button"
                         className={`keybind-btn ${isListening ? "listening" : ""}`}
-                        aria-label={`Bind ${label}`}
+                        aria-label={formatTemplate(t(lang, "bindKeyAria"), label)}
                         onClick={() => {
                           setBindNotice(null);
                           setListeningKey(isListening ? null : row.key);

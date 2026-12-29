@@ -1,6 +1,6 @@
 {
   "id": "NPC_ILVARA_LECTERN",
-  "name": "Ilvara\u0027s Marginalia",
+  "name": "Ilvara's Marginalia",
   "title": "Torn Synod Folio",
   "faction": "Argent Synod",
   "areaId": "AR02",
@@ -14,13 +14,18 @@
       "id": "ILV_1",
       "voiceCode": "V4",
       "text": "The lower boundary no longer answers the plumb. The Deep leans beneath the bone-house, and twice the figures tell me the ridge must fuse.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_ilvara_lectern.line.ilv_1"
     },
     {
       "id": "ILV_2",
       "voiceCode": "V4",
-      "text": "Tell the motherhouse across the water that the binding holds only while the bearer forgets he has a choice, and if the shard ever leaves his chest\u2014",
-      "unlockCondition": null
+      "text": "Tell the motherhouse across the water that the binding holds only while the bearer forgets he has a choice, and if the shard ever leaves his chest—",
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_ilvara_lectern.line.ilv_2"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_ilvara_lectern.name",
+  "titleKey": "loc.npc.npc_ilvara_lectern.title",
+  "factionKey": "loc.faction.argent_synod.name"
 }

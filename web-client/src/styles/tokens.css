@@ -87,6 +87,9 @@
   --z-local-badge: 6;
   --shadow-panel: 0 4px 16px rgba(0, 0, 0, 0.55);
   --surface-measure-max: 1180px;
+  --hud-scale: 1;
+  --hud-clearance: calc(24px + 124px * var(--hud-scale));
+  --hud-half-width: calc(405px * var(--hud-scale));
   --drawer-max-h-720: calc(100vh - 96px);
 
   /* Motion */
@@ -157,6 +160,19 @@
   --grad-astral-bg: radial-gradient(ellipse at center, #1b1720 0%, #100e13 55%, #09080a 100%);
   --grad-loading-track: linear-gradient(180deg, #0b0908 0%, #17120e 100%);
   --grad-loading-fill: linear-gradient(90deg, #6e4d1c 0%, #c8a24f 45%, #f3df96 78%, #c8a24f 100%);
+  --grad-lobby-glass: linear-gradient(180deg, rgba(24, 19, 15, 0.72) 0%, rgba(13, 10, 8, 0.84) 100%);
+  --grad-lobby-fog: linear-gradient(90deg, rgba(16, 12, 9, 0) 0%, rgba(196, 156, 102, 0.14) 24%, rgba(232, 195, 106, 0.08) 52%, rgba(16, 12, 9, 0) 100%);
+  --grad-lobby-fire: radial-gradient(ellipse at 50% 50%, rgba(255, 168, 72, 0.34) 0%, rgba(235, 125, 41, 0.18) 34%, rgba(200, 120, 42, 0.06) 58%, rgba(10, 9, 8, 0) 76%);
+  --grad-lobby-plate: radial-gradient(ellipse at 50% 56%, rgba(10, 9, 8, 0.62) 0%, rgba(10, 9, 8, 0.32) 60%, rgba(10, 9, 8, 0) 100%);
+  --grad-auth-title-plate: radial-gradient(ellipse at 50% 50%, rgba(10, 9, 8, 0.56) 0%, rgba(10, 9, 8, 0.24) 56%, rgba(10, 9, 8, 0) 100%);
+  --grad-lobby-shadow: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.44) 55%, rgba(0, 0, 0, 0) 100%);
+  --grad-atlas-scrim: linear-gradient(180deg, rgba(10, 9, 8, 0.05) 0%, rgba(10, 9, 8, 0.45) 54%, rgba(10, 9, 8, 0.94) 100%);
+  --grad-atlas-backdrop-scrim: radial-gradient(ellipse at center, rgba(10, 9, 8, 0.18) 0%, rgba(10, 9, 8, 0.42) 64%, rgba(10, 9, 8, 0.68) 100%);
+  --grad-atlas-label-strip: linear-gradient(90deg, rgba(10, 9, 8, 0) 0%, rgba(10, 9, 8, 0.74) 14%, rgba(10, 9, 8, 0.78) 86%, rgba(10, 9, 8, 0) 100%);
+  --grad-atlas-place-glow: radial-gradient(ellipse at 50% 54%, rgba(243, 212, 134, 0.36) 0%, rgba(235, 162, 74, 0.16) 48%, rgba(235, 162, 74, 0) 76%);
+  --grad-atlas-locked-veil: radial-gradient(ellipse at 50% 50%, rgba(10, 18, 28, 0.58) 0%, rgba(12, 22, 34, 0.36) 54%, rgba(10, 18, 28, 0) 80%);
+  --text-shadow-map: 0 1px 2px #000000, 0 0 6px #000000, 0 2px 10px rgba(0, 0, 0, 0.95);
+  --glow-teal: 0 0 14px rgba(46, 176, 138, 0.55);
 
   /* Canonical z-index layer scale */
   --z-vignette: 3;

@@ -155,7 +155,10 @@ public sealed partial class GameSessionController
             }
         }
         monster.Combatant.RecomputeStats(preserveRatios: true);
-        LastStatusToast = $"Rare Pack: {result.Pack.NameKey}";
+        string packName = Rpg.Core.Common.Loc.Key(result.Pack.NameKey);
+        SetStatusToast(
+            $"Rare Pack: {packName}",
+            new Rpg.Application.Contracts.StatusToastDto("toast.combat.rare_pack", [new(packName, result.Pack.NameKey)]));
         return result;
     }
 
@@ -176,15 +179,33 @@ public sealed partial class GameSessionController
         {
             if (action.Kind == BossTransitionActionKind.EmitTelegraph)
             {
-                LastStatusToast = $"Boss Phase {action.Phase} telegraph: {action.RefId}";
+                string? refKey = null;
+                string refLabel = action.RefId;
+                if (Catalog.Hazards.TryGetValue(action.RefId, out var hzDef))
+                {
+                    refKey = hzDef.Name;
+                    refLabel = Rpg.Core.Common.Loc.Key(hzDef.Name);
+                }
+                else if (Catalog.Skills.TryGetValue(action.RefId, out var skDef))
+                {
+                    refKey = skDef.Name;
+                    refLabel = Rpg.Core.Common.Loc.Key(skDef.Name);
+                }
+                SetStatusToast(
+                    $"Boss Phase {action.Phase} telegraph: {refLabel}",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.boss.telegraph", [new(action.Phase.ToString()), new(refLabel, refKey)]));
             }
             else if (action.Kind == BossTransitionActionKind.OpenVulnerableWindow)
             {
-                LastStatusToast = $"Boss vulnerable ({action.DurationSeconds:F0}s)";
+                SetStatusToast(
+                    $"Boss vulnerable ({action.DurationSeconds:F0}s)",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.boss.vulnerable", [new($"{action.DurationSeconds:F0}")]));
             }
             else if (action.Kind == BossTransitionActionKind.TriggerEnrage)
             {
-                LastStatusToast = "Boss enraged!";
+                SetStatusToast(
+                    "Boss enraged!",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.boss.enraged"));
             }
         }
         return actions;
@@ -197,7 +218,9 @@ public sealed partial class GameSessionController
             ?? Inventory.OverflowItems.FirstOrDefault(o => o.InstanceId == itemInstanceId);
         if (item == null)
         {
-            LastStatusToast = "Item not found in satchel.";
+            SetStatusToast(
+                "Item not found in satchel.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.item.not_in_satchel"));
             return null;
         }
 
@@ -209,7 +232,16 @@ public sealed partial class GameSessionController
         }
         BumpBuildVersion();
         RecordAudioVfx("SFX_EQUIP");
-        LastStatusToast = result.Summary;
+        var family = ComponentCraftingWorkbench.GetFamilyForSlot(item.BaseItem.Slot);
+        string famKey = ResolveMaterialFamilyKey(family);
+        string famName = Rpg.Core.Common.Loc.Key(famKey);
+        int mainQty = result.YieldedMaterials.GetValueOrDefault($"MAT_{family.ToString().ToUpperInvariant()}", 1);
+        string rarityStr = item.Rarity.ToString();
+        SetStatusToast(
+            result.Summary,
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.crucible.salvaged",
+                [new(rarityStr, $"toast.rarity.{rarityStr.ToLowerInvariant()}"), new(mainQty.ToString()), new(famName, famKey)]));
         return result;
     }
 
@@ -224,7 +256,10 @@ public sealed partial class GameSessionController
         {
             if (ComponentStash.GetValueOrDefault(matId, 0) < needed)
             {
-                LastStatusToast = $"Insufficient material: {matId}";
+                var (matName, matKey) = ResolveStashRewardLabelAndKey(matId);
+                SetStatusToast(
+                    $"Insufficient material: {matName}",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.crucible.insufficient_material", [new(matName, string.IsNullOrEmpty(matKey) ? null : matKey)]));
                 return new CrucibleResult(CrucibleOutcomeKind.ByproductSalvaged, null, null, 0, LastStatusToast);
             }
         }
@@ -240,8 +275,22 @@ public sealed partial class GameSessionController
             ComponentStash[result.ProducedMaterialOrComponentId] = ComponentStash.GetValueOrDefault(result.ProducedMaterialOrComponentId, 0) + 1;
         }
         BumpBuildVersion();
-        LastStatusToast = result.Hint;
+        Rpg.Application.Contracts.StatusToastDto expToast = result.Outcome switch
+        {
+            CrucibleOutcomeKind.BlueprintDiscovered when !string.IsNullOrEmpty(result.ProducedMaterialOrComponentId) =>
+                BuildBlueprintDiscoveredToast(result.ProducedMaterialOrComponentId),
+            CrucibleOutcomeKind.PartialClue =>
+                new("toast.crucible.partial_clue", [new(result.MatchedMaterials.ToString())]),
+            _ => new("toast.crucible.byproduct")
+        };
+        SetStatusToast(result.Hint, expToast);
         return result;
+    }
+
+    private Rpg.Application.Contracts.StatusToastDto BuildBlueprintDiscoveredToast(string producedId)
+    {
+        var (compName, compKey) = ResolveStashRewardLabelAndKey(producedId);
+        return new("toast.crucible.discovered", [new(compName, string.IsNullOrEmpty(compKey) ? null : compKey)]);
     }
 
     /// <summary>G4: Experiments with stashed materials against canonical CrucibleRecipeCatalog.</summary>
@@ -261,7 +310,10 @@ public sealed partial class GameSessionController
                 ApplyQuestRewards(grant);
             BumpBuildVersion();
             RecordAudioVfx("SFX_LEVEL_UP");
-            LastStatusToast = $"Discovered blueprint {result.BlueprintId}! +1 {result.ProducedMaterialOrComponentId}";
+            var (compName, compKey) = ResolveStashRewardLabelAndKey(result.ProducedMaterialOrComponentId);
+            SetStatusToast(
+                $"Discovered blueprint for {compName}! +1 {compName}",
+                new Rpg.Application.Contracts.StatusToastDto("toast.crucible.discovered_plus", [new(compName, string.IsNullOrEmpty(compKey) ? null : compKey)]));
         }
         else if (result.Outcome == CrucibleOutcomeKind.PartialClue)
         {
@@ -276,19 +328,28 @@ public sealed partial class GameSessionController
         var recipe = CrucibleRecipeCatalog.FindByBlueprintId(blueprintId);
         if (recipe == null)
         {
-            LastStatusToast = $"Unknown blueprint: {blueprintId}";
+            SetStatusToast(
+                "Unknown blueprint.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.crucible.unknown_blueprint"));
             return new CraftingActionResult(false, LastStatusToast);
         }
+        var (targetCompName, targetCompKey) = ResolveStashRewardLabelAndKey(recipe.ResultComponentId);
         if (!UnlockedCraftingBlueprints.Contains(recipe.BlueprintId))
         {
-            LastStatusToast = $"Blueprint {recipe.BlueprintId} is not unlocked yet.";
+            SetStatusToast(
+                $"Blueprint for {targetCompName} is not unlocked yet.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.crucible.blueprint_locked", [new(targetCompName, string.IsNullOrEmpty(targetCompKey) ? null : targetCompKey)]));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
         var family = CrucibleRecipeCatalog.GetPrimaryFamily(recipe);
         if (MaterialMastery.GetRank(family) < recipe.RequiredMasteryRank)
         {
-            LastStatusToast = $"Requires {family} Mastery Rank {recipe.RequiredMasteryRank}.";
+            string famKey = ResolveMaterialFamilyKey(family);
+            string famName = Rpg.Core.Common.Loc.Key(famKey);
+            SetStatusToast(
+                $"Requires {famName} Mastery Rank {recipe.RequiredMasteryRank}.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.crucible.mastery_required", [new(famName, famKey), new(recipe.RequiredMasteryRank.ToString())]));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
@@ -300,7 +361,10 @@ public sealed partial class GameSessionController
         {
             if (ComponentStash.GetValueOrDefault(matId, 0) < needed)
             {
-                LastStatusToast = $"Insufficient material: {matId} ({needed} needed).";
+                var (matName, matKey) = ResolveStashRewardLabelAndKey(matId);
+                SetStatusToast(
+                    $"Insufficient material: {matName} ({needed} needed).",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.crucible.insufficient_material_count", [new(matName, string.IsNullOrEmpty(matKey) ? null : matKey), new(needed.ToString())]));
                 return new CraftingActionResult(false, LastStatusToast);
             }
         }
@@ -317,9 +381,30 @@ public sealed partial class GameSessionController
             ApplyQuestRewards(grant);
         BumpBuildVersion();
         RecordAudioVfx("SFX_EQUIP");
-        string compName = Catalog.Components.TryGetValue(recipe.ResultComponentId, out var cDef) ? cDef.Name : recipe.ResultComponentId;
-        LastStatusToast = $"Forged +1 {compName} from {recipe.BlueprintId}.";
+        SetStatusToast(
+            $"Forged +1 {targetCompName}.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.crucible.forged", [new(targetCompName, string.IsNullOrEmpty(targetCompKey) ? null : targetCompKey)]));
         return new CraftingActionResult(true, LastStatusToast);
+    }
+
+    private void SetSpireFloorToast(SpireFloorConfig floor)
+    {
+        if (floor.IsBossMilestone && !string.IsNullOrEmpty(floor.MilestoneBossId))
+        {
+            string bossKey = Catalog.Monsters.TryGetValue(floor.MilestoneBossId, out var bDef)
+                ? bDef.Name
+                : $"loc.mon.{floor.MilestoneBossId.ToLowerInvariant()}.name";
+            string bossName = Rpg.Core.Common.Loc.Key(bossKey);
+            SetStatusToast(
+                $"Spire Floor {floor.FloorNumber} — Milestone Boss {bossName}",
+                new Rpg.Application.Contracts.StatusToastDto("toast.spire.floor_boss", [new(floor.FloorNumber.ToString()), new(bossName, bossKey)]));
+        }
+        else
+        {
+            SetStatusToast(
+                $"Spire Floor {floor.FloorNumber} (Lv.{floor.EffectiveMonsterLevel})",
+                new Rpg.Application.Contracts.StatusToastDto("toast.spire.floor", [new(floor.FloorNumber.ToString()), new(floor.EffectiveMonsterLevel.ToString())]));
+        }
     }
 
     /// <summary>G5: Starts or advances the Endless Spire run deterministically using the run seed.</summary>
@@ -330,9 +415,7 @@ public sealed partial class GameSessionController
             SpireRun.StartRun(runSeed ?? (Rng.NextUInt64() ^ 0x517CC1B727220A95UL), startFloor: 1);
         }
         var floor = EndlessSpireEngine.GenerateFloor(SpireRun.RunSeed, SpireRun.CurrentFloor);
-        LastStatusToast = floor.IsBossMilestone
-            ? $"Spire Floor {floor.FloorNumber} — Milestone Boss {floor.MilestoneBossId}"
-            : $"Spire Floor {floor.FloorNumber} (Lv.{floor.EffectiveMonsterLevel})";
+        SetSpireFloorToast(floor);
         return floor;
     }
 
@@ -395,9 +478,7 @@ public sealed partial class GameSessionController
             }
         }
 
-        LastStatusToast = floor.IsBossMilestone
-            ? $"Spire Floor {floor.FloorNumber} — Milestone Boss {floor.MilestoneBossId}"
-            : $"Spire Floor {floor.FloorNumber} (Lv.{floor.EffectiveMonsterLevel})";
+        SetSpireFloorToast(floor);
         return floor;
     }
 
@@ -466,9 +547,19 @@ public sealed partial class GameSessionController
 
         BumpBuildVersion();
         RecordAudioVfx("SFX_LEVEL_UP");
-        LastStatusToast = surge > 0f
-            ? $"Cleared Spire Floor {floor.FloorNumber}! Spire Surge +{surge * 100f:F0}% ({compRewards} components)."
-            : $"Cleared Spire Floor {floor.FloorNumber}! Rewards granted ({compRewards} components).";
+        if (surge > 0f)
+        {
+            string surgePct = $"{surge * 100f:F0}";
+            SetStatusToast(
+                $"Cleared Spire Floor {floor.FloorNumber}! Spire Surge +{surgePct}% ({compRewards} components).",
+                new Rpg.Application.Contracts.StatusToastDto("toast.spire.cleared_surge", [new(floor.FloorNumber.ToString()), new(surgePct), new(compRewards.ToString())]));
+        }
+        else
+        {
+            SetStatusToast(
+                $"Cleared Spire Floor {floor.FloorNumber}! Rewards granted ({compRewards} components).",
+                new Rpg.Application.Contracts.StatusToastDto("toast.spire.cleared_rewards", [new(floor.FloorNumber.ToString()), new(compRewards.ToString())]));
+        }
     }
 
     public int CompleteCurrentSpireFloor()
@@ -476,7 +567,9 @@ public sealed partial class GameSessionController
         if (!SpireRun.IsActive) return SpireRun.HighestFloorCleared;
         int cleared = SpireRun.CurrentFloor;
         SpireRun.CompleteCurrentFloor();
-        LastStatusToast = $"Cleared Spire Floor {cleared} (Best: {SpireRun.HighestFloorCleared})";
+        SetStatusToast(
+            $"Cleared Spire Floor {cleared} (Best: {SpireRun.HighestFloorCleared})",
+            new Rpg.Application.Contracts.StatusToastDto("toast.spire.cleared_best", [new(cleared.ToString()), new(SpireRun.HighestFloorCleared.ToString())]));
         return SpireRun.HighestFloorCleared;
     }
 
@@ -489,7 +582,9 @@ public sealed partial class GameSessionController
         ActiveSpireMapModifierCount = 0;
         ActiveSpireLayoutOverride = null;
         ActiveSpireBiomeOverride = null;
-        LastStatusToast = $"Exited Endless Spire (Best: {SpireRun.HighestFloorCleared})";
+        SetStatusToast(
+            $"Exited Endless Spire (Best: {SpireRun.HighestFloorCleared})",
+            new Rpg.Application.Contracts.StatusToastDto("toast.spire.exited", [new(SpireRun.HighestFloorCleared.ToString())]));
     }
 
     public void AbandonSpireAndReturnToHub()
@@ -553,7 +648,13 @@ public sealed partial class GameSessionController
         _invasionRoamAnchor = spawnPos;
         _invasionRoamWaypoint = Rng.NextInt(0, 4);
         RecordAudioVfx("SFX_LEVEL_UP");
-        LastStatusToast = $"Boss Invasion! {template.Name} roams {area.Id} for {InvasionBossLifetimeSeconds:F0}s (+{ActiveInvasionBossFlameDustReward} Flame Dust bounty).";
+        string bossName = Rpg.Core.Common.Loc.Key(template.Name);
+        string areaName = Rpg.Core.Common.Loc.Key(area.Name);
+        SetStatusToast(
+            $"Boss Invasion! {bossName} roams {area.Id} for {InvasionBossLifetimeSeconds:F0}s (+{ActiveInvasionBossFlameDustReward} Flame Dust bounty).",
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.invasion.spawned",
+                [new(bossName, template.Name), new(areaName, area.Name), new($"{InvasionBossLifetimeSeconds:F0}"), new(ActiveInvasionBossFlameDustReward.ToString())]));
         return boss;
     }
 
@@ -581,7 +682,10 @@ public sealed partial class GameSessionController
             {
                 ActiveMonsters.Remove(boss);
                 ClearInvasionBoss();
-                LastStatusToast = $"The invasion boss {boss.Template.Name} escaped.";
+                string escapedName = Rpg.Core.Common.Loc.Key(boss.Template.Name);
+                SetStatusToast(
+                    $"The invasion boss {escapedName} escaped.",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.invasion.escaped", [new(escapedName, boss.Template.Name)]));
                 return 0;
             }
 
@@ -617,11 +721,20 @@ public sealed partial class GameSessionController
         else
         {
             FlameDustBalance += dust;
-            AddFloatingNumber($"+{dust} Dust", boss.Combatant.Position, isCritical: true, isDot: false, isImmune: false);
+            AddFloatingNumber(
+                $"+{dust} Dust",
+                boss.Combatant.Position,
+                isCritical: true,
+                isDot: false,
+                isImmune: false,
+                structured: new Rpg.Application.Contracts.StatusToastDto("float.flame_dust", [new(dust.ToString())]));
             BumpBuildVersion();
         }
         RecordAudioVfx("SFX_LEVEL_UP");
-        LastStatusToast = $"Invasion boss {boss.Template.Name} defeated! +{dust} Flame Dust.";
+        string defeatedName = Rpg.Core.Common.Loc.Key(boss.Template.Name);
+        SetStatusToast(
+            $"Invasion boss {defeatedName} defeated! +{dust} Flame Dust.",
+            new Rpg.Application.Contracts.StatusToastDto("toast.invasion.defeated", [new(defeatedName, boss.Template.Name), new(dust.ToString())]));
         return dust;
     }
 
@@ -667,7 +780,9 @@ public sealed partial class GameSessionController
                 UnlockedLoreIds.Add(lore.Id);
                 if (!string.IsNullOrEmpty(lore.IntroKey))
                 {
-                    LastStatusToast = Rpg.Core.Common.Loc.Key(lore.IntroKey);
+                    SetStatusToast(
+                        Rpg.Core.Common.Loc.Key(lore.IntroKey),
+                        new Rpg.Application.Contracts.StatusToastDto(lore.IntroKey));
                 }
             }
         }

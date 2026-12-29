@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChatScrollIcon, SendArrowIcon } from "../GameIcons";
 import type { ChannelChatMessageDto } from "../../api/types";
-import { t, type UiLang } from "../../i18n/uiText";
+import { formatApiError, t, type UiLang } from "../../i18n/uiText";
 
 export type ChatScope = "Channel" | "Area" | "Party";
 
@@ -95,16 +95,24 @@ export function ChatWidget({
             {filtered.length === 0 ? (
               <p className="muted chat-empty">{t(lang, "noMessagesYet")}</p>
             ) : (
-              filtered.map((m) => (
+              filtered.map((m) => {
+                const scopeShort =
+                  m.scope === "Area"
+                    ? t(lang, "chatScopeAreaShort")
+                    : m.scope === "Party"
+                      ? t(lang, "chatScopePartyShort")
+                      : t(lang, "chatScopeChannelShort");
+                return (
                 <p className="chat-message" key={m.id}>
-                  <span className={`chat-scope-tag scope-${m.scope.toLowerCase()}`}>{m.scope[0]}</span>{" "}
+                  <span className={`chat-scope-tag scope-${m.scope.toLowerCase()}`}>{scopeShort}</span>{" "}
                   <strong>{m.senderName}</strong>{" "}
                   <time className="tabular">
                     {new Date(m.sentAtUtc).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </time>
                   : {m.message}
                 </p>
-              ))
+                );
+              })
             )}
           </div>
           <form
@@ -119,7 +127,7 @@ export function ChatWidget({
                 await onSend(msg, scope);
                 setText("");
               } catch (err) {
-                onToast(err instanceof Error ? err.message : "Chat failed.", "warn");
+                onToast(formatApiError(lang, err, "errChatFailed"), "warn");
               } finally {
                 setSending(false);
               }

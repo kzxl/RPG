@@ -315,6 +315,8 @@ public sealed class SkillExecutor
 
                     var evalContext = BuildEvalContext(caster, target, dotManager, clock.ElapsedSeconds);
                     var hit = DamagePipeline.CalculateHit(caster, target, hitReq, rng, evalContext);
+                    hit.TargetId = target.Id;
+                    hit.MultihitIndex = hitIdx;
                     preModBaseForEffects = hit.BaseDamage;
                     result.Hits.Add(hit);
 

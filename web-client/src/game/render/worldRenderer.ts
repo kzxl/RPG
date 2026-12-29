@@ -1,4 +1,5 @@
 import type { MapTerrainSnapshot, NpcDto, WorldTickSnapshot } from "../../api/types";
+import type { UiLang } from "../../i18n/uiText";
 import type { GameSettings } from "../gameSettings";
 import { renderArena, type RenderState } from "../isoRenderer";
 
@@ -14,6 +15,7 @@ export interface WorldRenderFrame {
   settings: GameSettings;
   npcs: readonly NpcDto[];
   npcQuestMarkers?: Readonly<Record<string, string>>;
+  lang?: UiLang;
 }
 
 export interface WorldRenderer {
@@ -83,7 +85,9 @@ export class Canvas2DWorldRenderer implements WorldRenderer {
       frame.state,
       frame.settings,
       frame.npcs,
-      frame.npcQuestMarkers
+      frame.npcQuestMarkers,
+      null,
+      frame.lang ?? "en"
     );
   }
 

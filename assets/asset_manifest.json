@@ -1176,6 +1176,108 @@
       "category": "UiFrame",
       "resPath": "res://assets/ui/UI_WORLD_ATLAS_MAP.png",
       "notes": "UI Artwork / Atlas"
+    },
+    {
+      "assetId": "FX_ACID",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_ACID.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_ARCANE",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_ARCANE.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_CHAOS_WAVE",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_CHAOS_WAVE.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_CLEAVE",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_CLEAVE.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_DUST",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_DUST.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_FIRE_BURST",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_FIRE_BURST.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_FROST_NOVA",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_FROST_NOVA.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_HIT",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_HIT.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_LIGHTNING",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_LIGHTNING.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_PORTAL",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_PORTAL.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_SLASH",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_SLASH.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "FX_VORTEX",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/FX_VORTEX.webp",
+      "notes": "Painted Skill VFX Flipbook (4x2 WebP)"
+    },
+    {
+      "assetId": "MARK_ACID",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/MARK_ACID.webp",
+      "notes": "Painted Skill Ground Mark (1x1 WebP)"
+    },
+    {
+      "assetId": "MARK_CHAOS",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/MARK_CHAOS.webp",
+      "notes": "Painted Skill Ground Mark (1x1 WebP)"
+    },
+    {
+      "assetId": "MARK_FIRE",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/MARK_FIRE.webp",
+      "notes": "Painted Skill Ground Mark (1x1 WebP)"
+    },
+    {
+      "assetId": "MARK_FROST",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/MARK_FROST.webp",
+      "notes": "Painted Skill Ground Mark (1x1 WebP)"
+    },
+    {
+      "assetId": "MARK_LIGHTNING",
+      "category": "SpriteSheet",
+      "resPath": "res://assets/vfx/fx/MARK_LIGHTNING.webp",
+      "notes": "Painted Skill Ground Mark (1x1 WebP)"
     }
   ]
 }

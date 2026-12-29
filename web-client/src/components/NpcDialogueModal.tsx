@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Circle, Clock, Flame, MessageSquare, Sparkles, X } from "lucide-react";
-import { api, ApiError } from "../api/client";
-import type { InventoryAndBuildSnapshot, NpcDto } from "../api/types";
+import { api } from "../api/client";
+import type { InventoryAndBuildSnapshot, NpcDto, StatusToastDto } from "../api/types";
 import { getImageUrlForAsset } from "../game/assetLoader";
-import { getQuestStatusLabel, getScreenLabel } from "../game/displayNames";
+import { getCurrencyDisplayName } from "../game/currencyDisplay";
+import {
+  getNpcDisplayName,
+  getNpcFaction,
+  getNpcLineText,
+  getNpcTitle,
+  getQuestStatusLabel,
+  getScreenLabel,
+} from "../game/displayNames";
 import { playSfx } from "../game/soundEngine";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { useTypewriter } from "../hooks/useTypewriter";
-import { getSavedLang, t, type UiLang } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, getSavedLang, t, tServer, type UiLang } from "../i18n/uiText";
 import { OrnateDivider } from "./GameIcons";
 
 interface Props {
@@ -42,7 +50,11 @@ export function NpcDialogueModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const current = lines[lineIndex] ?? lines[0];
   const hasNext = lines.length > 1;
-  const typed = useTypewriter(current?.text ?? "", 55);
+  const npcDisplayName = getNpcDisplayName(npc, activeLang);
+  const npcDisplayTitle = getNpcTitle(npc, activeLang);
+  const npcDisplayFaction = getNpcFaction(npc, activeLang);
+  const currentLineText = current ? getNpcLineText(npc.id, current, activeLang) : "";
+  const typed = useTypewriter(currentLineText, 55);
   const nextLine = () => {
     playSfx("UI_PAGE");
     setLineIndex((i) => (i + 1) % lines.length);
@@ -61,7 +73,9 @@ export function NpcDialogueModal({
       .then((res) => {
         if (cancelled) return;
         if (Array.isArray(res.lines)) setLines(res.lines);
-        if (res.build && onBuildUpdated) onBuildUpdated(res.build, res.message);
+        if (res.build && onBuildUpdated) {
+          onBuildUpdated(res.build, formatStatusToast(activeLang, res.messageStructured, res.message));
+        }
       })
       .catch(() => {});
     return () => {
@@ -78,14 +92,16 @@ export function NpcDialogueModal({
       (q.status === "ReadyToTurnIn" && q.turnInNpcId === npc.id)
   );
 
-  async function runQuest(fn: () => Promise<{ message: string; build: InventoryAndBuildSnapshot }>) {
+  async function runQuest(
+    fn: () => Promise<{ message: string; messageStructured?: StatusToastDto | null; build: InventoryAndBuildSnapshot }>
+  ) {
     setBusy(true);
     setQuestError(null);
     try {
       const res = await fn();
-      onBuildUpdated?.(res.build, res.message);
+      onBuildUpdated?.(res.build, formatStatusToast(activeLang, res.messageStructured, res.message));
     } catch (err) {
-      setQuestError(err instanceof ApiError ? err.message : "Quest action failed.");
+      setQuestError(formatApiError(activeLang, err, "errQuestActionFailed"));
     } finally {
       setBusy(false);
     }
@@ -103,7 +119,7 @@ export function NpcDialogueModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={npc.name}
+        aria-label={npcDisplayName}
       >
         <div className="npc-plate-layout">
           <div className="npc-portrait-frame" aria-hidden={imgHidden ? "true" : undefined}>
@@ -111,12 +127,12 @@ export function NpcDialogueModal({
               <img
                 src={portraitSrc}
                 onError={() => setImgHidden(true)}
-                alt={npc.name}
+                alt={npcDisplayName}
                 className="npc-modal-portrait"
               />
             ) : (
               <span className="npc-portrait-fallback" aria-hidden="true">
-                {npc.name.trim().charAt(0).toUpperCase()}
+                {npcDisplayName.trim().charAt(0).toUpperCase()}
               </span>
             )}
           </div>
@@ -124,9 +140,9 @@ export function NpcDialogueModal({
           <div className="npc-plate-main">
             <div className="drawer-section-head npc-plate-header">
               <div className="min-w-0">
-                <h2 className="npc-modal-title">{npc.name}</h2>
+                <h2 className="npc-modal-title">{npcDisplayName}</h2>
                 <div className="npc-modal-subtitle">
-                  {npc.title} · {npc.faction}
+                  {npcDisplayTitle} · {npcDisplayFaction}
                 </div>
               </div>
               <button type="button" className="btn btn-icon" onClick={onClose} aria-label={t(activeLang, "close")}>
@@ -161,15 +177,17 @@ export function NpcDialogueModal({
                 {npcQuests.map((q) => {
                   const isReady = q.status === "ReadyToTurnIn";
                   const isActive = q.status === "Active" || q.status === "InProgress";
+                  const questTitle = q.titleKey ? tServer(activeLang, q.titleKey, q.title) : q.title;
+                  const questSummary = q.summaryKey ? tServer(activeLang, q.summaryKey, q.summary) : q.summary;
                   return (
                     <div key={q.id} className="npc-quest-row">
                       <div className="min-w-0 flex-1 npc-quest-body">
                         <div className="npc-quest-title">
                           {isReady ? <CheckCircle2 size={12} /> : isActive ? <Clock size={12} /> : <Sparkles size={12} />}
-                          <span>{q.title}</span>
+                          <span>{questTitle}</span>
                         </div>
-                        {q.summary && !isActive && (
-                          <p className="npc-quest-summary tiny-label muted">{q.summary}</p>
+                        {questSummary && !isActive && (
+                          <p className="npc-quest-summary tiny-label muted">{questSummary}</p>
                         )}
                         {q.objectives && q.objectives.length > 0 && (isActive || isReady) && (
                           <ul className="npc-quest-objectives">
@@ -180,7 +198,9 @@ export function NpcDialogueModal({
                                 ) : (
                                   <Circle size={11} aria-hidden="true" />
                                 )}
-                                <span className="npc-quest-obj-label">{obj.description}</span>
+                                <span className="npc-quest-obj-label">
+                                  {obj.descriptionKey ? tServer(activeLang, obj.descriptionKey, obj.description) : obj.description}
+                                </span>
                                 <span className="tabular muted">
                                   {obj.currentCount}/{obj.requiredCount}
                                 </span>
@@ -190,7 +210,7 @@ export function NpcDialogueModal({
                         )}
                         <div className="muted tabular tiny-label">
                           {getQuestStatusLabel(q.status, activeLang)} - +{q.rewardXp} XP
-                          {q.rewardFlameDust > 0 ? ` - ${q.rewardFlameDust} Dust` : ""}
+                          {q.rewardFlameDust > 0 ? ` - ${q.rewardFlameDust} ${getCurrencyDisplayName("CUR_FLAME_DUST", activeLang)}` : ""}
                         </div>
                       </div>
                       {isReady ? (

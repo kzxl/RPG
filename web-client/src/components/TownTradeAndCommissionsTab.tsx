@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Coins, PackageCheck, RefreshCw, ScrollText, Store } from "lucide-react";
-import { api, ApiError } from "../api/client";
-import type { CommissionOrderDto, InventoryAndBuildSnapshot, TownTradeBoardDto } from "../api/types";
+import { api } from "../api/client";
+import type { CatalogResponse, CommissionOrderDto, InventoryAndBuildSnapshot, StatusToastDto, TownTradeBoardDto } from "../api/types";
+import { getAreaDisplayName, getMaterialDisplayName } from "../game/displayNames";
 import { classifyAreaPillar } from "../game/worldPillar";
-import type { UiLang } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, formatTemplate, t, type UiLang } from "../i18n/uiText";
 
 interface Props {
   instanceId: string;
   myUserId: string;
   build: InventoryAndBuildSnapshot;
+  catalog?: CatalogResponse | null;
   lang: UiLang;
   onBuildUpdated: (build: InventoryAndBuildSnapshot, toast: string) => void;
 }
@@ -30,7 +32,7 @@ const TRADEABLE_MATERIALS = [
 
 const TOWNS = ["AR04", "AR15", "AR16"] as const;
 
-export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, onBuildUpdated }: Props) {
+export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, catalog, lang, onBuildUpdated }: Props) {
   const pillarMeta = classifyAreaPillar(build.currentAreaId);
   const defaultTown = TOWNS.includes(build.currentAreaId as (typeof TOWNS)[number])
     ? build.currentAreaId
@@ -57,23 +59,23 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
       setBoard(b);
       setCommissions(c);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load town trade board.");
+      setError(formatApiError(lang, err, "errLoadTradeBoard"));
     }
-  }, [selectedTown]);
+  }, [lang, selectedTown]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  async function runAction(fn: () => Promise<{ message: string; build?: InventoryAndBuildSnapshot | null }>) {
+  async function runAction(fn: () => Promise<{ message: string; messageStructured?: StatusToastDto | null; build?: InventoryAndBuildSnapshot | null }>) {
     setBusy(true);
     setError(null);
     try {
       const res = await fn();
-      if (res.build) onBuildUpdated(res.build, res.message);
+      if (res.build) onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message));
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Action failed.");
+      setError(formatApiError(lang, err, "errActionFailed"));
     } finally {
       setBusy(false);
     }
@@ -81,6 +83,7 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
 
   const stash = build.componentStash ?? {};
   const inSelectedTown = pillarMeta.isTradeTown && build.currentAreaId.toUpperCase() === selectedTown.toUpperCase();
+  const selectedTownName = getAreaDisplayName(selectedTown, catalog, lang);
 
   return (
     <section className="satchel-section">
@@ -93,48 +96,49 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
               className={`filter-pill ${selectedTown === tw ? "active" : ""}`}
               onClick={() => setSelectedTown(tw)}
             >
-              <Store size={12} /> {tw}
+              <Store size={12} /> {getAreaDisplayName(tw, catalog, lang)}
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn-icon" onClick={() => void loadData()} aria-label="Refresh">
+        <button type="button" className="btn btn-icon" onClick={() => void loadData()} aria-label={t(lang, "refresh")}>
           <RefreshCw size={14} />
         </button>
       </div>
 
       {error && <div className="error-banner" role="alert">{error}</div>}
 
-      <div className="node-card">
+      <div className="panel market-list-box">
         <div className="drawer-section-head">
           <div className="slot-item-name inline-icon-row">
             <Coins size={14} />
-            {lang === "vi" ? `Giao thương Thành thị (${selectedTown})` : `Town Trade (${selectedTown})`}
+            {t(lang, "townTradeTitle")} ({selectedTownName})
           </div>
           <span className="tiny-label muted tabular">
             {inSelectedTown
-              ? (lang === "vi" ? "Đang có mặt tại thành" : "In town — ready to trade")
-              : (lang === "vi" ? `Cần tới ${selectedTown} để mua/bán` : `Travel to ${selectedTown} to trade`)}
+              ? t(lang, "inTownReady")
+              : formatTemplate(t(lang, "travelToTownToTrade"), selectedTownName)}
           </span>
         </div>
 
         <div className="node-list tabular">
           {(board?.quotes ?? []).map((q) => {
             const owned = stash[q.materialId] ?? 0;
+            const matName = getMaterialDisplayName(q.materialId, lang);
             return (
               <div key={q.materialId} className="leaderboard-row">
                 <div>
                   <div className="slot-item-name">
-                    {q.displayName}{" "}
+                    {matName === q.materialId ? q.displayName : matName}{" "}
                     <span className={`badge ${q.tag === "HighDemand" ? "badge-warn" : ""}`}>
                       {q.tag === "Surplus"
-                        ? (lang === "vi" ? "Dư thừa" : "Surplus")
+                        ? t(lang, "surplusTag")
                         : q.tag === "HighDemand"
-                          ? (lang === "vi" ? "Cầu cao" : "High Demand")
-                          : (lang === "vi" ? "Chuẩn" : "Standard")}
+                          ? t(lang, "highDemandTag")
+                          : t(lang, "standardTag")}
                     </span>
                   </div>
                   <div className="tiny-label muted">
-                    {lang === "vi" ? "Đang giữ" : "Owned"}: {owned} · {lang === "vi" ? "Mua" : "Buy"}: {q.buyPriceDust} · {lang === "vi" ? "Bán" : "Sell"}: {q.sellPriceDust} Dust
+                    {t(lang, "haveLabel")}: {owned} · {t(lang, "buy")}: {q.buyPriceDust} · {t(lang, "sellOne").split(" ")[0]}: {q.sellPriceDust} {t(lang, "dustLabel")}
                   </div>
                 </div>
                 <div className="inline-icon-row">
@@ -144,7 +148,7 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
                     disabled={busy || !inSelectedTown}
                     onClick={() => void runAction(() => api.executeTownTrade(instanceId, selectedTown, q.materialId, 1, true))}
                   >
-                    {lang === "vi" ? "Mua 1" : "Buy 1"}
+                    {t(lang, "buyOne")}
                   </button>
                   <button
                     type="button"
@@ -152,7 +156,7 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
                     disabled={busy || !inSelectedTown || owned < 1}
                     onClick={() => void runAction(() => api.executeTownTrade(instanceId, selectedTown, q.materialId, 1, false))}
                   >
-                    {lang === "vi" ? "Bán 1" : "Sell 1"}
+                    {t(lang, "sellOne")}
                   </button>
                 </div>
               </div>
@@ -161,11 +165,11 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
         </div>
       </div>
 
-      <div className="node-card">
+      <div className="panel market-list-box">
         <div className="drawer-section-head">
           <div className="slot-item-name inline-icon-row">
             <ScrollText size={14} />
-            {lang === "vi" ? "Bảng Ủy Thác (Ký quỹ Escrow)" : "Commission Board (Escrow)"}
+            {t(lang, "commissionBoardTitle")}
           </div>
           <button
             type="button"
@@ -173,45 +177,46 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
             disabled={busy}
             onClick={() => void runAction(() => api.claimCommissionDeliveries(instanceId))}
           >
-            <PackageCheck size={13} /> {lang === "vi" ? "Nhận hàng" : "Claim Deliveries"}
+            <PackageCheck size={13} /> {t(lang, "claimDeliveries")}
           </button>
         </div>
 
         <div className="crucible-req-row">
-          <select className="input" value={postMat} onChange={(e) => setPostMat(e.target.value)} aria-label="Material">
+          <select className="input" value={postMat} onChange={(e) => setPostMat(e.target.value)} aria-label={t(lang, "materialLabel")}>
             {TRADEABLE_MATERIALS.map((m) => (
-              <option key={m} value={m}>{m}</option>
+              <option key={m} value={m}>{getMaterialDisplayName(m, lang)}</option>
             ))}
           </select>
-          <input className="input" type="number" min={1} max={500} value={postQty} onChange={(e) => setPostQty(Math.max(1, Number(e.target.value) || 1))} aria-label="Quantity" />
-          <input className="input" type="number" min={10} max={100000} value={postDust} onChange={(e) => setPostDust(Math.max(10, Number(e.target.value) || 10))} aria-label="Reward Dust" />
+          <input className="input" type="number" min={1} max={500} value={postQty} onChange={(e) => setPostQty(Math.max(1, Number(e.target.value) || 1))} aria-label={t(lang, "quantityLabel")} />
+          <input className="input" type="number" min={10} max={100000} value={postDust} onChange={(e) => setPostDust(Math.max(10, Number(e.target.value) || 10))} aria-label={t(lang, "rewardDustLabel")} />
           <button
             type="button"
             className="btn btn-primary btn-sm"
             disabled={busy}
             onClick={() => void runAction(() => api.postCommission(instanceId, selectedTown, postMat, postQty, postDust))}
           >
-            {lang === "vi" ? "Đăng đơn" : "Post Order"}
+            {t(lang, "postOrder")}
           </button>
         </div>
 
         <div className="node-list tabular">
           {commissions.length === 0 ? (
             <div className="muted empty-copy">
-              {lang === "vi" ? "Chưa có đơn ủy thác mở ở thành này." : "No open commissions in this town."}
+              {t(lang, "noOpenCommissions")}
             </div>
           ) : (
             commissions.map((c) => {
               const isMine = c.posterUserId === myUserId;
               const owned = stash[c.materialId] ?? 0;
+              const orderMatName = getMaterialDisplayName(c.materialId, lang);
               return (
                 <div key={c.id} className="leaderboard-row">
                   <div>
                     <div className="slot-item-name">
-                      {c.quantity}x {c.materialDisplayName} · {c.escrowDustAmount} Dust
+                      {c.quantity}x {orderMatName === c.materialId ? c.materialDisplayName : orderMatName} · {c.escrowDustAmount} {t(lang, "dustLabel")}
                     </div>
                     <div className="tiny-label muted">
-                      {c.posterCharacterName} · {c.townAreaId} · {lang === "vi" ? "Đang giữ" : "Have"}: {owned}
+                      {c.posterCharacterName} · {getAreaDisplayName(c.townAreaId, catalog, lang)} · {t(lang, "haveLabel")}: {owned}
                     </div>
                   </div>
                   <div className="inline-icon-row">
@@ -222,7 +227,7 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
                         disabled={busy}
                         onClick={() => void runAction(() => api.cancelCommission(instanceId, c.id))}
                       >
-                        {lang === "vi" ? "Hủy" : "Cancel"}
+                        {t(lang, "cancel")}
                       </button>
                     ) : (
                       <button
@@ -231,7 +236,7 @@ export function TownTradeAndCommissionsTab({ instanceId, myUserId, build, lang, 
                         disabled={busy || owned < c.quantity}
                         onClick={() => void runAction(() => api.fulfillCommission(instanceId, c.id))}
                       >
-                        {lang === "vi" ? "Giao hàng" : "Fulfill"}
+                        {t(lang, "fulfillOrder")}
                       </button>
                     )}
                   </div>

@@ -15,7 +15,13 @@ public sealed record AuthResponse(
     DateTimeOffset AccessTokenExpiresAtUtc,
     UserProfileDto User);
 
-public sealed record AuthOperationResult(bool Success, AuthResponse? Response, int StatusCode, string ErrorMessage = "");
+public sealed record AuthOperationResult(
+    bool Success,
+    AuthResponse? Response,
+    int StatusCode,
+    string ErrorMessage = "",
+    string? ErrorKey = null,
+    IReadOnlyList<Rpg.Application.Contracts.StatusToastArgDto>? ErrorArgs = null);
 
 public static class ClaimsPrincipalExtensions
 {

@@ -10,8 +10,21 @@ import type {
   WorldTickSnapshot,
 } from "../../api/types";
 import { getHeroPortraitUrl } from "../../game/assetLoader";
+import {
+  getAreaDisplayName,
+  getMapModifierDisplayName,
+  getStatusDisplayName,
+} from "../../game/displayNames";
 import { formatKeybindLabel, type GameSettings } from "../../game/gameSettings";
-import { t, type UiLang } from "../../i18n/uiText";
+import {
+  formatTemplate,
+  formatTrackedQuestObjective,
+  formatTrackedQuestTitle,
+  t,
+  tServer,
+  type UiLang,
+} from "../../i18n/uiText";
+import type { CatalogResponse } from "../../api/types";
 import { PartyHud } from "../PartyHud";
 import { PerfOverlay } from "./PerfOverlay";
 import type { PerfSnapshot } from "../../game/perfTelemetry";
@@ -23,6 +36,7 @@ interface Props {
   terrain: MapTerrainSnapshot;
   tick: WorldTickSnapshot;
   build: InventoryAndBuildSnapshot;
+  catalog?: CatalogResponse | null;
   settings: GameSettings;
   party: PartyDto | null;
   pendingInvites: PartyInviteDto[];
@@ -49,6 +63,7 @@ export function HudTopBar({
   terrain,
   tick,
   build,
+  catalog,
   settings,
   party,
   pendingInvites,
@@ -77,9 +92,15 @@ export function HudTopBar({
         : { w: 176, h: 132 };
   const minimapDims = minimapExpanded ? { w: 300, h: 225 } : baseDims;
 
-  const tracked = tick.trackedQuest;
+  const tracked = tick.trackedQuest ?? null;
   const activeStatuses = p.activeStatuses ?? [];
-  const modifierCount = terrain.activeMapModifiers?.length ?? 0;
+  const localizedAreaName = getAreaDisplayName(terrain.areaId, catalog, lang, terrain.areaNameKey, terrain.areaName);
+  const localizedModifiers = (terrain.activeMapModifierKeys?.length
+    ? terrain.activeMapModifierKeys.map((k, idx) => getMapModifierDisplayName(k, lang, terrain.activeMapModifiers?.[idx]))
+    : (terrain.activeMapModifiers ?? []));
+  const modifierCount = localizedModifiers.length;
+  const trackedTitle = formatTrackedQuestTitle(tracked, lang);
+  const trackedObjective = formatTrackedQuestObjective(tracked, terrain, lang);
 
   return (
     <>
@@ -95,7 +116,7 @@ export function HudTopBar({
             </div>
             <div className="hud-hero-meta">
               <div className="hud-area-title">
-                <span className="hud-area-name">{terrain.areaName}</span>
+                <span className="hud-area-name" title={localizedAreaName}>{localizedAreaName}</span>
                 <span className="badge tabular">Lv.{terrain.effectiveMonsterLevel}</span>
               </div>
               <div className="hud-badge-strip">
@@ -109,8 +130,8 @@ export function HudTopBar({
                   </span>
                 )}
                 {modifierCount > 0 && (
-                  <span className="badge" title={terrain.activeMapModifiers.join("\n")}>
-                    +{modifierCount} Mod
+                  <span className="badge" title={localizedModifiers.join("\n")}>
+                    {formatTemplate(t(lang, "modCountLabel"), String(modifierCount))}
                   </span>
                 )}
               </div>
@@ -132,13 +153,17 @@ export function HudTopBar({
               onClick={() => setQuestCollapsed((v) => !v)}
             >
               {questCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-              <span>{tracked?.title ?? t(lang, "questTracker")}</span>
+              <span>{trackedTitle}</span>
             </button>
             {!questCollapsed && (
               <button type="button" className="hud-quest-btn" onClick={onOpenQuests}>
-                <p className="hud-quest">{tracked?.objectiveSummary ?? terrain.questObjective}</p>
+                <p className="hud-quest">{trackedObjective}</p>
                 {tracked?.turnInNpcName && (
-                  <span className="muted hud-quest-turnin">{tracked.turnInNpcName}</span>
+                  <span className="muted hud-quest-turnin">
+                    {tracked.turnInNpcNameKey
+                      ? tServer(lang, tracked.turnInNpcNameKey, tracked.turnInNpcName)
+                      : tracked.turnInNpcName}
+                  </span>
                 )}
               </button>
             )}
@@ -148,13 +173,14 @@ export function HudTopBar({
             <div className="status-tray" aria-label={t(lang, "activeStatuses")}>
               {activeStatuses.slice(0, 8).map((st) => {
                 const isDebuff = /dot|debuff|curse|ailment/i.test(st.category);
+                const stName = getStatusDisplayName(st, lang);
                 return (
                   <span
                     key={st.statusId}
                     className={`status-chip ${isDebuff ? "debuff" : "buff"}`}
-                    title={`${st.name} (${st.category})`}
+                    title={stName}
                   >
-                    <span>{st.name}</span>
+                    <span>{stName}</span>
                     {st.stacks && st.stacks > 1 && <strong className="tabular">x{st.stacks}</strong>}
                     <small className="tabular">{st.remainingSeconds.toFixed(0)}s</small>
                   </span>
@@ -177,6 +203,7 @@ export function HudTopBar({
           lang={lang}
           myCharacterId={build.characterId}
           currentAreaId={terrain.areaId}
+          catalog={catalog}
           party={party}
           pendingInvites={pendingInvites}
           otherPlayers={tick.otherPlayers ?? []}
@@ -196,7 +223,7 @@ export function HudTopBar({
             width={minimapDims.w}
             height={minimapDims.h}
             style={{ width: minimapDims.w, height: minimapDims.h }}
-            title={`${t(lang, "map")} (${formatKeybindLabel(settings.keybindings.toggleMap)})`}
+            title={`${localizedAreaName} — ${t(lang, "map")} (${formatKeybindLabel(settings.keybindings.toggleMap)})`}
             onClick={onToggleMinimapExpand}
           />
           <button

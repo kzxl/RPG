@@ -383,6 +383,13 @@ public sealed partial class SaveManager
                 warnings.Add($"Missing Monster Infrequent {dto.MonsterInfrequentId} stripped.");
         }
 
+        UniqueItemData? uniDef = null;
+        if (!string.IsNullOrEmpty(dto.UniqueId))
+        {
+            if (!uniques.TryGetValue(dto.UniqueId, out uniDef))
+                warnings.Add($"Missing unique {dto.UniqueId} stripped.");
+        }
+
         var inst = new ItemInstance
         {
             InstanceId = dto.InstanceId ?? Guid.NewGuid(),
@@ -393,7 +400,9 @@ public sealed partial class SaveManager
             UniqueId = dto.UniqueId,
             IsMonsterInfrequent = !string.IsNullOrEmpty(dto.MonsterInfrequentId),
             MonsterInfrequentId = dto.MonsterInfrequentId,
-            FlavorText = miDef?.FlavorText ?? string.Empty
+            FlavorText = !string.IsNullOrEmpty(miDef?.FlavorText)
+                ? miDef.FlavorText
+                : (uniDef != null ? Loc.Key(uniDef.FlavorText) : string.Empty)
         };
 
         if (miDef != null)
@@ -406,13 +415,9 @@ public sealed partial class SaveManager
 
         if (!string.IsNullOrEmpty(dto.UniqueId))
         {
-            if (uniques.TryGetValue(dto.UniqueId, out var uni))
+            if (uniDef != null)
             {
-                inst.UniqueModifiers.AddRange(uni.UniqueEffects);
-            }
-            else
-            {
-                warnings.Add($"Missing unique {dto.UniqueId} stripped.");
+                inst.UniqueModifiers.AddRange(uniDef.UniqueEffects);
             }
         }
         else

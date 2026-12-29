@@ -28,7 +28,13 @@ public sealed record LoadedCharacterRecord(
     SaveModel SaveModel,
     int RowVersion = 1);
 
-public sealed record ServiceResult<T>(bool Success, T? Value, int StatusCode, string ErrorMessage = "");
+public sealed record ServiceResult<T>(
+    bool Success,
+    T? Value,
+    int StatusCode,
+    string ErrorMessage = "",
+    string? ErrorKey = null,
+    IReadOnlyList<Rpg.Application.Contracts.StatusToastArgDto>? ErrorArgs = null);
 public sealed record CharacterSaveAuditEntryDto(Guid CharacterId, string CharacterName, int HardErrors, int Warnings, IReadOnlyList<string> Codes);
 public sealed record CharacterSaveAuditSummaryDto(int TotalScanned, int CleanCount, int HardErrorCount, int WarningCount, IReadOnlyList<CharacterSaveAuditEntryDto> Issues);
 
@@ -77,7 +83,7 @@ public sealed class CharacterPersistenceService
     {
         string name = (req.Name ?? string.Empty).Trim();
         if (name.Length < 2 || name.Length > 24)
-            return new(false, null, 400, "Character name must be between 2 and 24 characters.");
+            return new(false, null, 400, "Character name must be between 2 and 24 characters.", "err.char.name_length");
 
         string archetype = (req.Archetype ?? "ASHWALKER_MALE").Trim().ToUpperInvariant() switch
         {
@@ -89,12 +95,12 @@ public sealed class CharacterPersistenceService
             _ => string.Empty
         };
         if (string.IsNullOrEmpty(archetype))
-            return new(false, null, 400, "Archetype must be ASHWALKER_MALE, ASHWALKER_FEMALE, ASSASSIN, VANGUARD, or ARCANIST.");
+            return new(false, null, 400, "Archetype must be ASHWALKER_MALE, ASHWALKER_FEMALE, ASSASSIN, VANGUARD, or ARCANIST.", "err.char.invalid_archetype");
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         string normalizedName = name.ToUpperInvariant();
         if (await db.Characters.AnyAsync(c => c.UserId == userId && c.NormalizedName == normalizedName, ct))
-            return new(false, null, 409, $"You already have a character named '{name}'.");
+            return new(false, null, 409, $"You already have a character named '{name}'.", "err.char.duplicate_name", [new(name)]);
 
         ulong seed = (ulong)Random.Shared.NextInt64(1, long.MaxValue);
         var tempSession = new GameSessionController(seed, initializeStarterLoadout: false, catalog: _catalog);
@@ -130,7 +136,7 @@ public sealed class CharacterPersistenceService
         }
         catch (DbUpdateException)
         {
-            return new(false, null, 409, $"You already have a character named '{name}'.");
+            return new(false, null, 409, $"You already have a character named '{name}'.", "err.char.duplicate_name", [new(name)]);
         }
 
         var dto = new CharacterSummaryDto(
@@ -145,8 +151,8 @@ public sealed class CharacterPersistenceService
             .Where(c => c.Id == characterId)
             .Select(c => (Guid?)c.UserId)
             .FirstOrDefaultAsync(ct);
-        if (ownerId == null) return new(false, false, 404, "Character not found.");
-        if (ownerId.Value != userId) return new(false, false, 403, "You do not own this character.");
+        if (ownerId == null) return new(false, false, 404, "Character not found.", "err.char.not_found");
+        if (ownerId.Value != userId) return new(false, false, 403, "You do not own this character.", "err.char.not_owner");
         return new(true, true, 200);
     }
 
@@ -155,8 +161,8 @@ public sealed class CharacterPersistenceService
         await using var gate = await _writeCoordinator.AcquireCharacterAsync(characterId, ct);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = await db.Characters.FirstOrDefaultAsync(c => c.Id == characterId, ct);
-        if (entity == null) return new(false, false, 404, "Character not found.");
-        if (entity.UserId != userId) return new(false, false, 403, "You do not own this character.");
+        if (entity == null) return new(false, false, 404, "Character not found.", "err.char.not_found");
+        if (entity.UserId != userId) return new(false, false, 403, "You do not own this character.", "err.char.not_owner");
 
         db.Characters.Remove(entity);
         await db.SaveChangesAsync(ct);
@@ -167,11 +173,11 @@ public sealed class CharacterPersistenceService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = await db.Characters.AsNoTracking().FirstOrDefaultAsync(c => c.Id == characterId, ct);
-        if (entity == null) return new(false, null, 404, "Character not found.");
-        if (entity.UserId != userId) return new(false, null, 403, "You do not own this character.");
+        if (entity == null) return new(false, null, 404, "Character not found.", "err.char.not_found");
+        if (entity.UserId != userId) return new(false, null, 403, "You do not own this character.", "err.char.not_owner");
 
         var model = JsonSerializer.Deserialize<SaveModel>(entity.SavePayloadJson, JsonOptions);
-        if (model == null) return new(false, null, 500, "Failed to deserialize character save payload.");
+        if (model == null) return new(false, null, 500, "Failed to deserialize character save payload.", "err.char.corrupt_save");
 
         var report = SaveInvariantRunner.Run(model, autoRepair: true);
         if (report.HasHardErrors)

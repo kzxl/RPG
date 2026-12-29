@@ -14,19 +14,25 @@
       "id": "SMT_1",
       "voiceCode": "V0",
       "text": "Feed broken gear into the Ash Crucible. Metal remembers its grain when warmed by Flame Crystal, yielding dust, sand, and lost blueprints.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_smith.line.smt_1"
     },
     {
       "id": "SMT_2",
       "voiceCode": "V0",
-      "text": "Ashmarked Relics keep their carrier-bound traits through reforging. Unique relics will not soften \u2014 they are fixed memories of AF 0.",
-      "unlockCondition": null
+      "text": "Ashmarked Relics keep their carrier-bound traits through reforging. Unique relics will not soften — they are fixed memories of AF 0.",
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_smith.line.smt_2"
     },
     {
       "id": "SMT_3",
       "voiceCode": "V0",
       "text": "With the Warlord's shard unchained, the Ash Crucible wakes to four families: Iron Shard, Ash Hide, Fallglass Dust, and Void Essence. Test pairings in the basin to recover CMP blueprints; mastery sharpens every salvage.",
-      "unlockCondition": "flag:B01_DEFEATED"
+      "unlockCondition": "flag:B01_DEFEATED",
+      "textKey": "loc.npc.npc_smith.line.smt_3"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_smith.name",
+  "titleKey": "loc.npc.npc_smith.title",
+  "factionKey": "loc.faction.hearthfall.name"
 }

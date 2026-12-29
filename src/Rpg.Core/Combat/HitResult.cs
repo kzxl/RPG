@@ -14,6 +14,8 @@ public sealed class HitResult
     public float CriticalMultiplier { get; init; } = 1.0f;
     public float HitChance { get; init; } = 100f;
     public float BlockChanceRolled { get; init; }
+    public Guid TargetId { get; set; }
+    public int MultihitIndex { get; set; }
     public List<string> AppliedStatusIds { get; } = [];
     public IReadOnlyDictionary<DamageType, float> ChannelBreakdown { get; init; } = new Dictionary<DamageType, float>();
 }

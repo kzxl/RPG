@@ -17,7 +17,7 @@ public static class ChannelEndpoints
         {
             var summary = channels.GetChannelSummary(channelId);
             if (summary == null)
-                return Results.Problem(title: "Channel not found", detail: $"Unknown channel '{channelId}'.", statusCode: 404);
+                return ApiProblemHelper.Problem("Channel not found", $"Unknown channel '{channelId}'.", 404, "err.channel.not_found", [new(channelId)]);
 
             return Results.Ok(new
             {

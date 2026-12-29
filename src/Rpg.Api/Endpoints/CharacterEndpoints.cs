@@ -35,7 +35,7 @@ public static class CharacterEndpoints
             var res = await service.CreateCharacterAsync(userId, req, ct);
             return res.Success
                 ? Results.Created($"/api/v1/characters/{res.Value!.Id}", res.Value)
-                : Results.Problem(title: "Character creation failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Character creation failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces<CharacterSummaryDto>(201)
         .ProducesProblem(400)
@@ -51,13 +51,13 @@ public static class CharacterEndpoints
             var userId = user.GetRequiredUserId();
             var ownership = await service.VerifyOwnershipAsync(userId, characterId, ct);
             if (!ownership.Success)
-                return Results.Problem(title: "Delete failed", detail: ownership.ErrorMessage, statusCode: ownership.StatusCode);
+                return ApiProblemHelper.Problem("Delete failed", ownership.ErrorMessage, ownership.StatusCode, ownership.ErrorKey, ownership.ErrorArgs);
 
             await instances.EvictCharacterIfActiveAsync(characterId, saveBeforeEvict: false, ct);
             var res = await service.DeleteCharacterAsync(userId, characterId, ct);
             return res.Success
                 ? Results.NoContent()
-                : Results.Problem(title: "Delete failed", detail: res.ErrorMessage, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Delete failed", res.ErrorMessage, res.StatusCode, res.ErrorKey, res.ErrorArgs);
         })
         .Produces(204)
         .ProducesProblem(403)

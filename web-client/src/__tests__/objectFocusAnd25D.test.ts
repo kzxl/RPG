@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MapTerrainSnapshot, MonsterTickDto, NpcDto, WorldTickSnapshot } from "../api/types";
+import type { MapTerrainSnapshot, NpcDto, WorldTickSnapshot } from "../api/types";
 import { DEFAULT_GAME_SETTINGS } from "../game/gameSettings";
 import {
   createRenderState,
-  findInteractiveHitboxAtScreen,
+  pickAt,
   renderArena,
-  resolvePointerFocus,
   screenToWorld,
   worldToScreen,
 } from "../game/isoRenderer";
+import { recordPickBox } from "../game/render/isoMath";
 import { flushWorldUiOverlay, renderEntityLayer } from "../game/render/entityLayer";
 import { renderTerrainLayer, type Palette } from "../game/render/terrainLayer";
 import { getCanvasTheme } from "../game/render/themeTokens";
@@ -88,23 +88,6 @@ function makeNpc(id: string, worldX: number, worldY: number): NpcDto {
     faction: "Hearthfall",
     spriteId: id,
     lines: [],
-  };
-}
-
-function makeMonster(id: string, x: number, y: number): MonsterTickDto {
-  return {
-    id,
-    templateId: "MONSTER_TEST",
-    name: id,
-    kind: "Monster",
-    rarity: "Normal",
-    level: 1,
-    position: { x, y },
-    health: 20,
-    maxHealth: 20,
-    isImmuneToDamage: false,
-    dotCount: 0,
-    bossPhase: 0,
   };
 }
 
@@ -203,11 +186,11 @@ describe("2.5D object focus & ground projection", () => {
       const pal = { mote: getCanvasTheme().textMuted } as Palette;
 
       renderEntityLayer(ctx, 800, 600, 0.016, 1, tick, state, settings, { x: 5, y: 5 }, 32, 16, pal, npcs, undefined, w2s, undefined, true);
-      expect(state.hoveredInteractiveId).toBe("STASH_1");
-      expect(state.hoveredNpcId).toBeNull();
+      expect(state.hoveredPick?.kind).toBe("interactive");
+      expect(state.hoveredPick?.id).toBe("STASH_1");
 
-      // Player, grace ring, NPC, and hovered interactive base/outer rings all use isoPitch ellipses.
-      expect(ellipses.length).toBeGreaterThanOrEqual(5);
+      // Player, grace ring, NPC, and interactive rings all use isoPitch ellipses.
+      expect(ellipses.length).toBeGreaterThanOrEqual(4);
       for (const e of ellipses) {
         expect(e.ry).toBeCloseTo(e.rx * settings.isoPitch, 4);
       }
@@ -221,62 +204,40 @@ describe("2.5D object focus & ground projection", () => {
     }
   });
 
-  it("resolvePointerFocus enforces priority, matches interactive labels, and breaks overlapping ties", () => {
+  it("pickAt enforces loot-label priority, body before interactive label, and breaks overlapping ties", () => {
     const state = createRenderState();
-    const npcs = [makeNpc("NPC_HALV", 10, 10)];
-    const monsters = [makeMonster("MOB_1", 10, 10)];
+    recordPickBox(state, { kind: "monster", id: "MOB_1" }, { x: 0, y: 0, w: 30, h: 30 });
+    recordPickBox(state, { kind: "portal", id: "exit" }, { x: 200, y: 120, w: 64, h: 68 });
+    recordPickBox(state, { kind: "npc", id: "NPC_HALV" }, { x: 120, y: 100, w: 40, h: 56 });
+    recordPickBox(state, { kind: "interactive", id: "STASH_FAR" }, { x: 150, y: 100, w: 48, h: 46 });
+    recordPickBox(state, { kind: "interactive", id: "STASH_FAR", label: true }, { x: 140, y: 60, w: 80, h: 17 });
+    recordPickBox(state, { kind: "interactive", id: "VAULT_NEAR" }, { x: 170, y: 100, w: 48, h: 46 });
+    recordPickBox(state, { kind: "loot", id: "LOOT_1", label: true }, { x: 100, y: 100, w: 60, h: 20 });
 
-    state.lootHitboxes = [{ x: 100, y: 100, w: 60, h: 20, itemInstanceId: "LOOT_1" }];
-    state.npcHitboxes = [{ id: "NPC_HALV", x: 120, y: 100, w: 40, h: 56, cx: 140, cy: 128 }];
-    state.interactiveHitboxes = [
-      {
-        id: "STASH_FAR",
-        kind: "Stash",
-        displayName: "Caravan Stash",
-        x: 150,
-        y: 100,
-        w: 48,
-        h: 46,
-        cx: 174,
-        cy: 123,
-        labelRect: { x: 140, y: 60, w: 80, h: 17 },
-      },
-      {
-        id: "VAULT_NEAR",
-        kind: "Stash",
-        displayName: "Shared Vault",
-        x: 170,
-        y: 100,
-        w: 48,
-        h: 46,
-        cx: 194,
-        cy: 123,
-      },
-    ];
-    state.exitPortalHitbox = { x: 180, y: 100, w: 64, h: 68 };
+    // Loot label wins over overlapping bodies.
+    expect(pickAt(state, 125, 110)).toMatchObject({ kind: "loot", id: "LOOT_1" });
 
-    // Priority: loot > npc > interactive > portal > monster.
-    expect(resolvePointerFocus({ x: 125, y: 110 }, { x: 10, y: 10 }, state, npcs, monsters).kind).toBe("loot");
-    expect(resolvePointerFocus({ x: 155, y: 130 }, { x: 10, y: 10 }, state, npcs, monsters).kind).toBe("npc");
+    // Hovering NPC outside loot label picks NPC.
+    expect(pickAt(state, 140, 130)).toMatchObject({ kind: "npc", id: "NPC_HALV" });
 
-    // Hovering right on chest (outside NPC tight screen hitbox) must focus the chest, NOT the nearby NPC.
-    const chestFocus = resolvePointerFocus({ x: 165, y: 123 }, { x: 10, y: 10 }, state, npcs, monsters);
-    expect(chestFocus.kind).toBe("interactive");
-    expect(chestFocus.interactive?.id).toBe("STASH_FAR");
+    // Hovering right on chest (outside NPC screen hitbox) focuses the chest, NOT the nearby NPC.
+    expect(pickAt(state, 165, 123)).toMatchObject({ kind: "interactive", id: "STASH_FAR" });
 
     // Hovering floating title label focuses the interactive object.
-    const labelFocus = resolvePointerFocus({ x: 160, y: 68 }, null, state, npcs, monsters);
-    expect(labelFocus.kind).toBe("interactive");
-    expect(labelFocus.interactive?.id).toBe("STASH_FAR");
+    expect(pickAt(state, 160, 68)).toMatchObject({ kind: "interactive", id: "STASH_FAR" });
 
-    // Overlapping interactive bodies pick closest center distance.
-    expect(findInteractiveHitboxAtScreen(188, 123, state.interactiveHitboxes)?.id).toBe("VAULT_NEAR");
-    expect(findInteractiveHitboxAtScreen(176, 123, state.interactiveHitboxes)?.id).toBe("STASH_FAR");
+    // Body beats interactive label when both overlap.
+    recordPickBox(state, { kind: "interactive", id: "VAULT_NEAR", label: true }, { x: 150, y: 100, w: 48, h: 46 });
+    expect(pickAt(state, 165, 123)).toMatchObject({ kind: "interactive", id: "STASH_FAR" });
 
-    // Portal and monster fallback work when nothing higher-priority matches.
-    expect(resolvePointerFocus({ x: 230, y: 150 }, { x: 10, y: 10 }, state, npcs, monsters).kind).toBe("portal");
-    expect(resolvePointerFocus({ x: 10, y: 10 }, { x: 10, y: 10 }, state, npcs, monsters).kind).toBe("monster");
-    expect(resolvePointerFocus({ x: 10, y: 10 }, { x: 30, y: 30 }, state, npcs, monsters).kind).toBe("none");
+    // Overlapping interactive bodies pick closest normalized center distance.
+    expect(pickAt(state, 188, 123)).toMatchObject({ kind: "interactive", id: "VAULT_NEAR" });
+    expect(pickAt(state, 176, 123)).toMatchObject({ kind: "interactive", id: "STASH_FAR" });
+
+    // Portal and monster work when nothing else overlaps; empty space returns null.
+    expect(pickAt(state, 230, 150)).toMatchObject({ kind: "portal", id: "exit" });
+    expect(pickAt(state, 15, 15)).toMatchObject({ kind: "monster", id: "MOB_1" });
+    expect(pickAt(state, 400, 400)).toBeNull();
   });
 
   it("refreshes hoverWorld from pointerScreen during renderArena when the camera moves", () => {
@@ -329,6 +290,60 @@ describe("2.5D object focus & ground projection", () => {
       const expected = screenToWorld(464, 270, { x: 10, y: 10 }, 800, 600, 1, 0.5);
       expect(state.hoverWorld?.x).toBeCloseTo(expected.x, 3);
       expect(state.hoverWorld?.y).toBeCloseTo(expected.y, 3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("grounds DevotionShrine with its 2.5D foot ellipse without drawing an unclipped TILE_SHRINE rectangle", () => {
+    const { ctx, ellipses } = createMockCtx();
+    vi.stubGlobal("Image", class {
+      src = "";
+      complete = true;
+      naturalWidth = 64;
+      naturalHeight = 64;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+    });
+    try {
+      const state = createRenderState();
+      state.smoothPlayer = { x: 5, y: 5 };
+      const settings = { ...DEFAULT_GAME_SETTINGS, isoPitch: 0.5, cameraZoom: 1, showShadows: false };
+      const w2s = (pt: { x: number; y: number }) => ({ x: 100 + pt.x * 20, y: 100 + pt.y * 20 });
+      const tick = {
+        player: {
+          id: "hero",
+          name: "Hero",
+          archetype: "ASSASSIN",
+          level: 5,
+          position: { x: 5, y: 5 },
+          health: 100,
+          maxHealth: 100,
+          isAlive: true,
+        },
+        monsters: [],
+        otherPlayers: [],
+        visualPings: [],
+        floatingNumbers: [],
+        interactives: [
+          {
+            id: "SHRINE_1",
+            kind: "DevotionShrine",
+            displayName: "Devotion Shrine",
+            position: { x: 4, y: 5 },
+            isActivated: false,
+            isCorruptedShrine: true,
+          },
+        ],
+      } as unknown as WorldTickSnapshot;
+      const pal = { mote: getCanvasTheme().textMuted } as Palette;
+
+      renderEntityLayer(ctx, 800, 600, 0.016, 1, tick, state, settings, { x: 5, y: 5 }, 32, 16, pal, [], undefined, w2s, undefined, true);
+
+      const drawImage = ctx.drawImage as unknown as ReturnType<typeof vi.fn>;
+      const drawnSrcs = drawImage.mock.calls.map((c) => String((c[0] as { src?: string } | undefined)?.src ?? ""));
+      expect(drawnSrcs.some((src) => src.includes("TILE_SHRINE"))).toBe(false);
+      expect(ellipses.length).toBeGreaterThanOrEqual(2);
     } finally {
       vi.unstubAllGlobals();
     }

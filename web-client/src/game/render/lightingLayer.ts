@@ -1,9 +1,9 @@
 import type { MapTerrainSnapshot, Vec2Dto, WorldTickSnapshot } from "../../api/types";
 import type { GameSettings } from "../gameSettings";
-import { isTownArea } from "../minimapRenderer";
+import { isTownArea, SIGHT_RADIUS } from "../minimapRenderer";
 import type { VfxLightSource } from "../skillVfx";
 import { BIOME_VISUAL_PROFILES, resolveBiomeProfile } from "./biomeVisuals";
-import { decodeBase64Bytes, type RenderState } from "./isoMath";
+import { decodeBase64Bytes, projectGroundRadius, type RenderState } from "./isoMath";
 import { LIGHT_COLORS } from "./themeTokens";
 
 /**
@@ -18,11 +18,18 @@ import { LIGHT_COLORS } from "./themeTokens";
 
 const LIGHT_SCALE = 0.5;
 const SPRITE_SIZE = 64;
-const PLAYER_LANTERN_RADIUS = 7.5;
-const SIGHT_RADIUS = 13.5;
-const FOG_ALPHA = 0.82;
-const BLOOM_ALPHA_MIN = 0.1;
-const BLOOM_ALPHA_MAX = 0.16;
+export const PLAYER_LANTERN_RADIUS = 6.5;
+export const TOWN_HERO_LANTERN_RADIUS = 3.0;
+export const TOWN_HERO_LANTERN_INTENSITY = 0.42;
+export const HERO_WARM_LIFT_ALPHA = 0.1;
+export const TOWN_ADDITIVE_CAP_ALPHA = 0.09;
+export const TOWN_FLOOR_SHADE_EXTRA_ALPHA = 0.45;
+export const FIELD_ADDITIVE_CAP_ALPHA = 0.13;
+const PROP_POOL_ALPHA_MED = 0.58;
+const PROP_POOL_ALPHA_HIGH = 0.72;
+const FOG_ALPHA = 0.7;
+const BLOOM_ALPHA_MIN = 0.36;
+const BLOOM_ALPHA_MAX = 0.54;
 
 interface LightSlot {
   x: number;
@@ -31,6 +38,10 @@ interface LightSlot {
   color: string;
   intensity: number;
   bloom: boolean;
+  spriteKind: "glow" | "hero";
+  groundPoolAlpha: number;
+  flameOffsetXPx: number;
+  flameHeightPx: number;
 }
 
 interface PropLight {
@@ -39,21 +50,26 @@ interface PropLight {
   intensity: number;
   flicker: number;
   bloom: boolean;
+  groundPool: boolean;
+  /** Flame horizontal offset from prop center in fraction of prop draw size (56 * scale * zoom). */
+  flameOffsetX: number;
+  /** Flame height above foot in fraction of prop draw size (56 * scale * zoom). */
+  flameHeight: number;
 }
 
-const PROP_LIGHTS: Readonly<Record<string, PropLight>> = {
-  PROP_EMBER_BRAZIER: { color: LIGHT_COLORS.brazierFire, radius: 4.6, intensity: 0.85, flicker: 1, bloom: true },
-  PROP_IRON_BRAZIER: { color: LIGHT_COLORS.brazierFire, radius: 4.2, intensity: 0.8, flicker: 1, bloom: true },
-  PROP_SANCTUARY_LANTERN: { color: LIGHT_COLORS.sanctuaryLantern, radius: 3.8, intensity: 0.75, flicker: 0.5, bloom: true },
-  PROP_WARD_PYLON: { color: LIGHT_COLORS.wardPylon, radius: 3.6, intensity: 0.6, flicker: 0.25, bloom: false },
-  PROP_CRATER_SHARD: { color: LIGHT_COLORS.magmaEmber, radius: 3.2, intensity: 0.6, flicker: 0.6, bloom: false },
-  PROP_OBSIDIAN_SPIRE: { color: LIGHT_COLORS.magmaEmber, radius: 3.6, intensity: 0.5, flicker: 0.4, bloom: false },
-  PROP_FROST_BRAZIER: { color: LIGHT_COLORS.frostLight, radius: 4.4, intensity: 0.8, flicker: 0.8, bloom: true },
-  PROP_ACID_VENT: { color: LIGHT_COLORS.acidLight, radius: 3.4, intensity: 0.6, flicker: 0.7, bloom: false },
-  PROP_CHASM_CRYSTAL: { color: LIGHT_COLORS.chasmLight, radius: 3.6, intensity: 0.65, flicker: 0.3, bloom: true },
-  PROP_DEEP_OBELISK: { color: LIGHT_COLORS.chasmLight, radius: 4.2, intensity: 0.55, flicker: 0.25, bloom: false },
-  PROP_ICE_SPIRE: { color: LIGHT_COLORS.frostLight, radius: 3.4, intensity: 0.5, flicker: 0.2, bloom: false },
-  PROP_FROZEN_SHARD: { color: LIGHT_COLORS.frostLight, radius: 2.8, intensity: 0.45, flicker: 0.2, bloom: false },
+export const PROP_LIGHTS: Readonly<Record<string, PropLight>> = {
+  PROP_EMBER_BRAZIER: { color: LIGHT_COLORS.brazierFire, radius: 3.6, intensity: 0.96, flicker: 1, bloom: true, groundPool: true, flameOffsetX: 0.0, flameHeight: 0.49 },
+  PROP_IRON_BRAZIER: { color: LIGHT_COLORS.brazierTeal, radius: 3.4, intensity: 0.92, flicker: 1, bloom: true, groundPool: true, flameOffsetX: -0.01, flameHeight: 0.50 },
+  PROP_SANCTUARY_LANTERN: { color: LIGHT_COLORS.sanctuaryLantern, radius: 3.4, intensity: 0.92, flicker: 0.5, bloom: true, groundPool: true, flameOffsetX: -0.10, flameHeight: 0.36 },
+  PROP_WARD_PYLON: { color: LIGHT_COLORS.wardPylon, radius: 3.4, intensity: 0.65, flicker: 0.25, bloom: false, groundPool: false, flameOffsetX: 0.06, flameHeight: 0.42 },
+  PROP_CRATER_SHARD: { color: LIGHT_COLORS.magmaEmber, radius: 3.2, intensity: 0.65, flicker: 0.6, bloom: false, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.36 },
+  PROP_OBSIDIAN_SPIRE: { color: LIGHT_COLORS.magmaEmber, radius: 3.4, intensity: 0.55, flicker: 0.4, bloom: false, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.34 },
+  PROP_FROST_BRAZIER: { color: LIGHT_COLORS.frostLight, radius: 3.6, intensity: 0.92, flicker: 0.8, bloom: true, groundPool: true, flameOffsetX: 0.0, flameHeight: 0.47 },
+  PROP_ACID_VENT: { color: LIGHT_COLORS.acidLight, radius: 3.2, intensity: 0.6, flicker: 0.7, bloom: false, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.28 },
+  PROP_CHASM_CRYSTAL: { color: LIGHT_COLORS.chasmLight, radius: 3.5, intensity: 0.7, flicker: 0.3, bloom: true, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.36 },
+  PROP_DEEP_OBELISK: { color: LIGHT_COLORS.chasmLight, radius: 3.8, intensity: 0.58, flicker: 0.25, bloom: false, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.44 },
+  PROP_ICE_SPIRE: { color: LIGHT_COLORS.frostLight, radius: 3.2, intensity: 0.52, flicker: 0.2, bloom: false, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.40 },
+  PROP_FROZEN_SHARD: { color: LIGHT_COLORS.frostLight, radius: 2.6, intensity: 0.48, flicker: 0.2, bloom: false, groundPool: false, flameOffsetX: 0.0, flameHeight: 0.32 },
 };
 
 const lightPool: LightSlot[] = [];
@@ -62,6 +78,8 @@ const skillLightScratch: VfxLightSource[] = [];
 
 let lightCanvas: HTMLCanvasElement | null = null;
 let lightCtx: CanvasRenderingContext2D | null = null;
+let poolCanvas: HTMLCanvasElement | null = null;
+let poolCtx: CanvasRenderingContext2D | null = null;
 let fogCanvas: HTMLCanvasElement | null = null;
 let fogCtx: CanvasRenderingContext2D | null = null;
 let contextUnavailable = false;
@@ -71,6 +89,20 @@ const spriteCache = new Map<string, HTMLCanvasElement>();
 let fogMaskCanvas: HTMLCanvasElement | null = null;
 let fogMaskKey = "";
 let fogMaskB64: string | null = null;
+
+interface PreparedLightmapMeta {
+  lw: number;
+  lh: number;
+  width: number;
+  height: number;
+  elapsed: number;
+  areaSeed: number;
+  isTown: boolean;
+  high: boolean;
+  rxPerMeter: number;
+  ryPerMeter: number;
+}
+let preparedLightmap: PreparedLightmapMeta | null = null;
 
 function withAlpha(rgb: string, a: number): string {
   return rgb.startsWith("rgb(") ? `rgba(${rgb.slice(4, -1)},${a})` : rgb;
@@ -94,8 +126,8 @@ function create2d(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   return g ? [c, g] : null;
 }
 
-/** Cached 64x64 radial sprite keyed by color + falloff kind ("glow" soft falloff, "hole" wide plateau). */
-function radialSprite(color: string, kind: "glow" | "hole"): HTMLCanvasElement | null {
+/** Cached 64x64 radial sprite keyed by color + falloff kind ("glow", "hero" wide warm plateau, "hole" sight cutout). */
+function radialSprite(color: string, kind: "glow" | "hero" | "hole"): HTMLCanvasElement | null {
   const key = `${kind}:${color}`;
   const hit = spriteCache.get(key);
   if (hit) return hit;
@@ -105,10 +137,16 @@ function radialSprite(color: string, kind: "glow" | "hole"): HTMLCanvasElement |
   if (typeof g.createRadialGradient !== "function") return null;
   const r = SPRITE_SIZE / 2;
   const grd = g.createRadialGradient(r, r, 0, r, r, r);
-  if (kind === "glow") {
+  if (kind === "hero") {
     grd.addColorStop(0, withAlpha(color, 1));
-    grd.addColorStop(0.38, withAlpha(color, 0.58));
-    grd.addColorStop(0.72, withAlpha(color, 0.16));
+    grd.addColorStop(0.42, withAlpha(color, 0.82));
+    grd.addColorStop(0.74, withAlpha(color, 0.28));
+    grd.addColorStop(1, withAlpha(color, 0));
+  } else if (kind === "glow") {
+    grd.addColorStop(0, withAlpha(color, 1));
+    grd.addColorStop(0.3, withAlpha(color, 0.52));
+    grd.addColorStop(0.58, withAlpha(color, 0.15));
+    grd.addColorStop(0.84, withAlpha(color, 0.025));
     grd.addColorStop(1, withAlpha(color, 0));
   } else {
     grd.addColorStop(0, withAlpha(color, 1));
@@ -119,6 +157,24 @@ function radialSprite(color: string, kind: "glow" | "hole"): HTMLCanvasElement |
   g.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
   spriteCache.set(key, c);
   return c;
+}
+
+/** Pure luminance evaluator for a ground RGB pixel under multiply lightmap + additive hero/pool lift. */
+export function evaluateLitGroundLuminance(
+  groundRgb: readonly [number, number, number],
+  ambientRgb: readonly [number, number, number],
+  heroLightRgb: readonly [number, number, number],
+  heroFalloff: number,
+  heroAdditiveAlpha = HERO_WARM_LIFT_ALPHA
+): number {
+  const f = Math.max(0, Math.min(1, heroFalloff));
+  const lr = Math.min(255, ambientRgb[0] + heroLightRgb[0] * f) / 255;
+  const lg = Math.min(255, ambientRgb[1] + heroLightRgb[1] * f) / 255;
+  const lb = Math.min(255, ambientRgb[2] + heroLightRgb[2] * f) / 255;
+  const r = Math.min(255, groundRgb[0] * lr + heroLightRgb[0] * f * heroAdditiveAlpha);
+  const g = Math.min(255, groundRgb[1] * lg + heroLightRgb[1] * f * heroAdditiveAlpha);
+  const b = Math.min(255, groundRgb[2] * lb + heroLightRgb[2] * f * heroAdditiveAlpha);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 function ensureLightmap(lw: number, lh: number): CanvasRenderingContext2D | null {
@@ -135,6 +191,120 @@ function ensureLightmap(lw: number, lh: number): CanvasRenderingContext2D | null
     g = made[1];
     lightCanvas = canvas;
     lightCtx = g;
+  }
+  if (canvas.width !== lw || canvas.height !== lh) {
+    canvas.width = lw;
+    canvas.height = lh;
+  }
+  return g;
+}
+
+/** Evaluates normalized "glow" radial falloff matching the cached radialSprite curve. */
+export function evaluateGlowFalloff(distRatio: number): number {
+  const t = Math.max(0, Math.min(1, distRatio));
+  if (t <= 0.3) return 1 + (0.52 - 1) * (t / 0.3);
+  if (t <= 0.58) return 0.52 + (0.15 - 0.52) * ((t - 0.3) / 0.28);
+  if (t <= 0.84) return 0.15 + (0.025 - 0.15) * ((t - 0.58) / 0.26);
+  return 0.025 * (1 - (t - 0.84) / 0.16);
+}
+
+/** Pure evaluator for a floor pixel lit by multiple pools using lightmap multiply + max-clamped additive buffer. */
+export function evaluateClampedPoolRgb(
+  groundRgb: readonly [number, number, number],
+  ambientRgb: readonly [number, number, number],
+  lights: ReadonlyArray<{ rgb: readonly [number, number, number]; falloff: number; poolAlpha: number }>,
+  additiveCapAlpha = TOWN_ADDITIVE_CAP_ALPHA
+): [number, number, number] {
+  let lr = ambientRgb[0];
+  let lg = ambientRgb[1];
+  let lb = ambientRgb[2];
+  let pr = 0;
+  let pg = 0;
+  let pb = 0;
+  for (let i = 0; i < lights.length; i++) {
+    const l = lights[i];
+    const f = Math.max(0, Math.min(1, l.falloff));
+    lr = Math.min(255, lr + l.rgb[0] * f);
+    lg = Math.min(255, lg + l.rgb[1] * f);
+    lb = Math.min(255, lb + l.rgb[2] * f);
+    // Clamped additive buffer uses per-channel lighten (max) so overlapping pools never stack into haze.
+    const pa = Math.max(0, Math.min(1, l.poolAlpha));
+    pr = Math.max(pr, Math.min(255, l.rgb[0] * f * pa));
+    pg = Math.max(pg, Math.min(255, l.rgb[1] * f * pa));
+    pb = Math.max(pb, Math.min(255, l.rgb[2] * f * pa));
+  }
+  const r = Math.min(255, groundRgb[0] * (lr / 255) + pr * additiveCapAlpha);
+  const g = Math.min(255, groundRgb[1] * (lg / 255) + pg * additiveCapAlpha);
+  const b = Math.min(255, groundRgb[2] * (lb / 255) + pb * additiveCapAlpha);
+  return [r, g, b];
+}
+
+/** Pure evaluator for a town floor pixel with extra cool floor-only pre-shade + main lightmap + clamped pool lift. */
+export function evaluateTownFloorShadedRgb(
+  groundRgb: readonly [number, number, number],
+  ambientRgb: readonly [number, number, number],
+  lights: ReadonlyArray<{ rgb: readonly [number, number, number]; falloff: number; poolAlpha: number }>,
+  additiveCapAlpha = TOWN_ADDITIVE_CAP_ALPHA,
+  floorShadeExtraAlpha = TOWN_FLOOR_SHADE_EXTRA_ALPHA
+): [number, number, number] {
+  let lr = ambientRgb[0];
+  let lg = ambientRgb[1];
+  let lb = ambientRgb[2];
+  let pr = 0;
+  let pg = 0;
+  let pb = 0;
+  for (let i = 0; i < lights.length; i++) {
+    const l = lights[i];
+    const f = Math.max(0, Math.min(1, l.falloff));
+    lr = Math.min(255, lr + l.rgb[0] * f);
+    lg = Math.min(255, lg + l.rgb[1] * f);
+    lb = Math.min(255, lb + l.rgb[2] * f);
+    const pa = Math.max(0, Math.min(1, l.poolAlpha));
+    pr = Math.max(pr, Math.min(255, l.rgb[0] * f * pa));
+    pg = Math.max(pg, Math.min(255, l.rgb[1] * f * pa));
+    pb = Math.max(pb, Math.min(255, l.rgb[2] * f * pa));
+  }
+  const nr = lr / 255;
+  const ng = lg / 255;
+  const nb = lb / 255;
+  const extra = Math.max(0, Math.min(1, floorShadeExtraAlpha));
+  const preR = 1 - extra * (1 - nr);
+  const preG = 1 - extra * (1 - ng);
+  const preB = 1 - extra * (1 - nb);
+  const r = Math.min(255, groundRgb[0] * preR * nr + pr * additiveCapAlpha);
+  const g = Math.min(255, groundRgb[1] * preG * ng + pg * additiveCapAlpha);
+  const b = Math.min(255, groundRgb[2] * preB * nb + pb * additiveCapAlpha);
+  return [r, g, b];
+}
+
+/** Normalized luminance [0..1] of the town lightmap multiplying people/object sprites (unaffected by floor pre-shade). */
+export function evaluateTownSpriteLitRatio(
+  ambientRgb: readonly [number, number, number],
+  lights: ReadonlyArray<{ rgb: readonly [number, number, number]; falloff: number }> = []
+): number {
+  let lr = ambientRgb[0];
+  let lg = ambientRgb[1];
+  let lb = ambientRgb[2];
+  for (let i = 0; i < lights.length; i++) {
+    const l = lights[i];
+    const f = Math.max(0, Math.min(1, l.falloff));
+    lr = Math.min(255, lr + l.rgb[0] * f);
+    lg = Math.min(255, lg + l.rgb[1] * f);
+    lb = Math.min(255, lb + l.rgb[2] * f);
+  }
+  return (0.2126 * lr + 0.7152 * lg + 0.0722 * lb) / 255;
+}
+
+function ensurePoolCanvas(lw: number, lh: number): CanvasRenderingContext2D | null {
+  let canvas = poolCanvas;
+  let g = poolCtx;
+  if (!canvas || !g) {
+    const made = create2d(lw, lh);
+    if (!made) return null;
+    canvas = made[0];
+    g = made[1];
+    poolCanvas = canvas;
+    poolCtx = g;
   }
   if (canvas.width !== lw || canvas.height !== lh) {
     canvas.width = lw;
@@ -161,11 +331,23 @@ function ensureFogCanvas(lw: number, lh: number): CanvasRenderingContext2D | nul
   return g;
 }
 
-function pushLight(cap: number, x: number, y: number, radiusMeters: number, color: string, intensity: number, bloom: boolean): void {
+function pushLight(
+  cap: number,
+  x: number,
+  y: number,
+  radiusMeters: number,
+  color: string,
+  intensity: number,
+  bloom: boolean,
+  spriteKind: "glow" | "hero" = "glow",
+  groundPoolAlpha = 0,
+  flameHeightPx = 0,
+  flameOffsetXPx = 0
+): void {
   if (lightCount >= cap || intensity <= 0.01 || radiusMeters <= 0) return;
   let slot = lightPool[lightCount];
   if (!slot) {
-    slot = { x, y, radiusMeters, color, intensity, bloom };
+    slot = { x, y, radiusMeters, color, intensity, bloom, spriteKind, groundPoolAlpha, flameOffsetXPx, flameHeightPx };
     lightPool[lightCount] = slot;
   } else {
     slot.x = x;
@@ -174,6 +356,10 @@ function pushLight(cap: number, x: number, y: number, radiusMeters: number, colo
     slot.color = color;
     slot.intensity = intensity;
     slot.bloom = bloom;
+    slot.spriteKind = spriteKind;
+    slot.groundPoolAlpha = groundPoolAlpha;
+    slot.flameOffsetXPx = flameOffsetXPx;
+    slot.flameHeightPx = flameHeightPx;
   }
   lightCount++;
 }
@@ -307,8 +493,7 @@ function applyFogOfWar(
   const hole = radialSprite(LIGHT_COLORS.physical, "hole");
   if (hole) {
     fctx.globalCompositeOperation = "destination-out";
-    const rx = SIGHT_RADIUS * halfW * Math.SQRT2 * LIGHT_SCALE;
-    const ry = SIGHT_RADIUS * halfH * Math.SQRT2 * LIGHT_SCALE;
+    const { rx, ry } = projectGroundRadius(SIGHT_RADIUS, halfW * LIGHT_SCALE, halfH * LIGHT_SCALE);
     const carve = (p: Vec2Dto) => {
       const s = w2s(p, cam);
       fctx.drawImage(hole, s.x * LIGHT_SCALE - rx, s.y * LIGHT_SCALE - ry, rx * 2, ry * 2);
@@ -326,6 +511,8 @@ function applyFogOfWar(
 
 function collectLights(
   cap: number,
+  high: boolean,
+  isTown: boolean,
   width: number,
   height: number,
   elapsed: number,
@@ -338,8 +525,34 @@ function collectLights(
   w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto
 ): void {
   lightCount = 0;
-  // 1. Player lantern: steady warm aura so combat around the hero always reads crisp.
-  pushLight(cap, playerPos.x, playerPos.y, PLAYER_LANTERN_RADIUS, LIGHT_COLORS.playerLantern, 0.95 * flicker(elapsed, 0.3, 0.15), false);
+  // 1. Player warm light: full ~6.5m in combat fields; compact personal rim with zero additive haze in lit towns.
+  if (isTown) {
+    pushLight(
+      cap,
+      playerPos.x,
+      playerPos.y,
+      TOWN_HERO_LANTERN_RADIUS,
+      LIGHT_COLORS.playerLantern,
+      TOWN_HERO_LANTERN_INTENSITY * flicker(elapsed, 0.3, 0.08),
+      false,
+      "glow",
+      0,
+      14 * zoom
+    );
+  } else {
+    pushLight(
+      cap,
+      playerPos.x,
+      playerPos.y,
+      PLAYER_LANTERN_RADIUS,
+      LIGHT_COLORS.playerLantern,
+      1.0 * flicker(elapsed, 0.3, 0.1),
+      false,
+      "hero",
+      0.72,
+      10 * zoom
+    );
+  }
 
   // 2. Unlocked exit portal + active checkpoint waypoint.
   const portal = terrain.exitPortalPosition;
@@ -359,7 +572,7 @@ function collectLights(
   skillLightScratch.length = 0;
 
   const margin = 160 * zoom;
-  // 4. Unactivated shrines / wells.
+  // 4. Unactivated shrines / wells / town forge.
   const interactives = tick.interactives;
   if (interactives) {
     for (let i = 0; i < interactives.length && lightCount < cap; i++) {
@@ -367,9 +580,15 @@ function collectLights(
       if (it.isActivated) continue;
       const kind = it.kind;
       const isWell = /well/i.test(kind);
-      if (!isWell && !it.isCorruptedShrine && !/shrine/i.test(kind)) continue;
+      const isForge = /crucible|forge|anvil/i.test(`${it.id} ${kind} ${it.displayName ?? ""}`);
+      if (!isWell && !isForge && !it.isCorruptedShrine && !/shrine/i.test(kind)) continue;
       const s = w2s(it.position, cam);
       if (!onScreen(s.x, s.y, margin, width, height)) continue;
+      if (isForge) {
+        const f = flicker(elapsed, it.position.x * 2.1 + it.position.y * 1.7, 0.7);
+        pushLight(cap, it.position.x, it.position.y, 2.4, LIGHT_COLORS.brazierFire, 0.58 * f, false, "glow", 0.25, 16 * zoom);
+        continue;
+      }
       const color = it.isCorruptedShrine ? LIGHT_COLORS.corruptedShrine : isWell ? LIGHT_COLORS.wellspring : LIGHT_COLORS.shrine;
       pushLight(cap, it.position.x, it.position.y, 3.4, color, 0.62 * flicker(elapsed, it.position.y * 2.3, 0.35), false);
     }
@@ -399,9 +618,108 @@ function collectLights(
       if (!onScreen(s.x, s.y, margin, width, height)) continue;
       const seed = prop.position.x * 1.37 + prop.position.y * 2.11;
       const scale = Math.max(0.6, Math.min(1.6, prop.scale || 1));
-      pushLight(cap, prop.position.x, prop.position.y, def.radius * scale, def.color, def.intensity * flicker(elapsed, seed, def.flicker), def.bloom);
+      const f = flicker(elapsed, seed, def.flicker);
+      const poolAlpha = def.groundPool ? (high ? PROP_POOL_ALPHA_HIGH : PROP_POOL_ALPHA_MED) * f : 0;
+      const drawSz = 56 * scale * zoom;
+      const flameHeightPx = def.flameHeight * drawSz;
+      const flameOffsetXPx = def.flameOffsetX * drawSz;
+      pushLight(cap, prop.position.x, prop.position.y, def.radius * scale, def.color, def.intensity * f, def.bloom, "glow", poolAlpha, flameHeightPx, flameOffsetXPx);
     }
   }
+}
+
+function buildLightmap(
+  width: number,
+  height: number,
+  elapsed: number,
+  terrain: MapTerrainSnapshot,
+  tick: WorldTickSnapshot,
+  state: RenderState,
+  settings: GameSettings,
+  cam: Vec2Dto,
+  zoom: number,
+  halfW: number,
+  halfH: number,
+  w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto
+): PreparedLightmapMeta | null {
+  const lw = Math.max(1, Math.ceil(width * LIGHT_SCALE));
+  const lh = Math.max(1, Math.ceil(height * LIGHT_SCALE));
+  const lctx = ensureLightmap(lw, lh);
+  if (!lctx || !lightCanvas) return null;
+
+  const profile = BIOME_VISUAL_PROFILES[resolveBiomeProfile(terrain.areaId, terrain.tileset)] ?? BIOME_VISUAL_PROFILES.fields;
+  const isTown = isTownArea(terrain);
+  const high = settings.vfxLevel === "high";
+  const cap = high ? 40 : 24;
+  const playerPos = state.smoothPlayer ?? tick.player.position;
+
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.globalCompositeOperation = "source-over";
+  lctx.globalAlpha = 1;
+  lctx.fillStyle = profile.tokens.ambientLight;
+  lctx.fillRect(0, 0, lw, lh);
+
+  collectLights(cap, high, isTown, width, height, elapsed, terrain, tick, state, playerPos, cam, zoom, w2s);
+
+  lctx.globalCompositeOperation = "lighter";
+  const { rx: rxPerMeter, ry: ryPerMeter } = projectGroundRadius(1, halfW, halfH);
+  for (let i = 0; i < lightCount; i++) {
+    const l = lightPool[i];
+    const sprite = radialSprite(l.color, l.spriteKind);
+    if (!sprite) continue;
+    const radiusMult = l.spriteKind === "hero" ? 1.25 : 1.08;
+    const rx = l.radiusMeters * radiusMult * rxPerMeter;
+    const ry = l.radiusMeters * radiusMult * ryPerMeter;
+    const s = w2s(l, cam);
+    const lx = s.x + l.flameOffsetXPx;
+    const ly = s.y - l.flameHeightPx * 0.65;
+    if (!onScreen(lx, ly, Math.max(rx, ry), width, height)) continue;
+    lctx.globalAlpha = Math.min(1, l.intensity);
+    lctx.drawImage(sprite, (lx - rx) * LIGHT_SCALE, (ly - ry) * LIGHT_SCALE, rx * 2 * LIGHT_SCALE, ry * 2 * LIGHT_SCALE);
+  }
+  lctx.globalAlpha = 1;
+  lctx.globalCompositeOperation = "source-over";
+
+  if (tick.exploredBase64 && !isTown) {
+    applyFogOfWar(lctx, lw, lh, terrain, tick, playerPos, cam, halfW, halfH, w2s);
+  }
+
+  return { lw, lh, width, height, elapsed, areaSeed: terrain.areaSeed, isTown, high, rxPerMeter, ryPerMeter };
+}
+
+/**
+ * In towns, builds the half-res lightmap once and applies a gentle floor-only cool shade multiply before
+ * entities draw so people/objects stay brighter (>=75%) while floor shade between pools reads at 62-70%.
+ */
+export function renderTownFloorPreShade(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  elapsed: number,
+  terrain: MapTerrainSnapshot,
+  tick: WorldTickSnapshot,
+  state: RenderState,
+  settings: GameSettings,
+  cam: Vec2Dto,
+  zoom: number,
+  halfW: number,
+  halfH: number,
+  w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto
+): void {
+  preparedLightmap = null;
+  if (typeof document === "undefined" || settings.vfxLevel === "low") return;
+  if (!isTownArea(terrain)) return;
+  if (!(width > 0 && height > 0) || typeof ctx.drawImage !== "function") return;
+  const meta = buildLightmap(width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
+  if (!meta || !lightCanvas) return;
+  preparedLightmap = meta;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalCompositeOperation = "multiply";
+  ctx.globalAlpha = TOWN_FLOOR_SHADE_EXTRA_ALPHA;
+  ctx.drawImage(lightCanvas, 0, 0, meta.lw, meta.lh, 0, 0, width, height);
+  ctx.restore();
 }
 
 export function renderLightingLayer(
@@ -419,48 +737,28 @@ export function renderLightingLayer(
   halfH: number,
   w2s: (pt: Vec2Dto, c: Vec2Dto) => Vec2Dto
 ): void {
-  if (typeof document === "undefined" || settings.vfxLevel === "low") return;
-  if (!(width > 0 && height > 0) || typeof ctx.drawImage !== "function") return;
-  const lw = Math.max(1, Math.ceil(width * LIGHT_SCALE));
-  const lh = Math.max(1, Math.ceil(height * LIGHT_SCALE));
-  const lctx = ensureLightmap(lw, lh);
+  if (typeof document === "undefined" || settings.vfxLevel === "low") {
+    preparedLightmap = null;
+    return;
+  }
+  if (!(width > 0 && height > 0) || typeof ctx.drawImage !== "function") {
+    preparedLightmap = null;
+    return;
+  }
+  let meta = preparedLightmap;
+  preparedLightmap = null;
+  if (
+    !meta ||
+    meta.width !== width ||
+    meta.height !== height ||
+    meta.elapsed !== elapsed ||
+    meta.areaSeed !== terrain.areaSeed
+  ) {
+    meta = buildLightmap(width, height, elapsed, terrain, tick, state, settings, cam, zoom, halfW, halfH, w2s);
+  }
   const lightmap = lightCanvas;
-  if (!lctx || !lightmap) return;
-
-  const profile = BIOME_VISUAL_PROFILES[resolveBiomeProfile(terrain.areaId, terrain.tileset)] ?? BIOME_VISUAL_PROFILES.fields;
-  const high = settings.vfxLevel === "high";
-  const cap = high ? 40 : 24;
-  const playerPos = state.smoothPlayer ?? tick.player.position;
-
-  lctx.setTransform(1, 0, 0, 1, 0, 0);
-  lctx.globalCompositeOperation = "source-over";
-  lctx.globalAlpha = 1;
-  lctx.fillStyle = profile.tokens.ambientLight;
-  lctx.fillRect(0, 0, lw, lh);
-
-  collectLights(cap, width, height, elapsed, terrain, tick, state, playerPos, cam, zoom, w2s);
-
-  lctx.globalCompositeOperation = "lighter";
-  const rxPerMeter = halfW * Math.SQRT2;
-  const ryPerMeter = halfH * Math.SQRT2;
-  for (let i = 0; i < lightCount; i++) {
-    const l = lightPool[i];
-    const sprite = radialSprite(l.color, "glow");
-    if (!sprite) continue;
-    // Sprite falloff reaches zero at its edge; oversize slightly so the bright plateau spans the radius.
-    const rx = l.radiusMeters * 1.25 * rxPerMeter;
-    const ry = l.radiusMeters * 1.25 * ryPerMeter;
-    const s = w2s(l, cam);
-    if (!onScreen(s.x, s.y, Math.max(rx, ry), width, height)) continue;
-    lctx.globalAlpha = Math.min(1, l.intensity);
-    lctx.drawImage(sprite, (s.x - rx) * LIGHT_SCALE, (s.y - ry) * LIGHT_SCALE, rx * 2 * LIGHT_SCALE, ry * 2 * LIGHT_SCALE);
-  }
-  lctx.globalAlpha = 1;
-  lctx.globalCompositeOperation = "source-over";
-
-  if (tick.exploredBase64 && !isTownArea(terrain)) {
-    applyFogOfWar(lctx, lw, lh, terrain, tick, playerPos, cam, halfW, halfH, w2s);
-  }
+  if (!meta || !lightmap) return;
+  const { lw, lh, isTown, high, rxPerMeter, ryPerMeter } = meta;
 
   ctx.save();
   ctx.globalAlpha = 1;
@@ -469,22 +767,64 @@ export function renderLightingLayer(
   ctx.drawImage(lightmap, 0, 0, lw, lh, 0, 0, width, height);
   ctx.globalCompositeOperation = "source-over";
 
-  if (high) {
-    ctx.globalCompositeOperation = "lighter";
+  // Clamped half-res additive pool & flame-bloom buffer: uses "lighten" (per-channel max) so overlapping
+  // lantern pools stay separate and never sum into flat yellow-olive haze, then composites with a hard cap.
+  const pctx = ensurePoolCanvas(lw, lh);
+  const poolLayer = poolCanvas;
+  if (pctx && poolLayer) {
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    pctx.globalCompositeOperation = "source-over";
+    pctx.globalAlpha = 1;
+    pctx.fillStyle = "rgb(0,0,0)";
+    pctx.fillRect(0, 0, lw, lh);
+    pctx.globalCompositeOperation = "lighten";
+
+    let hasPool = false;
     for (let i = 0; i < lightCount; i++) {
       const l = lightPool[i];
-      if (!l.bloom) continue;
-      const sprite = radialSprite(l.color, "glow");
+      if (l.groundPoolAlpha <= 0) continue;
+      const sprite = radialSprite(l.color, l.spriteKind);
       if (!sprite) continue;
-      const rx = l.radiusMeters * 0.55 * rxPerMeter;
-      const ry = l.radiusMeters * 0.55 * ryPerMeter;
+      const scaleRadius = l.spriteKind === "hero" ? 0.9 : 0.72;
+      const rx = l.radiusMeters * scaleRadius * rxPerMeter;
+      const ry = l.radiusMeters * scaleRadius * ryPerMeter;
       const s = w2s(l, cam);
-      if (!onScreen(s.x, s.y, Math.max(rx, ry), width, height)) continue;
-      ctx.globalAlpha = BLOOM_ALPHA_MIN + (BLOOM_ALPHA_MAX - BLOOM_ALPHA_MIN) * Math.min(1, l.intensity);
-      ctx.drawImage(sprite, s.x - rx, s.y - ry, rx * 2, ry * 2);
+      const px = s.x + l.flameOffsetXPx * 0.6;
+      const py = s.y - l.flameHeightPx * 0.12;
+      if (!onScreen(px, py, Math.max(rx, ry), width, height)) continue;
+      pctx.globalAlpha = Math.min(1, l.groundPoolAlpha);
+      pctx.drawImage(sprite, (px - rx) * LIGHT_SCALE, (py - ry) * LIGHT_SCALE, rx * 2 * LIGHT_SCALE, ry * 2 * LIGHT_SCALE);
+      hasPool = true;
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "source-over";
+
+    if (high) {
+      for (let i = 0; i < lightCount; i++) {
+        const l = lightPool[i];
+        if (!l.bloom) continue;
+        const sprite = radialSprite(l.color, "glow");
+        if (!sprite) continue;
+        const rx = l.radiusMeters * 0.42 * rxPerMeter;
+        const ry = l.radiusMeters * 0.42 * ryPerMeter;
+        const s = w2s(l, cam);
+        const bx = s.x + l.flameOffsetXPx;
+        const by = s.y - l.flameHeightPx;
+        if (!onScreen(bx, by, Math.max(rx, ry), width, height)) continue;
+        pctx.globalAlpha = BLOOM_ALPHA_MIN + (BLOOM_ALPHA_MAX - BLOOM_ALPHA_MIN) * Math.min(1, l.intensity);
+        pctx.drawImage(sprite, (bx - rx) * LIGHT_SCALE, (by - ry) * LIGHT_SCALE, rx * 2 * LIGHT_SCALE, ry * 2 * LIGHT_SCALE);
+        hasPool = true;
+      }
+    }
+
+    pctx.globalAlpha = 1;
+    pctx.globalCompositeOperation = "source-over";
+
+    if (hasPool) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = isTown ? TOWN_ADDITIVE_CAP_ALPHA : FIELD_ADDITIVE_CAP_ALPHA;
+      ctx.drawImage(poolLayer, 0, 0, lw, lh, 0, 0, width, height);
+    }
   }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
   ctx.restore();
 }

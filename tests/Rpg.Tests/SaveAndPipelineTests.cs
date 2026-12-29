@@ -370,14 +370,11 @@ public sealed partial class SaveAndPipelineTests
             Assert.Null(session.Equipment.GetEquipped(swordBase.Slot));
             Assert.Contains(session.Inventory.Items, p => p.Item.InstanceId == sword.InstanceId);
 
-            // 4. Bilingual localization switching (`en` <-> `vi`)
-            Loc.SetLocale("vi");
-            string viName = Loc.Key("loc.skill.skl001.name");
+            // 4. Bilingual localization lookup (`en` <-> `vi`) without mutating process-wide Loc.CurrentLocale
+            string viName = Loc.Get("loc.skill.skl001.name", "vi");
             Assert.False(string.IsNullOrWhiteSpace(viName));
             Assert.NotEqual("Fireball", viName);
-
-            Loc.SetLocale("en");
-            Assert.Equal("Fireball", Loc.Key("loc.skill.skl001.name"));
+            Assert.Equal("Fireball", Loc.Get("loc.skill.skl001.name", "en"));
 
             // 5. Lethal damage -> IsAlive == false -> RespawnAtCheckpoint restores full health
             session.Player.ApplyDamage(session.Player.MaxHealth + session.Player.MaxEnergyShield + 500f);
@@ -388,7 +385,7 @@ public sealed partial class SaveAndPipelineTests
         }
         finally
         {
-            Loc.SetLocale("en");
+            // Global locale must never be mutated by parallel tests
         }
     }
 

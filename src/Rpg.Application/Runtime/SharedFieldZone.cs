@@ -47,6 +47,16 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
         return lootOwnerId.Value == characterId;
     }
 
+    private bool CanClaimLootItem(Guid claimantCharacterId, Guid itemInstanceId)
+    {
+        Guid? owner = null;
+        lock (_occupantGate)
+        {
+            if (_lootOwners.TryGetValue(itemInstanceId, out var recorded)) owner = recorded;
+        }
+        return CanClaimLoot(claimantCharacterId, owner, LootMode);
+    }
+
     public void AssignLootOwner(Guid itemInstanceId, Guid? ownerCharacterId = null)
     {
         lock (_occupantGate)
@@ -133,10 +143,18 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
         var nearest = targets
             .OrderBy(t => Vector2.DistanceSquared(t.State.Position, evt.SourcePosition))
             .First();
-        if (Vector2.Distance(nearest.State.Position, evt.SourcePosition) <= 20f)
+        if (IsWithinMonsterDamageReach(nearest.State.Position, evt.SourcePosition, evt.RadiusMeters))
         {
             handler(nearest.CharId, evt);
         }
+    }
+
+    public const float MonsterDamageSyncAllowanceMeters = 0.5f;
+
+    public static bool IsWithinMonsterDamageReach(Vector2 occupantPosition, Vector2 sourcePosition, float radiusMeters)
+    {
+        float maxDist = radiusMeters > 0f ? radiusMeters + MonsterDamageSyncAllowanceMeters : 20f;
+        return Vector2.Distance(occupantPosition, sourcePosition) <= maxDist;
     }
 
     public void JoinOccupant(Guid characterId, Vector2 pos, DateTimeOffset? nowUtc = null)
@@ -231,25 +249,32 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             return res;
         }, ct);
 
-    public Task<(Rpg.Core.Items.ItemInstance? ClaimedItem, bool Interacted, string? NavigateScreen, string? Toast)> TryQuickInteractAsync(
+    public Task<(Rpg.Core.Items.ItemInstance? ClaimedItem, bool Interacted, string? NavigateScreen, string? Toast, Rpg.Application.Contracts.StatusToastDto? ToastStructured, GameSessionController.InteractivePersonalCredit? PersonalCredit)> TryQuickInteractAsync(
         Vector2 playerPos,
         float pickupRangeMeters,
         Rpg.Core.Items.ItemRarity minRarity,
         string? lootFilterMode,
         float interactRangeMeters,
+        Guid claimantCharacterId,
+        int? availableVigor = null,
         CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             session.Player.Position = playerPos;
-            var item = session.TryClaimNearestLoot(pickupRangeMeters, minRarity, lootFilterMode);
+            var item = session.TryClaimNearestLoot(
+                pickupRangeMeters,
+                minRarity,
+                lootFilterMode,
+                id => CanClaimLootItem(claimantCharacterId, id));
             if (item != null)
             {
+                lock (_occupantGate) { _lootOwners.Remove(item.InstanceId); }
                 CaptureUnsafe(session);
-                return (item, true, (string?)null, (string?)$"Picked up {item.DisplayName}");
+                return (item, true, (string?)null, (string?)$"Picked up {item.DisplayName}", (Rpg.Application.Contracts.StatusToastDto?)null, (GameSessionController.InteractivePersonalCredit?)null);
             }
-            bool interacted = session.TryInteractWorldObjectAt(playerPos, out var nav, interactRangeMeters);
+            bool interacted = session.TryInteractWorldObjectAt(playerPos, out var nav, out var credit, interactRangeMeters, applyPersonalCredit: false, availableVigor: availableVigor);
             CaptureUnsafe(session);
-            return ((Rpg.Core.Items.ItemInstance?)null, interacted, nav, interacted ? session.LastStatusToast : null);
+            return ((Rpg.Core.Items.ItemInstance?)null, interacted, nav, interacted ? session.LastStatusToast : null, interacted ? session.LastStatusToastStructured : null, interacted ? credit : null);
         }, ct);
 
     public IReadOnlyCollection<Guid> GetOccupantIds()
@@ -336,23 +361,14 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             return new GameInstanceActor.CooperativeSkillHitResult(hits.Count, kills);
         }, ct);
 
-    public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, CancellationToken ct = default)
-        => ClaimGroundLootAsync(itemInstanceId, Guid.Empty, ct);
-
-    public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, Guid claimantCharacterId, CancellationToken ct = default)
+    public Task<Rpg.Core.Items.ItemInstance?> ClaimGroundLootAsync(Guid itemInstanceId, Vector2 playerPos, Guid claimantCharacterId, CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             int idx = session.GroundLoot.FindIndex(g => g.Item.InstanceId == itemInstanceId);
             if (idx < 0) return (Rpg.Core.Items.ItemInstance?)null;
-            if (claimantCharacterId != Guid.Empty)
-            {
-                Guid? owner = null;
-                lock (_occupantGate)
-                {
-                    if (_lootOwners.TryGetValue(itemInstanceId, out var recorded)) owner = recorded;
-                }
-                if (!CanClaimLoot(claimantCharacterId, owner, LootMode)) return (Rpg.Core.Items.ItemInstance?)null;
-            }
+            var range = Rpg.Core.Common.RuntimeConfig.GroundLootPickupRangeMeters + 0.4f;
+            if (Vector2.DistanceSquared(playerPos, session.GroundLoot[idx].WorldPosition) > range * range) return null;
+            if (!CanClaimLootItem(claimantCharacterId, itemInstanceId)) return (Rpg.Core.Items.ItemInstance?)null;
             var item = session.GroundLoot[idx].Item;
             session.GroundLoot.RemoveAt(idx);
             lock (_occupantGate) { _lootOwners.Remove(itemInstanceId); }
@@ -360,13 +376,13 @@ public sealed class SharedFieldZoneActor : IAsyncDisposable
             return item;
         }, ct);
 
-    public Task<(bool Success, string? NavigateScreen, string Toast)> InteractByIdAsync(string interactiveId, Vector2 playerPos, CancellationToken ct = default)
+    public Task<(bool Success, string? NavigateScreen, string Toast, Rpg.Application.Contracts.StatusToastDto? ToastStructured, GameSessionController.InteractivePersonalCredit? PersonalCredit)> InteractByIdAsync(string interactiveId, Vector2 playerPos, int? availableVigor = null, CancellationToken ct = default)
         => ExecuteAsync(session =>
         {
             session.Player.Position = playerPos;
-            bool ok = session.TryInteractById(interactiveId, out var nav);
+            bool ok = session.TryInteractById(interactiveId, out var nav, out var credit, applyPersonalCredit: false, availableVigor: availableVigor);
             CaptureUnsafe(session);
-            return (ok, nav, session.LastStatusToast);
+            return (ok, nav, session.LastStatusToast, session.LastStatusToastStructured, ok ? credit : null);
         }, ct);
 
     public Task PushMonstersFromCheckpointAsync(Vector2 checkpoint, bool fullReset, float safeRadius = 14.0f, CancellationToken ct = default)

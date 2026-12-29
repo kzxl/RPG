@@ -43,7 +43,7 @@ public static class SocialEconomyEndpoints
             var res = await svc.DepositToStashAsync(user.GetRequiredUserId(), instanceId, req.ItemInstanceId, ct);
             return res.Success
                 ? Results.Ok(res)
-                : Results.Problem(title: "Stash deposit failed", detail: res.Message, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Stash deposit failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Stash")
         .RequireAuthorization()
@@ -59,7 +59,7 @@ public static class SocialEconomyEndpoints
             var res = await svc.WithdrawFromStashAsync(user.GetRequiredUserId(), instanceId, req.StashItemId, ct);
             return res.Success
                 ? Results.Ok(res)
-                : Results.Problem(title: "Stash withdraw failed", detail: res.Message, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Stash withdraw failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Stash")
         .RequireAuthorization()
@@ -95,7 +95,7 @@ public static class SocialEconomyEndpoints
             var res = await svc.ListOnMarketAsync(user.GetRequiredUserId(), instanceId, req.ItemInstanceId, req.OrbType, req.PriceAmount, ct);
             return res.Success
                 ? Results.Created("/api/v1/market", res)
-                : Results.Problem(title: "Listing failed", detail: res.Message, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Listing failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Market")
         .RequireAuthorization()
@@ -111,7 +111,7 @@ public static class SocialEconomyEndpoints
             var res = await svc.BuyMarketListingAsync(user.GetRequiredUserId(), instanceId, req.ListingId, ct);
             return res.Success
                 ? Results.Ok(res)
-                : Results.Problem(title: "Purchase failed", detail: res.Message, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Purchase failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Market")
         .RequireAuthorization()
@@ -127,7 +127,7 @@ public static class SocialEconomyEndpoints
             var res = await svc.CancelMarketListingAsync(user.GetRequiredUserId(), instanceId, req.ListingId, ct);
             return res.Success
                 ? Results.Ok(res)
-                : Results.Problem(title: "Cancel failed", detail: res.Message, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Cancel failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Market")
         .RequireAuthorization()
@@ -142,7 +142,7 @@ public static class SocialEconomyEndpoints
             var res = await svc.ClaimPayoutsAsync(user.GetRequiredUserId(), instanceId, ct);
             return res.Success
                 ? Results.Ok(res)
-                : Results.Problem(title: "Claim failed", detail: res.Message, statusCode: res.StatusCode);
+                : ApiProblemHelper.Problem("Claim failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Market")
         .RequireAuthorization()

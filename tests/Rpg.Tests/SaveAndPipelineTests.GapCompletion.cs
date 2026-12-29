@@ -26,10 +26,8 @@ public sealed partial class SaveAndPipelineTests
                 .ToList();
             Assert.Empty(missingVi);
 
-            Loc.SetLocale("vi");
-            var viValidation = ContentValidator.Validate(catalog, strictSliceCounts: true);
+            var viValidation = ContentValidator.Validate(catalog, strictSliceCounts: true, locale: "vi");
             Assert.True(viValidation.Passed, string.Join(" | ", viValidation.Errors.Concat(viValidation.Warnings)));
-            Loc.SetLocale("en");
 
             // 2. Unified maps AR01..AR14 (3 Slice + 11 Core expansion maps)
             Assert.Equal(16, catalog.Maps.Count);
@@ -179,7 +177,7 @@ public sealed partial class SaveAndPipelineTests
             starter.Quests.RecordProgress(Rpg.Core.World.QuestObjectiveKind.KillBoss, "SB01", 1, playerLevel: starter.Progression.Level);
             starter.EnterArea("AR06", tier: 1);
             Assert.True(starter.TurnInQuest("QST_ACT1_01", "NPC_ODVAR").Success);
-            Assert.Contains("B02", starter.GetActiveQuestObjectiveText());
+            Assert.DoesNotContain("B02", starter.GetActiveQuestObjectiveText());
             Assert.Contains("The Answering Flame", starter.GetActiveQuestObjectiveText());
 
             string[] uiKeys =
@@ -192,16 +190,15 @@ public sealed partial class SaveAndPipelineTests
             ];
             foreach (string lang in new[] { "en", "vi" })
             {
-                Loc.SetLocale(lang);
                 foreach (string uk in uiKeys)
                 {
-                    Assert.DoesNotContain("loc.ui.", Loc.Key(uk));
+                    Assert.DoesNotContain("loc.ui.", Loc.Get(uk, lang));
                 }
             }
         }
         finally
         {
-            Loc.SetLocale("en");
+            // Global locale must never be mutated by parallel tests
         }
     }
 

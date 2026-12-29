@@ -72,6 +72,7 @@ const EN_TEXT = {
   withdraw: "Withdraw",
   buy: "Buy",
   cancel: "Cancel",
+  cancelListing: "Cancel Listing",
   listForSale: "List for Sale",
   insufficientOrbs: "Not enough currency",
   noItems: "No items match this filter.",
@@ -306,7 +307,7 @@ const EN_TEXT = {
   adminDenied: "Admin role required to open this console.",
   // Package A: Ash Crucible, Endless Spire, Bestiary & Codex, G1/G2 Combat
   crucibleTitle: "Ash Crucible",
-  crucibleHint: "Test salvage materials to recover CMP001-CMP008 blueprints. Mastery raises salvage yield.",
+  crucibleHint: "Test salvage materials to recover component blueprints. Mastery raises salvage yield.",
   materialMastery: "Material Mastery",
   inStash: "in stash",
   yieldLabel: "yield",
@@ -322,7 +323,7 @@ const EN_TEXT = {
   crucibleFailed: "Crucible operation failed.",
   endlessSpire: "Endless Spire",
   spireTab: "Endless Spire",
-  spireSubtitle: "Zero-fee deterministic fracture floors mapped across AR09-AR14.",
+  spireSubtitle: "Zero-fee deterministic fracture floors across endgame realms.",
   spireHighestFloor: "Highest Floor",
   spireMilestoneRule: "Milestone boss every 5 floors with bonus Void Essence.",
   spireFreeEntry: "Zero entry fee — pure component & material rewards.",
@@ -496,6 +497,228 @@ const EN_TEXT = {
   townSubtitleAr04: "Last Lit Window · Act I Sanctuary",
   townSubtitleAr15: "Waterline Staging Yard · Act II Outpost",
   townSubtitleAr16: "High-Pass Courier Sanctum · Act III Haven",
+  questReturnToNpc: "Return to {0}",
+  questReadyToTurnIn: "Ready to turn in",
+  questExploreComplete: "EXPLORE: {0}\n• All current objectives complete. Check Resonance Sites or Hearthfall NPCs.",
+  supportSelectSkillFirst: "Select a skill first",
+  supportIncompatibleTag: "Incompatible tag: {0}",
+  supportRequiresTag: "Requires: {0}",
+  resourceMana: "Mana",
+  resourceEnergy: "Energy",
+  resourceLife: "Life",
+  toastSkillCast: "Cast {0}",
+  toastSkillChanneling: "Channeling {0} ({1}s)...",
+  toastSkillFailed: "{0}: {1}",
+  toastSkillFailedCooldownSec: "{0}: On cooldown ({1}s)",
+  toastSkillFailedInsufficientNeed: "{0}: Insufficient {1} (need {2})",
+  toastSkillMovingIntoRange: "Moving into range...",
+  toastSkillBound: "Bound {0} to slot {1}.",
+  toastSkillSlotOutOfRange: "Skill slot {0} out of range (1–{1}).",
+  toastSkillInvalidOrLocked: "Skill {0} is invalid or not unlocked.",
+  toastSkillMaxSupports: "Max {0} supports per skill slot.",
+  toastSkillSupportInvalidOrLocked: "Support {0} is invalid or not unlocked.",
+  toastSkillUnlockedSkillGem: "Unlocked Skill Gem: {0}",
+  toastSkillUnlockedSupportGem: "Unlocked Support Gem: {0}",
+  toastSkillFailOnCooldown: "On cooldown",
+  toastSkillFailInsufficientMana: "Insufficient Mana",
+  toastSkillFailInsufficientEnergy: "Insufficient Energy",
+  toastSkillFailInsufficientLife: "Insufficient Life",
+  toastSkillFailCannotAct: "Caster cannot act.",
+  toastSkillFailDeadOrCc: "Cannot cast while dead or crowd-controlled.",
+  toastSkillFailInterruptLockout: "In interrupt recovery lockout.",
+  toastSkillFailAlreadyCasting: "Already casting a skill.",
+  toastSkillFailReqNotMet: "Attribute or level requirements not met.",
+  toastSkillFailInterrupted: "Cast interrupted by CC; 0 Mana spent and 0 Cooldown triggered.",
+  toastSkillFailEmptySlot: "Empty skill slot.",
+  toastSkillFailOutOfRange: "Out of range",
+  toastQuestAccepted: "Accepted quest: {0}",
+  toastQuestCompleted: "Quest completed: {0}",
+  toastQuestCompletedXp: "Completed quest: {0} (+{1} XP)",
+  toastQuestCannotAccept: "Cannot accept quest '{0}'.",
+  toastQuestNotReady: "Quest '{0}' is not ready to turn in.",
+  toastMapEntered: "Entered {0} (Lv.{1})",
+  toastMapWaypointLocked: "Waypoint {0} locked — advance campaign to unlock.",
+  toastMapPrivateInstance: "Opened private instance of {0} (Seed 0x{1})",
+  toastMapNewInstance: "Opened new instance of {0} (Seed 0x{1})",
+  toastLootPickedUp: "Picked up {0}",
+  toastLootPickedUpOverflow: "Picked up {0} -> Overflow Tray",
+  toastLootMovingToPickup: "Moving to pick up {0}...",
+  toastItemEquipped: "Equipped {0}",
+  toastItemUnequipped: "Unequipped {0}",
+  toastCraftAppliedOrb: "Applied {0} -> {1} [{2}].",
+  toastCraftSocketed: "Socketed {0} into {1}.",
+  toastCraftNoOrb: "No {0} remaining in stash.",
+  toastCraftNoComponent: "No {0} remaining in stash.",
+  waypointLabel: "Waypoint",
+  exitPortalLabel: "Exit Portal",
+  exitToLabel: "Exit -> {0}",
+  exitToLockedLabel: "Exit -> {0} [LOCKED]",
+  modCountLabel: "+{0} Mod",
+  loadingEnteringArea: "Entering {0}...",
+  componentLabel: "Component",
+  affixSlotPrefix: "Prefix",
+  affixSlotSuffix: "Suffix",
+  affixSlotImplicit: "Implicit",
+  affixSlotUnique: "Unique",
+  affixSlotRelic: "Relic",
+  affixSlotComponent: "Component",
+  scopeLocal: "Local",
+  scopeGlobal: "Global",
+  catEquipment: "Equipment",
+  catCurrency: "Currency",
+  catFlameCrystal: "Flame Crystal",
+  catComponent: "Component",
+  catAshmarkedRelic: "Ashmarked Relic",
+  catUnique: "Unique",
+  rarityCommon: "Common",
+  rarityMagic: "Magic",
+  rarityRare: "Rare",
+  rarityUnique: "Unique",
+  // Brief 16: Remaining UI, Canvas, Codex, Crucible, Error fallbacks
+  errActionFailed: "Action failed.",
+  errPartyActionFailed: "Party action failed.",
+  errChatFailed: "Chat failed.",
+  errQuestActionFailed: "Quest action failed.",
+  errUnableToReachServer: "Unable to reach game server.",
+  errLoadCharacters: "Failed to load characters.",
+  errEnterWorld: "Could not enter world instance.",
+  errDeleteCharacter: "Delete failed.",
+  errLoadChannels: "Could not load channels.",
+  errChannelSwitch: "Channel switch failed.",
+  errWaypointTravel: "Waypoint travel failed.",
+  errOpenNewInstance: "Failed to open new map instance.",
+  errTownPortalUnavailable: "Town portal unavailable.",
+  errWarpToLeader: "Warp to leader failed.",
+  errSaveSkillSlot: "Unable to save skill slot.",
+  errLoadLeaderboard: "Failed to load leaderboard.",
+  errLoadStash: "Failed to load shared stash.",
+  errLoadMarket: "Failed to load player market.",
+  errActionRejected: "Action rejected.",
+  connectingWorldInstance: "Connecting to world instance...",
+  reconnectedWorldInstance: "Reconnected to world instance.",
+  wsConnectionFailed: "WebSocket connection failed. Retrying...",
+  liveEventActive: "{0} active (+{1}%)",
+  liveEventEnded: "{0} ended.",
+  bossSlainBanner: "Boss Slain",
+  biomeLabel: "Biome",
+  bossLabel: "Boss",
+  leaderBadge: "Leader",
+  dismissNotification: "Dismiss notification",
+  gameMenuAria: "Game menu",
+  rmbShort: "RMB",
+  toggleSatchelView: "Toggle satchel view",
+  filterSatchelRarity: "Filter satchel by rarity",
+  filterWorldMap: "Filter world map",
+  zoomOut: "Zoom out",
+  zoomIn: "Zoom in",
+  charNamePlaceholder: "Ashblade",
+  dustChipLabel: "Flame Dust",
+  ehpShort: "EHP",
+  critShort: "CRIT",
+  physShort: "Phys",
+  elemShort: "Elem",
+  esShort: "ES",
+  dotStackLabel: "DoT",
+  itemLevelShort: "iLv",
+  bonusPointsLabel: "Bonus",
+  basePointsLabel: "Base",
+  questPointsLabel: "Quests",
+  shrinePointsLabel: "Shrines",
+  monsterKindTrash: "Minion",
+  monsterKindElite: "Elite",
+  monsterKindMiniBoss: "Mini-Boss",
+  monsterKindBoss: "Boss",
+  intelNone: "Unstudied",
+  intelWeakness: "Weakness Revealed",
+  intelTactics: "Tactics Revealed",
+  intelMastered: "Mastered",
+  intelBonusWeakness: "+5% Inc. Damage",
+  intelBonusTactics: "+3% Inc. Damage",
+  intelBonusMastered: "+5% Inc. / +2% More Damage",
+  loreFilterAll: "All",
+  loreFilterArea: "Areas",
+  loreFilterLocation: "Locations",
+  loreFilterBoss: "Bosses",
+  loreFilterMonster: "Monsters",
+  loreFilterItem: "Relics",
+  loreFilterSkill: "Skills",
+  loreFilterNpc: "People",
+  loreFilterFaction: "Factions",
+  loreFilterFragment: "Fragments",
+  loreFilterTip: "Tips",
+  loreUndiscovered: "Undiscovered Lore",
+  loreUnlockEnterArea: "Enter {0}",
+  loreUnlockKillMonster: "Slay {0}",
+  loreUnlockBossAggro: "Encounter {0}",
+  loreUnlockTalkNpc: "Speak with {0}",
+  loreUnlockCompleteQuest: "Complete {0}",
+  loreUnlockUnlockSkill: "Unlock {0}",
+  loreUnlockAcquireItem: "Obtain {0}",
+  loreUnlockReachLevel: "Reach Level {0}",
+  loreUnlockManual: "Discover through NPCs & quests",
+  loreUnlockGeneric: "Discover in the world",
+  achCatCampaign: "Campaign",
+  achCatCombat: "Combat",
+  achCatCrafting: "Crafting",
+  achCatEndgame: "Endgame",
+  achCatExploration: "Exploration",
+  achCatLoot: "Loot",
+  achCatProgression: "Progression",
+  achCatSecrets: "Secrets",
+  bossStateTelegraphing: "Telegraphing",
+  bossStateTransition: "Phase Transition",
+  bossStateDefeated: "Defeated",
+  bossStateCombat: "In Combat",
+  chatScopeChannelShort: "C",
+  chatScopeAreaShort: "A",
+  chatScopePartyShort: "P",
+  crucibleOutcomeDiscovered: "Blueprint Discovered",
+  crucibleOutcomePartial: "Partial Resonance",
+  crucibleOutcomeByproduct: "Ash Slag Byproduct",
+  crucibleOutcomeForged: "Component Forged",
+  crucibleOutcomeFailed: "Experiment Failed",
+  actsSectionTitle: "Campaign Acts",
+  biomeAshWastes: "Ash Wastes",
+  biomeCrypt: "Sunken Crypt",
+  biomeFortress: "Warlord Keep",
+  biomeSanctuary: "Sanctuary",
+  biomeGlasslands: "Fallglass Flats",
+  biomeOssuary: "Flooded Ossuary",
+  biomeHighlands: "Highland Pass",
+  biomeCaldera: "Volcanic Caldera",
+  biomeSwamp: "Mire & Fen",
+  biomeCavern: "Deep Cavern",
+  biomeSpire: "Endless Spire",
+  biomeFrosthaven: "Frosthaven",
+  layoutLinear: "Linear",
+  layoutRooms: "Chambers",
+  layoutHub: "Hub",
+  layoutArenaSingle: "Arena",
+  layoutCrossroads: "Crossroads",
+  layoutCourtyardGrid: "Courtyards",
+  layoutCanyonSplit: "Split Canyon",
+  layoutSpiralDescent: "Spiral Descent",
+  errCreateCharacter: "Character creation failed.",
+  channelSmooth: "Smooth",
+  channelBusy: "Busy",
+  channelCrowded: "Crowded",
+  channelFull: "Full",
+  mapKindCampaign: "Campaign",
+  mapKindEndgame: "Endgame",
+  mapKindDungeon: "Dungeon",
+  mapKindSanctuary: "Sanctuary",
+  eventBonusXp: "Bonus XP",
+  eventSpireSurge: "Spire Surge",
+  eventBossInvasion: "Boss Invasion",
+  eventAnnouncement: "Event",
+  achievementUnlocked: "Achievement Unlocked: {0}",
+  levelUpBanner: "Level Up",
+  skipCutscene: "Skip",
+  healthGlobeAria: "Health {0} of {1}",
+  healthEsGlobeAria: "Health {0} of {1}, Energy Shield {2} of {3}",
+  manaGlobeAria: "Mana {0} of {1}",
+  skillSlotLabel: "Slot {0}",
+  bindKeyAria: "Bind {0}",
   loreHintDefeat: "Defeat {name}",
   loreHintExplore: "Explore {name}",
   loreHintConfront: "Confront {name}",
@@ -507,6 +730,62 @@ const EN_TEXT = {
   loreMilestones: "Codex Milestones",
   loreMilestoneNext: "Next reward at",
   loreMilestoneAllDone: "All milestone rewards reached",
+  guardianTag: "Guardian",
+  tradeAndCommissions: "Trade & Commissions",
+  smeltingAlchemyTitle: "Smelting & Alchemy (World Economy)",
+  vigorLabel: "Vigor",
+  gatheringMining: "Mining",
+  gatheringHerbalism: "Herbalism",
+  gatheringRelic: "Relic Salvaging",
+  pillarFrontline: "Pillar 1: Frontline",
+  pillarWorldEconomy: "Pillar 2: World Economy",
+  tradeTownBadge: "Trade Town",
+  renewableBadge: "Renewable",
+  rareVeinGuardianBadge: "Rare Vein Guardian",
+  townTradeTitle: "Town Trade",
+  inTownReady: "In town — ready to trade",
+  travelToTownToTrade: "Travel to {0} to trade",
+  surplusTag: "Surplus",
+  highDemandTag: "High Demand",
+  standardTag: "Standard",
+  buyOne: "Buy 1",
+  sellOne: "Sell 1",
+  commissionBoardTitle: "Commission Board (Escrow)",
+  claimDeliveries: "Claim Deliveries",
+  postOrder: "Post Order",
+  noOpenCommissions: "No open commissions in this town.",
+  fulfillOrder: "Fulfill",
+  drinkAction: "Drink",
+  ownedLabel: "Owned",
+  haveLabel: "Have",
+  dustLabel: "Dust",
+  recipeCatSmelting: "Smelting",
+  recipeCatAlchemy: "Alchemy",
+  recipeCatCatalyst: "Catalyst",
+  materialLabel: "Material",
+  quantityLabel: "Quantity",
+  rewardDustLabel: "Reward Dust",
+  discoveryCluesLabel: "Discovery clues",
+  zoneIntel: "Zone Intel",
+  zoneLore: "Lore",
+  zoneLootReady: "Bonus loot available",
+  zoneLootClaimed: "First-clear loot claimed",
+  zoneLandmark: "Layout",
+  zoneQuestHere: "Quest target",
+  errLoadTradeBoard: "Failed to load town trade board.",
+  atlasDangerLabel: "Danger",
+  atlasDangerLow: "Low",
+  atlasDangerBalanced: "Matched",
+  atlasDangerHigh: "High",
+  atlasConditionsLabel: "Conditions",
+  atlasWaypointUnlocked: "Waypoint lit — ready for direct travel.",
+  atlasWaypointLocked: "Locked — reach this area from a connected route to light its waypoint.",
+  atlasFirstClearLabel: "First-Clear Reward",
+  atlasLegend: "Legend",
+  atlasUnlocked: "Unlocked",
+  atlasTravelingTo: "Traveling to",
+  atlasNoBoss: "No area boss",
+  selectChannel: "Select channel",
 } as const;
 
 export type UiTextKey = keyof typeof EN_TEXT;
@@ -531,7 +810,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   testSound: "Thử âm thanh",
   close: "Đóng",
   leaderboard: "Bảng xếp hạng",
-  sharedStash: "Rương chung",
+  sharedStash: "Kho chung",
   playerMarket: "Chợ người chơi",
   claimPayouts: "Nhận thu nhập",
   onlineSync: "Tự đồng bộ",
@@ -580,7 +859,8 @@ const VI_TEXT: Record<UiTextKey, string> = {
   deposit: "Gửi vào",
   withdraw: "Rút ra",
   buy: "Mua",
-  cancel: "Hủy bán",
+  cancel: "Hủy",
+  cancelListing: "Hủy bán",
   listForSale: "Đăng bán",
   insufficientOrbs: "Không đủ tiền tệ",
   noItems: "Không có vật phẩm khớp bộ lọc.",
@@ -719,7 +999,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   createCharacter: "Tạo nhân vật",
   characterName: "Tên nhân vật",
   appearanceLabel: "Ngoại hình (Tro Hành Giả không cố định hệ)",
-  appearanceHint: "Tất cả kỹ năng là Ngọc Fallglass mở khóa và liên kết tự do theo chỉ số.",
+  appearanceHint: "Tất cả kỹ năng là Ngọc Lưu Ly Tro mở khóa và liên kết tự do theo chỉ số.",
   sandboxStart: "Khởi đầu Lv.24 Sandbox (mở mốc + đồ endgame)",
   noCharactersYet: "Chưa có nhân vật. Tạo nhân vật đầu tiên ở bảng bên phải.",
   play: "Chơi",
@@ -759,7 +1039,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   bossKills: "Hạ Boss",
   playtime: "Thời gian chơi",
   noRankedYet: "Chưa có nhân vật trên bảng xếp hạng.",
-  stashEmpty: "Rương chung đang trống. Gửi vật phẩm từ túi đồ bên dưới.",
+  stashEmpty: "Kho chung đang trống. Gửi vật phẩm từ túi đồ bên dưới.",
   noListings: "Không có tin đăng khớp bộ lọc.",
   confirmBuyTitle: "Xác nhận mua",
   confirmCancelTitle: "Hủy tin đăng",
@@ -767,7 +1047,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   confirmWithdrawTitle: "Rút vật phẩm",
   confirmWithdrawMsg: "Rút vật phẩm này về túi đồ?",
   burnFeeLabel: "phí đốt chợ",
-  fcEquivLabel: "Quy đổi Flame Crystal",
+  fcEquivLabel: "Quy đổi Tinh Thể Lửa",
   sellerLabel: "Người bán",
   pendingPayoutsReady: "khoản thu bán hàng đang chờ nhận",
   searchMarket: "Tìm vật phẩm hoặc người bán...",
@@ -793,9 +1073,9 @@ const VI_TEXT: Record<UiTextKey, string> = {
   optBossOnly: "Chỉ Boss",
   optStarter: "Tân thủ (Tất cả)",
   optStandard: "Chuẩn (Magic+ / Thánh vật)",
-  optStrict: "Chặt (Rare+ / FC / Thánh vật)",
+  optStrict: "Chặt (Rare+ / Tinh Thể Lửa / Thánh vật)",
   optUniqueOnly: "Chỉ Độc bản",
-  optCurrencyPickup: "Flame Crystal / Tiền tệ",
+  optCurrencyPickup: "Tinh Thể Lửa / Tiền tệ",
   optRarePickup: "Rare+ & Thánh vật",
   keySkill: "Kỹ năng",
   keyLifeFlask: "Bình máu",
@@ -810,12 +1090,12 @@ const VI_TEXT: Record<UiTextKey, string> = {
   keySkills: "Kỹ năng & Ngọc",
   keyQuests: "Nhật ký",
   keyAtlas: "Bản đồ thế giới",
-  keyMarket: "Chợ & Rương",
+  keyMarket: "Chợ & Kho chung",
   sessionExpired: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.",
   adminDenied: "Cần quyền Quản trị viên để mở trang này.",
   // Package A: Ash Crucible, Endless Spire, Bestiary & Codex, G1/G2 Combat
   crucibleTitle: "Lò Luyện Tro",
-  crucibleHint: "Thử nghiệm nguyên liệu phân giải để tìm bản vẽ CMP001-CMP008. Thông thạo tăng sản lượng phân giải.",
+  crucibleHint: "Thử nghiệm nguyên liệu phân giải để khám phá bản vẽ ngọc khảm. Thông thạo tăng sản lượng phân giải.",
   materialMastery: "Thông Thạo Nguyên Liệu",
   inStash: "trong rương",
   yieldLabel: "sản lượng",
@@ -831,9 +1111,9 @@ const VI_TEXT: Record<UiTextKey, string> = {
   crucibleFailed: "Thao tác Lò Luyện thất bại.",
   endlessSpire: "Tháp Vô Tận",
   spireTab: "Tháp Vô Tận",
-  spireSubtitle: "Các tầng vết nứt bất biến miễn phí vé vào, xoay vòng trên AR09-AR14.",
+  spireSubtitle: "Các tầng vết nứt bất biến miễn phí vé vào xuyên suốt vùng đất Hồi Kết.",
   spireHighestFloor: "Tầng cao nhất",
-  spireMilestoneRule: "Boss mốc mỗi 5 tầng rơi thêm Tinh Chất Hư Không.",
+  spireMilestoneRule: "Boss mốc mỗi 5 tầng rơi thêm Tinh Hoa Hư Vô.",
   spireFreeEntry: "Miễn phí vé vào — chỉ thưởng linh kiện & nguyên liệu.",
   enterSpire: "Vào Tháp",
   continueSpire: "Tiếp tục tầng",
@@ -871,7 +1151,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   vitalHealth: "Sinh lực",
   vitalMana: "Mana",
   vitalEnergyShield: "Khiên năng lượng",
-  vitalEhp: "Sinh lực hiệu dụng",
+  vitalEhp: "Sức trụ",
   vitalMoveSpeed: "Tốc độ di chuyển",
   offenseSection: "Tấn công",
   defenseSection: "Phòng thủ",
@@ -918,7 +1198,7 @@ const VI_TEXT: Record<UiTextKey, string> = {
   statDamageTakenLabel: "Sát thương nhận",
   statOvercapLabel: "Dư trần",
   statRawLabel: "Tổng gốc",
-  statElementEhpLabel: "EHP theo hệ",
+  statElementEhpLabel: "Sức trụ theo hệ",
   statArmourTooltip: "Giảm sát thương vật lý từ đòn đánh trực tiếp (trần 75%). Không ảnh hưởng nguyên tố hoặc DoT.",
   statEvasionTooltip: "Tỷ lệ né đòn đánh vật lý/tấn công từ quái cùng cấp. Phép thuật luôn trúng.",
   statAccuracyTooltip: "Tỷ lệ đánh trúng mục tiêu cùng cấp. Phép thuật luôn trúng.",
@@ -1002,9 +1282,231 @@ const VI_TEXT: Record<UiTextKey, string> = {
   waygateAtlas: "Mở Cổng Dịch Chuyển",
   storyChapters: "Biên Niên Chương Truyện",
   replayCutscene: "Xem lại",
-  townSubtitleAr04: "Ánh Đèn Cuối Cùng · Thánh Đường Hồi I",
-  townSubtitleAr15: "Tiền Đồn Mực Nước · Trại Hồi II",
-  townSubtitleAr16: "Trạm Giao Liên Đèo Cao · Bến Trú Hồi III",
+  townSubtitleAr04: "Ánh Đèn Cuối Cùng · Thánh Địa Hồi I",
+  townSubtitleAr15: "Tiền Đồn Làn Hắc Thủy · Doanh Trại Hồi II",
+  townSubtitleAr16: "Trạm Giao Liên Đèo Cao · Hàn Cốc Hồi III",
+  questReturnToNpc: "Quay lại gặp {0}",
+  questReadyToTurnIn: "Sẵn sàng trả nhiệm vụ",
+  questExploreComplete: "THÁM HIỂM: {0}\n• Đã hoàn thành các mục tiêu hiện tại. Kiểm tra Cộng Hưởng Chi Địa hoặc NPC tại Hearthfall.",
+  supportSelectSkillFirst: "Hãy chọn một kỹ năng trước",
+  supportIncompatibleTag: "Nhãn không tương thích: {0}",
+  supportRequiresTag: "Yêu cầu: {0}",
+  resourceMana: "Mana",
+  resourceEnergy: "Năng lượng",
+  resourceLife: "Sinh lực",
+  toastSkillCast: "Đã tung {0}",
+  toastSkillChanneling: "Đang niệm {0} ({1}s)...",
+  toastSkillFailed: "{0}: {1}",
+  toastSkillFailedCooldownSec: "{0}: Đang hồi chiêu ({1}s)",
+  toastSkillFailedInsufficientNeed: "{0}: Không đủ {1} (cần {2})",
+  toastSkillMovingIntoRange: "Đang tiến vào tầm đánh...",
+  toastSkillBound: "Đã gắn {0} vào ô {1}.",
+  toastSkillSlotOutOfRange: "Ô kỹ năng {0} ngoài phạm vi (1–{1}).",
+  toastSkillInvalidOrLocked: "Kỹ năng {0} không hợp lệ hoặc chưa mở khóa.",
+  toastSkillMaxSupports: "Tối đa {0} ngọc hỗ trợ mỗi ô kỹ năng.",
+  toastSkillSupportInvalidOrLocked: "Ngọc hỗ trợ {0} không hợp lệ hoặc chưa mở khóa.",
+  toastSkillUnlockedSkillGem: "Đã mở khóa Ngọc Kỹ Năng: {0}",
+  toastSkillUnlockedSupportGem: "Đã mở khóa Ngọc Hỗ Trợ: {0}",
+  toastSkillFailOnCooldown: "Đang hồi chiêu",
+  toastSkillFailInsufficientMana: "Không đủ Mana",
+  toastSkillFailInsufficientEnergy: "Không đủ Năng lượng",
+  toastSkillFailInsufficientLife: "Không đủ Sinh lực",
+  toastSkillFailCannotAct: "Không thể thi triển lúc này.",
+  toastSkillFailDeadOrCc: "Không thể thi triển khi đã ngã hoặc bị khống chế.",
+  toastSkillFailInterruptLockout: "Đang trong thời gian khóa sau khi bị ngắt chiêu.",
+  toastSkillFailAlreadyCasting: "Đang thi triển một kỹ năng khác.",
+  toastSkillFailReqNotMet: "Chưa đạt yêu cầu cấp độ hoặc thuộc tính.",
+  toastSkillFailInterrupted: "Thi triển bị ngắt bởi khống chế; không tốn Mana và không hồi chiêu.",
+  toastSkillFailEmptySlot: "Ô kỹ năng trống.",
+  toastSkillFailOutOfRange: "Ngoài tầm thi triển",
+  toastQuestAccepted: "Đã nhận nhiệm vụ: {0}",
+  toastQuestCompleted: "Hoàn thành nhiệm vụ: {0}",
+  toastQuestCompletedXp: "Hoàn thành nhiệm vụ: {0} (+{1} XP)",
+  toastQuestCannotAccept: "Không thể nhận nhiệm vụ '{0}'.",
+  toastQuestNotReady: "Nhiệm vụ '{0}' chưa sẵn sàng để trả.",
+  toastMapEntered: "Đã vào {0} (Cấp {1})",
+  toastMapWaypointLocked: "Điểm dịch chuyển {0} chưa mở — hãy tiếp tục cốt truyện để mở khóa.",
+  toastMapPrivateInstance: "Đã mở phụ bản riêng cho {0} (Mã 0x{1})",
+  toastMapNewInstance: "Đã mở phụ bản mới cho {0} (Mã 0x{1})",
+  toastLootPickedUp: "Đã nhặt {0}",
+  toastLootPickedUpOverflow: "Đã nhặt {0} -> Khay Tràn",
+  toastLootMovingToPickup: "Đang tiến lại nhặt {0}...",
+  toastItemEquipped: "Đã trang bị {0}",
+  toastItemUnequipped: "Đã tháo {0}",
+  toastCraftAppliedOrb: "Đã dùng {0} -> {1} [{2}].",
+  toastCraftSocketed: "Đã khảm {0} vào {1}.",
+  toastCraftNoOrb: "Không còn {0} trong kho.",
+  toastCraftNoComponent: "Không còn {0} trong kho.",
+  waypointLabel: "Điểm dịch chuyển",
+  exitPortalLabel: "Cổng Thoát",
+  exitToLabel: "Lối ra -> {0}",
+  exitToLockedLabel: "Lối ra -> {0} [KHÓA]",
+  modCountLabel: "+{0} Biến số",
+  loadingEnteringArea: "Đang tiến vào {0}...",
+  componentLabel: "Ngọc khảm",
+  affixSlotPrefix: "Tiền tố",
+  affixSlotSuffix: "Hậu tố",
+  affixSlotImplicit: "Ẩn tính",
+  affixSlotUnique: "Độc bản",
+  affixSlotRelic: "Di vật",
+  affixSlotComponent: "Ngọc khảm",
+  scopeLocal: "Cục bộ",
+  scopeGlobal: "Toàn cục",
+  catEquipment: "Trang bị",
+  catCurrency: "Tiền tệ",
+  catFlameCrystal: "Tinh Thể Lửa",
+  catComponent: "Ngọc khảm",
+  catAshmarkedRelic: "Di vật Dấu Tro",
+  catUnique: "Độc bản",
+  rarityCommon: "Thường",
+  rarityMagic: "Phép thuật",
+  rarityRare: "Hiếm",
+  rarityUnique: "Độc bản",
+  // Brief 16: Remaining UI, Canvas, Codex, Crucible, Error fallbacks
+  errActionFailed: "Thao tác thất bại.",
+  errPartyActionFailed: "Thao tác tổ đội thất bại.",
+  errChatFailed: "Gửi tin nhắn thất bại.",
+  errQuestActionFailed: "Thao tác nhiệm vụ thất bại.",
+  errUnableToReachServer: "Không thể kết nối tới máy chủ trò chơi.",
+  errLoadCharacters: "Không thể tải danh sách nhân vật.",
+  errEnterWorld: "Không thể bước vào thế giới.",
+  errDeleteCharacter: "Xóa nhân vật thất bại.",
+  errLoadChannels: "Không thể tải danh sách kênh.",
+  errChannelSwitch: "Chuyển kênh thất bại.",
+  errWaypointTravel: "Dịch chuyển điểm mốc thất bại.",
+  errOpenNewInstance: "Không thể mở phụ bản mới.",
+  errTownPortalUnavailable: "Cổng về làng hiện không khả dụng.",
+  errWarpToLeader: "Dịch chuyển tới đội trưởng thất bại.",
+  errSaveSkillSlot: "Không thể lưu ô kỹ năng.",
+  errLoadLeaderboard: "Không thể tải bảng xếp hạng.",
+  errLoadStash: "Không thể tải kho chung.",
+  errLoadMarket: "Không thể tải chợ người chơi.",
+  errActionRejected: "Thao tác bị từ chối.",
+  connectingWorldInstance: "Đang kết nối tới thế giới...",
+  reconnectedWorldInstance: "Đã kết nối lại với thế giới.",
+  wsConnectionFailed: "Kết nối WebSocket thất bại. Đang thử lại...",
+  liveEventActive: "Sự kiện {0} đang diễn ra (+{1}%)",
+  liveEventEnded: "Sự kiện {0} đã kết thúc.",
+  bossSlainBanner: "Đã Hạ Boss",
+  biomeLabel: "Địa hình",
+  bossLabel: "Boss",
+  leaderBadge: "Đội trưởng",
+  dismissNotification: "Đóng thông báo",
+  gameMenuAria: "Menu trò chơi",
+  rmbShort: "Chuột phải",
+  toggleSatchelView: "Đổi chế độ xem túi đồ",
+  filterSatchelRarity: "Lọc túi đồ theo phẩm chất",
+  filterWorldMap: "Lọc bản đồ thế giới",
+  zoomOut: "Thu nhỏ",
+  zoomIn: "Phóng to",
+  charNamePlaceholder: "Lưỡi Tro",
+  dustChipLabel: "Bụi Lửa",
+  ehpShort: "Sức trụ",
+  critShort: "Chí mạng",
+  physShort: "Vật lý",
+  elemShort: "Nguyên tố",
+  esShort: "Khiên NL",
+  dotStackLabel: "Duy trì",
+  itemLevelShort: "Cấp đồ",
+  bonusPointsLabel: "Thưởng",
+  basePointsLabel: "Cơ bản",
+  questPointsLabel: "Nhiệm vụ",
+  shrinePointsLabel: "Đền thờ",
+  monsterKindTrash: "Quái thường",
+  monsterKindElite: "Tinh anh",
+  monsterKindMiniBoss: "Tiểu Boss",
+  monsterKindBoss: "Boss",
+  intelNone: "Chưa nghiên cứu",
+  intelWeakness: "Lộ Điểm Yếu",
+  intelTactics: "Lộ Chiến Thuật",
+  intelMastered: "Thông Thạo",
+  intelBonusWeakness: "+5% Sát thương cộng thêm",
+  intelBonusTactics: "+3% Sát thương cộng thêm",
+  intelBonusMastered: "+5% Cộng thêm / Khuếch đại 2% Sát thương",
+  loreFilterAll: "Tất cả",
+  loreFilterArea: "Khu vực",
+  loreFilterLocation: "Địa danh",
+  loreFilterBoss: "Boss",
+  loreFilterMonster: "Quái vật",
+  loreFilterItem: "Di vật",
+  loreFilterSkill: "Kỹ năng",
+  loreFilterNpc: "Nhân vật",
+  loreFilterFaction: "Phe phái",
+  loreFilterFragment: "Mảnh ký ức",
+  loreFilterTip: "Mẹo",
+  loreUndiscovered: "Truyền thuyết chưa khám phá",
+  loreUnlockEnterArea: "Đặt chân tới {0}",
+  loreUnlockKillMonster: "Hạ gục {0}",
+  loreUnlockBossAggro: "Chạm trán {0}",
+  loreUnlockTalkNpc: "Trò chuyện với {0}",
+  loreUnlockCompleteQuest: "Hoàn thành {0}",
+  loreUnlockUnlockSkill: "Mở khóa {0}",
+  loreUnlockAcquireItem: "Thu thập {0}",
+  loreUnlockReachLevel: "Đạt Cấp {0}",
+  loreUnlockManual: "Khám phá qua NPC và nhiệm vụ",
+  loreUnlockGeneric: "Khám phá trong thế giới",
+  achCatCampaign: "Chiến dịch",
+  achCatCombat: "Chiến đấu",
+  achCatCrafting: "Chế tạo",
+  achCatEndgame: "Hồi kết",
+  achCatExploration: "Thám hiểm",
+  achCatLoot: "Chiến lợi phẩm",
+  achCatProgression: "Tiến trình",
+  achCatSecrets: "Bí mật",
+  bossStateTelegraphing: "Đang tụ chiêu",
+  bossStateTransition: "Chuyển giai đoạn",
+  bossStateDefeated: "Đã bại trận",
+  bossStateCombat: "Đang giao chiến",
+  chatScopeChannelShort: "K",
+  chatScopeAreaShort: "V",
+  chatScopePartyShort: "N",
+  crucibleOutcomeDiscovered: "Khám phá Bản vẽ",
+  crucibleOutcomePartial: "Cộng hưởng Một phần",
+  crucibleOutcomeByproduct: "Lắng thành Xỉ Tro",
+  crucibleOutcomeForged: "Đã rèn Ngọc khảm",
+  crucibleOutcomeFailed: "Thử nghiệm Thất bại",
+  actsSectionTitle: "Các Hồi Chiến Dịch",
+  biomeAshWastes: "Bãi Tro Tàn",
+  biomeCrypt: "Hầm Mộ Trầm Luân",
+  biomeFortress: "Chiến Vương Thành",
+  biomeSanctuary: "Thánh Địa",
+  biomeGlasslands: "Đồng Lưu Ly Tro",
+  biomeOssuary: "Cốt Điện Trầm Thủy",
+  biomeHighlands: "Đèo Cao Nguyên",
+  biomeCaldera: "Hõm Chảo Núi Lửa",
+  biomeSwamp: "Đầm Oán Khốc",
+  biomeCavern: "Hang Sâu",
+  biomeSpire: "Tháp Vô Tận",
+  biomeFrosthaven: "Hàn Cốc",
+  layoutLinear: "Độc Đạo",
+  layoutRooms: "Liên Thất",
+  layoutHub: "Trung Tâm",
+  layoutArenaSingle: "Đấu Trường",
+  layoutCrossroads: "Ngã Tư",
+  layoutCourtyardGrid: "Sân Viện",
+  layoutCanyonSplit: "Hẻm Vực",
+  layoutSpiralDescent: "Xoắn Ốc Giáng",
+  errCreateCharacter: "Tạo nhân vật thất bại.",
+  channelSmooth: "Thông thoáng",
+  channelBusy: "Đông vừa",
+  channelCrowded: "Đông đúc",
+  channelFull: "Đầy",
+  mapKindCampaign: "Chiến dịch",
+  mapKindEndgame: "Hồi kết",
+  mapKindDungeon: "Hầm ngục",
+  mapKindSanctuary: "Thánh địa",
+  eventBonusXp: "Thưởng XP",
+  eventSpireSurge: "Sóng Tháp",
+  eventBossInvasion: "Boss Xâm Lăng",
+  eventAnnouncement: "Sự kiện",
+  achievementUnlocked: "Mở khóa Thành tựu: {0}",
+  levelUpBanner: "Lên Cấp",
+  skipCutscene: "Bỏ qua",
+  healthGlobeAria: "Sinh lực {0} trên {1}",
+  healthEsGlobeAria: "Sinh lực {0} trên {1}, Khiên năng lượng {2} trên {3}",
+  manaGlobeAria: "Mana {0} trên {1}",
+  skillSlotLabel: "Ô {0}",
+  bindKeyAria: "Gán phím {0}",
   loreHintDefeat: "Hạ gục {name}",
   loreHintExplore: "Khám phá {name}",
   loreHintConfront: "Đối mặt {name}",
@@ -1016,6 +1518,62 @@ const VI_TEXT: Record<UiTextKey, string> = {
   loreMilestones: "Mốc Biên Niên",
   loreMilestoneNext: "Phần thưởng kế tiếp tại",
   loreMilestoneAllDone: "Đã đạt mọi mốc phần thưởng",
+  guardianTag: "Thủ Vệ",
+  tradeAndCommissions: "Giao thương & Ủy thác",
+  smeltingAlchemyTitle: "Lò Nung & Giả Kim (Kinh Tế Thế Giới)",
+  vigorLabel: "Tinh Lực",
+  gatheringMining: "Khai Khoáng",
+  gatheringHerbalism: "Hái Dược",
+  gatheringRelic: "Thu Hồi Di Tích",
+  pillarFrontline: "Tiền Tuyến",
+  pillarWorldEconomy: "Kinh Tế Thế Giới",
+  tradeTownBadge: "Thương Trấn",
+  renewableBadge: "Tái tạo Mỏ",
+  rareVeinGuardianBadge: "Thủ Vệ Hiếm Mạch",
+  townTradeTitle: "Giao thương Thương Trấn",
+  inTownReady: "Đang ở trong trấn — sẵn sàng giao dịch",
+  travelToTownToTrade: "Hãy tới {0} để giao dịch",
+  surplusTag: "Dư thừa",
+  highDemandTag: "Cầu cao",
+  standardTag: "Chuẩn",
+  buyOne: "Mua 1",
+  sellOne: "Bán 1",
+  commissionBoardTitle: "Bảng Ủy Thác (Ký Quỹ)",
+  claimDeliveries: "Nhận hàng",
+  postOrder: "Đăng đơn",
+  noOpenCommissions: "Chưa có đơn ủy thác mở ở trấn này.",
+  fulfillOrder: "Giao hàng",
+  drinkAction: "Uống",
+  ownedLabel: "Sở hữu",
+  haveLabel: "Đang giữ",
+  dustLabel: "Bụi Lửa",
+  recipeCatSmelting: "Luyện Kim",
+  recipeCatAlchemy: "Giả Kim",
+  recipeCatCatalyst: "Xúc Tác",
+  materialLabel: "Nguyên liệu",
+  quantityLabel: "Số lượng",
+  rewardDustLabel: "Bụi Lửa thưởng",
+  discoveryCluesLabel: "Manh mối khám phá",
+  zoneIntel: "Tình Báo Khu Vực",
+  zoneLore: "Điển Tích",
+  zoneLootReady: "Có chiến lợi phẩm thưởng",
+  zoneLootClaimed: "Đã nhận thưởng lần đầu",
+  zoneLandmark: "Địa thế",
+  zoneQuestHere: "Mục tiêu nhiệm vụ",
+  errLoadTradeBoard: "Không thể tải bảng giao thương.",
+  atlasDangerLabel: "Độ nguy hiểm",
+  atlasDangerLow: "Thấp",
+  atlasDangerBalanced: "Vừa sức",
+  atlasDangerHigh: "Nguy hiểm",
+  atlasConditionsLabel: "Điều kiện",
+  atlasWaypointUnlocked: "Mốc dịch chuyển đã thắp — có thể đi thẳng.",
+  atlasWaypointLocked: "Chưa mở — hãy đi từ khu vực nối liền để thắp mốc dịch chuyển.",
+  atlasFirstClearLabel: "Thưởng dọn sạch lần đầu",
+  atlasLegend: "Chú giải",
+  atlasUnlocked: "Đã mở",
+  atlasTravelingTo: "Đang dịch chuyển tới",
+  atlasNoBoss: "Không có boss khu vực",
+  selectChannel: "Chọn kênh",
 };
 
 export const UI_TEXT: Record<UiLang, Record<UiTextKey, string>> = {
@@ -1044,9 +1602,22 @@ export function setSavedLang(lang: UiLang): void {
 
 const serverLocaleCache: Partial<Record<UiLang, Record<string, string>>> = {};
 const localeListeners = new Set<() => void>();
+let serverLocaleRevision = 0;
+
+export function getServerLocaleRevision(): number {
+  return serverLocaleRevision;
+}
 
 export function hydrateServerLocale(lang: UiLang, entries: Record<string, string>): void {
   serverLocaleCache[lang] = entries;
+  serverLocaleRevision += 1;
+  localeListeners.forEach((fn) => fn());
+}
+
+export function clearServerLocaleCache(): void {
+  delete serverLocaleCache.en;
+  delete serverLocaleCache.vi;
+  serverLocaleRevision += 1;
   localeListeners.forEach((fn) => fn());
 }
 
@@ -1063,6 +1634,344 @@ export function tServer(lang: UiLang, key: string, fallback?: string): string {
 
 export function t(lang: UiLang, key: UiTextKey): string {
   return UI_TEXT[lang][key];
+}
+
+export function formatTemplate(template: string, ...args: string[]): string {
+  return template.replace(/\{(\d+)\}/g, (match, indexStr) => {
+    const idx = Number(indexStr);
+    return Number.isInteger(idx) && idx >= 0 && idx < args.length ? args[idx] : match;
+  });
+}
+
+const TOAST_KEY_TO_UI_KEY: Readonly<Record<string, UiTextKey>> = {
+  "toast.skill.cast": "toastSkillCast",
+  "toast.skill.channeling": "toastSkillChanneling",
+  "toast.skill.failed": "toastSkillFailed",
+  "toast.skill.failed_cooldown_sec": "toastSkillFailedCooldownSec",
+  "toast.skill.failed_insufficient_need": "toastSkillFailedInsufficientNeed",
+  "toast.skill.moving_into_range": "toastSkillMovingIntoRange",
+  "toast.skill.bound": "toastSkillBound",
+  "toast.skill.slot_out_of_range": "toastSkillSlotOutOfRange",
+  "toast.skill.invalid_or_locked": "toastSkillInvalidOrLocked",
+  "toast.skill.max_supports": "toastSkillMaxSupports",
+  "toast.skill.support_invalid_or_locked": "toastSkillSupportInvalidOrLocked",
+  "toast.skill.unlocked_skill_gem": "toastSkillUnlockedSkillGem",
+  "toast.skill.unlocked_support_gem": "toastSkillUnlockedSupportGem",
+  "toast.skill.fail.on_cooldown": "toastSkillFailOnCooldown",
+  "toast.skill.fail.insufficient_mana": "toastSkillFailInsufficientMana",
+  "toast.skill.fail.insufficient_energy": "toastSkillFailInsufficientEnergy",
+  "toast.skill.fail.insufficient_life": "toastSkillFailInsufficientLife",
+  "toast.skill.fail.cannot_act": "toastSkillFailCannotAct",
+  "toast.skill.fail.dead_or_cc": "toastSkillFailDeadOrCc",
+  "toast.skill.fail.interrupt_lockout": "toastSkillFailInterruptLockout",
+  "toast.skill.fail.already_casting": "toastSkillFailAlreadyCasting",
+  "toast.skill.fail.req_not_met": "toastSkillFailReqNotMet",
+  "toast.skill.fail.interrupted": "toastSkillFailInterrupted",
+  "toast.skill.fail.empty_slot": "toastSkillFailEmptySlot",
+  "toast.skill.fail.out_of_range": "toastSkillFailOutOfRange",
+  "toast.resource.mana": "resourceMana",
+  "toast.resource.energy": "resourceEnergy",
+  "toast.resource.life": "resourceLife",
+  "toast.quest.accepted": "toastQuestAccepted",
+  "toast.quest.completed": "toastQuestCompleted",
+  "toast.quest.completed_xp": "toastQuestCompletedXp",
+  "toast.quest.cannot_accept": "toastQuestCannotAccept",
+  "toast.quest.not_ready": "toastQuestNotReady",
+  "toast.map.entered": "toastMapEntered",
+  "toast.map.waypoint_locked": "toastMapWaypointLocked",
+  "toast.map.private_instance": "toastMapPrivateInstance",
+  "toast.map.new_instance": "toastMapNewInstance",
+  "toast.loot.picked_up": "toastLootPickedUp",
+  "toast.loot.picked_up_overflow": "toastLootPickedUpOverflow",
+  "toast.loot.moving_to_pickup": "toastLootMovingToPickup",
+  "toast.item.equipped": "toastItemEquipped",
+  "toast.item.unequipped": "toastItemUnequipped",
+  "toast.craft.applied_orb": "toastCraftAppliedOrb",
+  "toast.craft.socketed": "toastCraftSocketed",
+  "toast.craft.no_orb": "toastCraftNoOrb",
+  "toast.craft.no_component": "toastCraftNoComponent",
+  "toast.rarity.common": "rarityCommon",
+  "toast.rarity.magic": "rarityMagic",
+  "toast.rarity.rare": "rarityRare",
+  "toast.rarity.unique": "rarityUnique",
+};
+
+export interface ItemNamePartsLike {
+  baseNameKey: string;
+  topPrefixNameKey?: string | null;
+  topSuffixNameKey?: string | null;
+  uniqueNameKey?: string | null;
+  uniqueFlavorKey?: string | null;
+  hasMiPrefix?: boolean;
+  miNameKey?: string | null;
+  miNameFallback?: string | null;
+  miFlavorKey?: string | null;
+}
+
+export function composeItemNameFromParts(
+  lang: UiLang,
+  parts: ItemNamePartsLike | null | undefined,
+  fallbackDisplayName: string
+): string {
+  if (!parts) return fallbackDisplayName;
+
+  if (parts.uniqueNameKey) {
+    const uniqueName = tServer(lang, parts.uniqueNameKey, "");
+    return uniqueName || fallbackDisplayName;
+  }
+
+  const base = parts.baseNameKey ? tServer(lang, parts.baseNameKey, "") : "";
+  if (!base) return fallbackDisplayName;
+
+  let prefix = "";
+  if (parts.topPrefixNameKey) {
+    prefix = tServer(lang, parts.topPrefixNameKey, "");
+    if (!prefix) return fallbackDisplayName;
+  }
+
+  let suffix = "";
+  if (parts.topSuffixNameKey) {
+    suffix = tServer(lang, parts.topSuffixNameKey, "");
+    if (!suffix) return fallbackDisplayName;
+  }
+
+  const ordered = lang === "vi" ? [base, prefix, suffix] : [prefix, base, suffix];
+  const generated = ordered.filter(Boolean).join(" ");
+  if (!generated) return fallbackDisplayName;
+
+  if (parts.hasMiPrefix) {
+    if (parts.miNameKey) {
+      const miName = tServer(lang, parts.miNameKey, parts.miNameFallback ?? "");
+      if (miName) return `[MI] ${miName} (${generated})`;
+    }
+    return `[MI] ${generated}`;
+  }
+
+  return generated;
+}
+
+export interface StructuredStatusToastArgLike {
+  value: string;
+  key?: string | null;
+  itemNameParts?: ItemNamePartsLike | null;
+  items?: ReadonlyArray<StructuredStatusToastLike> | null;
+}
+
+export interface StructuredStatusToastLike {
+  messageKey: string;
+  args?: ReadonlyArray<StructuredStatusToastArgLike> | null;
+}
+
+const OFFLINE_ERR_FALLBACK: Readonly<Record<string, Record<UiLang, string>>> = {
+  "err.rate_limited": {
+    en: "Rate limit exceeded. Please wait a moment and try again.",
+    vi: "Bạn thao tác quá nhanh. Vui lòng đợi giây lát rồi thử lại.",
+  },
+  "err.maintenance": {
+    en: "Server is currently closed for maintenance.",
+    vi: "Máy chủ hiện đang đóng để bảo trì.",
+  },
+  "err.maintenance_reason": {
+    en: "Server is currently closed for maintenance: {0}",
+    vi: "Máy chủ hiện đang bảo trì: {0}",
+  },
+  "err.auth.invalid_username": {
+    en: "Username must be 3–24 characters using letters, digits, or underscore.",
+    vi: "Tên đăng nhập phải dài 3–24 ký tự gồm chữ, số hoặc dấu gạch dưới.",
+  },
+  "err.auth.invalid_email": {
+    en: "Please provide a valid email address.",
+    vi: "Vui lòng nhập địa chỉ email hợp lệ.",
+  },
+  "err.auth.invalid_password": {
+    en: "Password must be between 8 and 128 characters.",
+    vi: "Mật khẩu phải dài từ 8 đến 128 ký tự.",
+  },
+  "err.auth.already_registered": {
+    en: "Username or email is already registered.",
+    vi: "Tên đăng nhập hoặc email đã được đăng ký.",
+  },
+  "err.auth.credentials_required": {
+    en: "Username/email and password are required.",
+    vi: "Vui lòng nhập tên đăng nhập/email và mật khẩu.",
+  },
+  "err.auth.invalid_credentials": {
+    en: "Invalid credentials.",
+    vi: "Thông tin đăng nhập không chính xác.",
+  },
+  "err.auth.refresh_required": {
+    en: "Refresh token is required.",
+    vi: "Thiếu mã làm mới phiên đăng nhập.",
+  },
+  "err.auth.refresh_invalid": {
+    en: "Session expired. Please sign in again.",
+    vi: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  },
+  "err.hub.movement_rate_limit": {
+    en: "Movement rate limit reached.",
+    vi: "Tốc độ gửi lệnh di chuyển quá nhanh.",
+  },
+  "err.hub.action_rate_limit": {
+    en: "Action rate limit reached.",
+    vi: "Tốc độ gửi thao tác quá nhanh.",
+  },
+  "err.hub.ping_throttled": {
+    en: "Ping throttled.",
+    vi: "Tần suất kiểm tra độ trễ bị giới hạn.",
+  },
+  "err.hub.chat_rate_limit": {
+    en: "Chat rate limit exceeded. Please wait a moment.",
+    vi: "Bạn gửi tin nhắn quá nhanh. Vui lòng đợi giây lát.",
+  },
+  "err.hub.invalid_payload": {
+    en: "Invalid action payload.",
+    vi: "Dữ liệu thao tác không hợp lệ.",
+  },
+};
+
+function resolveTemplateByKey(lang: UiLang, key: string): string {
+  const uiKey = TOAST_KEY_TO_UI_KEY[key];
+  if (uiKey) return UI_TEXT[lang][uiKey];
+  const fromServer = tServer(lang, key, "");
+  if (fromServer) return fromServer;
+  return OFFLINE_ERR_FALLBACK[key]?.[lang] ?? "";
+}
+
+export function formatStatusToast(
+  lang: UiLang,
+  structured: StructuredStatusToastLike | null | undefined,
+  fallback: string
+): string {
+  if (!structured || !structured.messageKey) return fallback;
+  const template = resolveTemplateByKey(lang, structured.messageKey);
+  if (!template) return fallback;
+  const joiner = structured.messageKey === "tip.base.defense" ? "  ·  " : ", ";
+  const resolvedArgs = (structured.args ?? []).map((arg) => {
+    if (arg.items && arg.items.length > 0) {
+      return arg.items
+        .map((sub) => formatStatusToast(lang, sub, sub.args?.[0]?.value ?? ""))
+        .filter(Boolean)
+        .join(joiner);
+    }
+    if (arg.itemNameParts) {
+      return composeItemNameFromParts(lang, arg.itemNameParts, arg.value);
+    }
+    if (!arg.key) return arg.value;
+    const resolved = resolveTemplateByKey(lang, arg.key);
+    return resolved || arg.value;
+  });
+  return formatTemplate(template, ...resolvedArgs);
+}
+
+interface ApiErrorLike {
+  message?: string;
+  status?: number;
+  errorKey?: string;
+  errorArgs?: ReadonlyArray<StructuredStatusToastArgLike> | null;
+}
+
+export function formatApiError(
+  lang: UiLang,
+  error: unknown,
+  fallbackUiKey: UiTextKey = "errActionFailed"
+): string {
+  if (error && typeof error === "object") {
+    const errObj = error as ApiErrorLike;
+    if (errObj.errorKey) {
+      return formatStatusToast(
+        lang,
+        { messageKey: errObj.errorKey, args: errObj.errorArgs ?? null },
+        errObj.message || UI_TEXT[lang][fallbackUiKey]
+      );
+    }
+    if (errObj.status === 429) {
+      return formatStatusToast(lang, { messageKey: "err.rate_limited" }, UI_TEXT[lang][fallbackUiKey]);
+    }
+    if (errObj.status === 503) {
+      return formatStatusToast(lang, { messageKey: "err.maintenance" }, UI_TEXT[lang][fallbackUiKey]);
+    }
+    if (typeof errObj.message === "string" && errObj.message.length > 0) {
+      const msg = errObj.message;
+      if (msg.includes("Chat rate limit exceeded")) {
+        return formatStatusToast(lang, { messageKey: "err.hub.chat_rate_limit" }, msg);
+      }
+      if (msg.includes("Rate limit exceeded")) {
+        return formatStatusToast(lang, { messageKey: "err.rate_limited" }, msg);
+      }
+      if (msg.includes("Invalid numeric payload")) {
+        return formatStatusToast(lang, { messageKey: "err.hub.invalid_payload" }, msg);
+      }
+      if (msg.includes("Unauthorized")) {
+        return UI_TEXT[lang].sessionExpired;
+      }
+      if (lang === "en") return msg;
+    }
+  }
+  return UI_TEXT[lang][fallbackUiKey];
+}
+
+export interface TrackedQuestLike {
+  questId: string;
+  title: string;
+  titleKey?: string | null;
+  status: string;
+  turnInNpcName?: string | null;
+  turnInNpcNameKey?: string | null;
+  objectiveSummary: string;
+  objectiveKey?: string | null;
+  objectiveCurrentCount?: number | null;
+  objectiveRequiredCount?: number | null;
+  isReadyToTurnIn?: boolean;
+  summaryKey?: string | null;
+}
+
+export function formatTrackedQuestTitle(
+  tracked: TrackedQuestLike | null | undefined,
+  lang: UiLang
+): string {
+  if (!tracked) return UI_TEXT[lang].questTracker;
+  return tracked.titleKey ? tServer(lang, tracked.titleKey, tracked.title) : tracked.title;
+}
+
+export function formatTrackedQuestObjective(
+  tracked: TrackedQuestLike | null | undefined,
+  terrain: { areaId: string; areaName?: string; areaNameKey?: string | null; questObjective: string; questObjectiveKey?: string | null } | null | undefined,
+  lang: UiLang
+): string {
+  if (tracked) {
+    const isReady = tracked.isReadyToTurnIn === true || tracked.status === "ReadyToTurnIn";
+    if (isReady) {
+      const resolvedNpc = tracked.turnInNpcNameKey
+        ? tServer(lang, tracked.turnInNpcNameKey, tracked.turnInNpcName ?? "")
+        : (tracked.turnInNpcName ?? "");
+      return resolvedNpc
+        ? formatTemplate(UI_TEXT[lang].questReturnToNpc, resolvedNpc)
+        : UI_TEXT[lang].questReadyToTurnIn;
+    }
+    if (tracked.objectiveKey) {
+      const desc = tServer(lang, tracked.objectiveKey, tracked.objectiveSummary);
+      if (
+        tracked.objectiveCurrentCount !== undefined &&
+        tracked.objectiveCurrentCount !== null &&
+        tracked.objectiveRequiredCount !== undefined &&
+        tracked.objectiveRequiredCount !== null
+      ) {
+        return `${desc} (${tracked.objectiveCurrentCount}/${tracked.objectiveRequiredCount})`;
+      }
+      return desc;
+    }
+    if (tracked.summaryKey) {
+      return tServer(lang, tracked.summaryKey, tracked.objectiveSummary);
+    }
+    return tracked.objectiveSummary;
+  }
+  if (!terrain) return "";
+  if (terrain.questObjectiveKey && terrain.questObjectiveKey !== "quest.explore_complete") {
+    return tServer(lang, terrain.questObjectiveKey, terrain.questObjective);
+  }
+  const areaKey = terrain.areaNameKey ?? (terrain.areaId ? `loc.map.${terrain.areaId.toLowerCase()}.name` : "");
+  const resolvedArea = areaKey ? tServer(lang, areaKey, terrain.areaName || terrain.areaId) : (terrain.areaName || terrain.areaId);
+  return formatTemplate(UI_TEXT[lang].questExploreComplete, resolvedArea);
 }
 
 // ---------------------------------------------------------------- lore unlock hints

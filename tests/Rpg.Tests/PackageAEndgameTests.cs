@@ -15,26 +15,17 @@ public sealed class PackageAEndgameTests
     public void ContentValidator_EnAndViLocales_HaveZeroWarnings_And34Lore_9Quests()
     {
         var catalog = SliceCatalogFactory.CreateSliceCatalog();
-        try
-        {
-            Assert.Equal(58, catalog.LoreEntries.Count);
-            Assert.Equal(19, catalog.Quests.Count);
-            Assert.Equal(8, CrucibleRecipeCatalog.AllRecipes.Count);
+        Assert.Equal(58, catalog.LoreEntries.Count);
+        Assert.Equal(19, catalog.Quests.Count);
+        Assert.Equal(8, CrucibleRecipeCatalog.AllRecipes.Count);
 
-            Loc.SetLocale("en");
-            var enReport = ContentValidator.Validate(catalog, strictSliceCounts: true);
-            Assert.True(enReport.Passed, string.Join(" | ", enReport.Errors));
-            Assert.Empty(enReport.Warnings);
+        var enReport = ContentValidator.Validate(catalog, strictSliceCounts: true, locale: "en");
+        Assert.True(enReport.Passed, string.Join(" | ", enReport.Errors));
+        Assert.Empty(enReport.Warnings);
 
-            Loc.SetLocale("vi");
-            var viReport = ContentValidator.Validate(catalog, strictSliceCounts: true);
-            Assert.True(viReport.Passed, string.Join(" | ", viReport.Errors));
-            Assert.Empty(viReport.Warnings);
-        }
-        finally
-        {
-            Loc.SetLocale("en");
-        }
+        var viReport = ContentValidator.Validate(catalog, strictSliceCounts: true, locale: "vi");
+        Assert.True(viReport.Passed, string.Join(" | ", viReport.Errors));
+        Assert.Empty(viReport.Warnings);
     }
 
     [Fact]

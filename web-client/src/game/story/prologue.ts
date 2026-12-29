@@ -29,7 +29,7 @@ export const PROLOGUE: CutsceneShot[] = [
     tint: "rgba(120, 60, 200, 0.18)",
     text: {
       en: "Nineteen years ago, the Argent Synod tried to tap the Veil for a ward to end the age. At midnight the ward inverted. The Veil did not close. It tore.",
-      vi: "Mười chín năm trước, Hội Argent Synod tìm cách khai thác Bức Màn để dựng một kết giới chấm dứt thời đại. Đúng nửa đêm, kết giới đảo ngược. Bức Màn không khép lại. Nó rách toạc.",
+      vi: "Mười chín năm trước, Bạch Ngân Thánh Hội tìm cách khai thác Bức Màn để dựng một kết giới chấm dứt thời đại. Đúng nửa đêm, kết giới đảo ngược. Bức Màn không khép lại. Nó rách toạc.",
     },
   },
   {
@@ -49,7 +49,7 @@ export const PROLOGUE: CutsceneShot[] = [
     tint: "rgba(30, 40, 70, 0.3)",
     text: {
       en: "At the pass, the Warlord held the gate until dawn. The Keep has not opened since.",
-      vi: "Tại đèo, Warlord giữ cổng đến tận bình minh. Từ đó đến nay, Pháo Đài chưa một lần mở cửa.",
+      vi: "Tại con đèo, Chiến Vương giữ cổng đến tận bình minh. Từ đó đến nay, Chiến Vương Thành chưa một lần mở cửa.",
     },
   },
   {
@@ -59,7 +59,7 @@ export const PROLOGUE: CutsceneShot[] = [
     tint: "rgba(40, 140, 90, 0.16)",
     text: {
       en: "Now the Ashen Choir walks the glass and calls it holy. They are not defending the fields. They are harvesting them.",
-      vi: "Giờ đây Ashen Choir bước trên thủy tinh và gọi nơi này là thánh địa. Chúng không bảo vệ cánh đồng. Chúng đang thu hoạch nó.",
+      vi: "Giờ đây Thánh Ca Đoàn Tro Tàn bước trên thủy tinh và gọi nơi này là thánh địa. Chúng không bảo vệ cánh đồng. Chúng đang thu hoạch nó.",
     },
   },
   {

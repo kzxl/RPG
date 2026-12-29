@@ -1,5 +1,13 @@
-import { getAllRegisteredSheetUrls, getSheetEntry, getVfxSheetEntry } from "./render/spriteSheetRegistry";
-
+import { sheetLevel, SHEET_FOOT_RATIO } from "./render/actorFrames";
+import type { SpriteSource } from "./render/entityAnimator";
+import {
+  getAllPaintedFxUrls,
+  getAllRegisteredSheetUrls,
+  getPaintedFxEntry,
+  getSheetEntry,
+  getVfxSheetEntry,
+  type PaintedFxSheetEntry,
+} from "./render/spriteSheetRegistry";
 type ImageEntry = {
   img: HTMLImageElement;
   loaded: boolean;
@@ -111,6 +119,7 @@ export function getImageUrlForAsset(category: AssetCategory, id: string): string
 }
 
 export function getOrLoadImage(url: string): HTMLImageElement | null {
+  if (typeof Image === "undefined") return null;
   let entry = cache.get(url);
   if (!entry) {
     const img = new Image();
@@ -197,7 +206,10 @@ export async function preloadImages(
 }
 
 export function getHeroSheetUrl(archetype: string): string {
-  const spriteId = HERO_SPRITE_BY_ARCHETYPE[(archetype ?? "").toUpperCase()] ?? "HERO_ASHWALKER_MALE";
+  const key = (archetype ?? "").toUpperCase();
+  const entry = getSheetEntry(key);
+  if (entry) return entry.url;
+  const spriteId = HERO_SPRITE_BY_ARCHETYPE[key] ?? "HERO_ASHWALKER_MALE";
   return `/assets/sprites/sheets/${spriteId}_SHEET.png`;
 }
 
@@ -292,6 +304,41 @@ export function getHeroSpriteImage(archetype: string): HTMLImageElement | null {
   return getCombatantImage("HERO_ASHWALKER");
 }
 
+export function getAnimationUrl(id: string): string { return `/assets/sprites/anim/${id}.webp`; }
+const sheetMips = new WeakMap<HTMLImageElement, Map<number, SpriteSource[][]>>();
+/** Whole-sheet mips are built once per image/level; animation frames only select cached source rectangles. */
+export function getAnimationFrame(id: string, hero: boolean, targetPx: number, row: number, frame: number): SpriteSource | null {
+  const img = getOrLoadImage(getAnimationUrl(id));
+  if (!img) return null;
+  const level = typeof document === "undefined" ? 256 : sheetLevel(targetPx);
+  let levels = sheetMips.get(img);
+  if (!levels) { levels = new Map(); sheetMips.set(img, levels); }
+  let frames = levels.get(level);
+  if (!frames) {
+    const cols = img.naturalWidth >= 256 ? Math.floor(img.naturalWidth / 256) : (hero ? 8 : 4);
+    const rows = img.naturalHeight >= 256 ? Math.floor(img.naturalHeight / 256) : (hero ? 5 : 4);
+    let source: CanvasImageSource = img;
+    if (level < 256 && typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = cols * level; canvas.height = rows * level;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      source = canvas;
+    }
+    frames = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => ({
+      img: source, src: [c * level, r * level, level, level] as const, footRatio: SHEET_FOOT_RATIO,
+    })));
+    levels.set(level, frames);
+  }
+  const safeRow = frames[Math.max(0, Math.min(frames.length - 1, row))];
+  return safeRow[Math.max(0, Math.min(safeRow.length - 1, frame))] ?? null;
+}
+export function heroAnimationId(archetype: string): string {
+  return HERO_SPRITE_BY_ARCHETYPE[(archetype ?? "").toUpperCase()] ?? "HERO_ASHWALKER_MALE";
+}
+
 export function getEntitySheetImage(entityId: string): HTMLImageElement | null {
   const entry = getSheetEntry(entityId);
   if (!entry) return null;
@@ -312,4 +359,79 @@ export function getHeroSheetImage(archetype: string): HTMLImageElement | null {
   return getOrLoadImage(`/assets/sprites/sheets/${spriteId}_SHEET.png`);
 }
 
-export { getAllRegisteredSheetUrls };
+export interface PaintedFxCell {
+  readonly source: CanvasImageSource;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sw: number;
+  readonly sh: number;
+}
+
+export interface PaintedFxCachedSheet {
+  readonly entry: PaintedFxSheetEntry;
+  readonly cells: readonly PaintedFxCell[];
+}
+
+const paintedFxCellCache = new WeakMap<HTMLImageElement, PaintedFxCachedSheet>();
+
+function buildPaintedFxCells(img: HTMLImageElement, entry: PaintedFxSheetEntry): PaintedFxCachedSheet {
+  const cols = Math.max(1, entry.cols);
+  const rows = Math.max(1, entry.rows);
+  const total = cols * rows;
+  const naturalW = img.naturalWidth > 0 ? img.naturalWidth : entry.frameWidth * cols;
+  const naturalH = img.naturalHeight > 0 ? img.naturalHeight : entry.frameHeight * rows;
+  const fw = Math.max(1, Math.floor(naturalW / cols));
+  const fh = Math.max(1, Math.floor(naturalH / rows));
+  const maxDim = entry.kind === "mark" ? 256 : 256;
+  const scale = Math.min(1, maxDim / Math.max(fw, fh));
+  const canSlice = typeof document !== "undefined" && typeof document.createElement === "function";
+
+  const cells: PaintedFxCell[] = new Array(total);
+  for (let i = 0; i < total; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const sx = c * fw;
+    const sy = r * fh;
+    let cached: PaintedFxCell | null = null;
+    if (canSlice) {
+      const cw = Math.max(1, Math.round(fw * scale));
+      const ch = Math.max(1, Math.round(fh * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext?.("2d");
+      if (ctx && typeof ctx.drawImage === "function") {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, sx, sy, fw, fh, 0, 0, cw, ch);
+        cached = { source: canvas, sx: 0, sy: 0, sw: cw, sh: ch };
+      }
+    }
+    cells[i] = cached ?? { source: img, sx, sy, sw: fw, sh: fh };
+  }
+  return { entry, cells };
+}
+
+/**
+ * Returns the loaded painted FX sheet with pre-sliced cached cells, or null when missing/loading.
+ * Zero per-frame allocations after initial slice.
+ */
+export function getPaintedFxSheet(sheetId: string): PaintedFxCachedSheet | null {
+  const entry = getPaintedFxEntry(sheetId);
+  if (!entry) return null;
+  const img = getOrLoadImage(entry.url);
+  if (!img) return null;
+  let cached = paintedFxCellCache.get(img);
+  if (!cached) {
+    cached = buildPaintedFxCells(img, entry);
+    paintedFxCellCache.set(img, cached);
+  }
+  return cached;
+}
+
+/** Clears the shared image cache (for isolated unit tests). */
+export function clearAssetLoaderCacheForTests(): void {
+  cache.clear();
+}
+
+export { getAllPaintedFxUrls, getAllRegisteredSheetUrls };

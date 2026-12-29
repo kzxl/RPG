@@ -15,10 +15,33 @@ public sealed record MapInteractiveDto(
     bool IsActivated,
     bool IsCorruptedShrine,
     bool GuardingWaveSpawned,
+    string? DisplayNameKey = null,
+    IReadOnlyList<StatusToastArgDto>? DisplayNameArgs = null,
     string? ResourceCategory = null,
     int ResourceTier = 0,
     bool IsRareNode = false,
     bool GuardianActive = false);
+
+public sealed record ItemNamePartsDto(
+    string BaseNameKey,
+    string? TopPrefixNameKey = null,
+    string? TopSuffixNameKey = null,
+    string? UniqueNameKey = null,
+    string? UniqueFlavorKey = null,
+    bool HasMiPrefix = false,
+    string? MiNameKey = null,
+    string? MiNameFallback = null,
+    string? MiFlavorKey = null);
+
+public sealed record StatusToastArgDto(
+    string Value,
+    string? Key = null,
+    ItemNamePartsDto? ItemNameParts = null,
+    IReadOnlyList<StatusToastDto>? Items = null);
+
+public sealed record StatusToastDto(
+    string MessageKey,
+    IReadOnlyList<StatusToastArgDto>? Args = null);
 
 public sealed record MapTerrainSnapshot(
     string AreaId,
@@ -49,6 +72,10 @@ public sealed record MapTerrainSnapshot(
     bool IsTown = false,
     Guid? FieldZoneId = null,
     int? InstanceTtlSeconds = null,
+    string? QuestObjectiveKey = null,
+    string? AreaNameKey = null,
+    IReadOnlyList<string>? ActiveMapModifierKeys = null,
+    string? NextExitAreaNameKey = null,
     Dictionary<string, Vec2Dto>? ExitPortalPositions = null,
     string? ElevationBase64 = null);
 
@@ -62,14 +89,16 @@ public sealed record ActiveStatusDto(
     float RemainingSeconds,
     float DurationSeconds,
     int Stacks = 1,
-    float Dps = 0f);
+    float Dps = 0f,
+    string? NameKey = null);
 
 public sealed record ActiveCastDto(
     string SkillId,
     string SkillName,
     float ElapsedSeconds,
     float TotalSeconds,
-    Vec2Dto TargetPosition);
+    Vec2Dto TargetPosition,
+    string? SkillNameKey = null);
 
 public sealed record FlaskStateDto(
     string Name,
@@ -87,6 +116,9 @@ public sealed record ActiveHazardDto(
     bool IsTelegraphing,
     bool IsActive,
     float PhaseRemainingSeconds,
+    float PhaseTotalSeconds = 0f,
+    int ZoneIndex = 0,
+    string? NameKey = null,
     float TotalSeconds = 0f,
     string Shape = "Circle",
     Vec2Dto? Direction = null,
@@ -98,7 +130,14 @@ public sealed record TrackedQuestSummaryDto(
     string Status,
     string? TargetAreaId,
     string? TurnInNpcName,
-    string ObjectiveSummary);
+    string ObjectiveSummary,
+    string? TitleKey = null,
+    string? ObjectiveKey = null,
+    int? ObjectiveCurrentCount = null,
+    int? ObjectiveRequiredCount = null,
+    bool IsReadyToTurnIn = false,
+    string? SummaryKey = null,
+    string? TurnInNpcNameKey = null);
 
 public sealed record AudioVfxEventDto(long Sequence, string Key);
 
@@ -168,6 +207,10 @@ public sealed record MonsterTickDto(
     bool BossIsVulnerable = false,
     bool BossIsEnraged = false,
     string Rarity = "Normal",
+    float TelegraphRadiusMeters = 0f,
+    string? TelegraphSkillNameKey = null,
+    string? NameKey = null,
+    IReadOnlyList<string>? AffixNameKeys = null,
     string? TelegraphShape = null,
     Vec2Dto? TelegraphOrigin = null,
     Vec2Dto? TelegraphDirection = null,
@@ -190,7 +233,8 @@ public sealed record GroundLootDto(
     string ItemClass = "",
     int RequiredLevel = 1,
     string? AttachedComponentId = null,
-    IReadOnlyList<string>? AffixPreview = null);
+    IReadOnlyList<string>? AffixPreview = null,
+    ItemNamePartsDto? NameParts = null);
 
 public sealed record FloatingNumberDto(
     string Text,
@@ -200,7 +244,9 @@ public sealed record FloatingNumberDto(
     bool IsImmune,
     float RemainingSeconds,
     float TotalSeconds,
-    float DelaySeconds = 0f);
+    float DelaySeconds = 0f,
+    string? MessageKey = null,
+    IReadOnlyList<StatusToastArgDto>? Args = null);
 
 public sealed record VisualPingDto(
     Vec2Dto Center,
@@ -215,7 +261,10 @@ public sealed record VisualPingDto(
     IReadOnlyList<Guid>? HitTargetIds = null,
     IReadOnlyList<Vec2Dto>? HitPositions = null,
     bool AnyCritical = false,
-    long Sequence = 0);
+    long Sequence = 0,
+    float RangeMeters = 0f,
+    float LineWidthMeters = 0f,
+    float ConeAngleDegrees = 0f);
 
 public sealed record WorldTickSnapshot(
     Guid InstanceId,
@@ -243,7 +292,9 @@ public sealed record WorldTickSnapshot(
     TrackedQuestSummaryDto? TrackedQuest = null,
     IReadOnlyList<AudioVfxEventDto>? AudioVfxEvents = null,
     SpireFloorDto? SpireFloor = null,
-    IReadOnlyList<MapBreakableDto>? Breakables = null);
+    IReadOnlyList<MapBreakableDto>? Breakables = null,
+    StatusToastDto? LastStatusToastStructured = null,
+    long LastStatusToastSequence = 0);
 
 public sealed record TooltipLineDto(
     string Text,
@@ -255,7 +306,9 @@ public sealed record TooltipLineDto(
     int? Tier = null,
     string? Scope = null,
     string? RollRange = null,
-    bool IsAugmented = false);
+    bool IsAugmented = false,
+    string? MessageKey = null,
+    IReadOnlyList<StatusToastArgDto>? MessageArgs = null);
 
 public sealed record ItemSummaryDto(
     Guid InstanceId,
@@ -274,7 +327,8 @@ public sealed record ItemSummaryDto(
     string? MonsterInfrequentId,
     int RequiredLevel,
     IReadOnlyList<TooltipLineDto> AffixLines,
-    IReadOnlyList<TooltipLineDto> CompareLines);
+    IReadOnlyList<TooltipLineDto> CompareLines,
+    ItemNamePartsDto? NameParts = null);
 
 public sealed record SkillSlotDto(
     int SlotIndex,
@@ -290,7 +344,8 @@ public sealed record SkillSlotDto(
     float CastTimeSeconds = 0f,
     string ResourceType = "Mana",
     string Targeting = "SingleTarget",
-    IReadOnlyList<string>? Tags = null);
+    IReadOnlyList<string>? Tags = null,
+    string? SkillNameKey = null);
 
 public sealed record DerivedStatsDto(
     float MaxHealth,
@@ -332,7 +387,8 @@ public sealed record QuestObjectiveSnapshotDto(
     int CurrentCount,
     int RequiredCount,
     bool Optional,
-    bool Completed);
+    bool Completed,
+    string? DescriptionKey = null);
 
 public sealed record QuestSnapshotDto(
     string Id,
@@ -346,7 +402,9 @@ public sealed record QuestSnapshotDto(
     string? TargetAreaId,
     IReadOnlyList<QuestObjectiveSnapshotDto> Objectives,
     long RewardXp,
-    long RewardFlameDust);
+    long RewardFlameDust,
+    string? TitleKey = null,
+    string? SummaryKey = null);
 
 public sealed record InventoryAndBuildSnapshot(
     Guid CharacterId,
@@ -386,6 +444,8 @@ public sealed record InventoryAndBuildSnapshot(
     SpireFloorDto? ActiveSpireFloor = null,
     Guid? ActiveFieldZoneId = null,
     IReadOnlyList<ActiveFieldInstanceDto>? ActiveFieldInstances = null,
+    StatusToastDto? LastStatusToastStructured = null,
+    long LastStatusToastSequence = 0,
     string? LastTownAreaId = null,
     int Vigor = 200,
     int MaxVigor = 200,

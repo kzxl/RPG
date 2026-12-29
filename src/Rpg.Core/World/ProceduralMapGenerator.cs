@@ -142,12 +142,105 @@ public sealed class GeneratedMapInstance
     /// <summary>True when an actor footprint at <paramref name="center"/> overlaps any blocking prop.</summary>
     public bool OverlapsBlockingProp(Vector2 center)
     {
-        foreach (var prop in Props)
+        for (int i = 0; i < Props.Count; i++)
         {
+            var prop = Props[i];
             if (!prop.BlocksMovement || prop.CollisionRadius <= 0f) continue;
             float r = PlayerCollisionRadiusMeters + prop.CollisionRadius;
             if (Vector2.DistanceSquared(center, prop.Position) < r * r) return true;
         }
+        return false;
+    }
+
+    /// <summary>Largest blocking prop collision radius on this map (0 when no blocking props exist).</summary>
+    public float GetMaxBlockingPropCollisionRadius()
+    {
+        float maxRadius = 0f;
+        for (int i = 0; i < Props.Count; i++)
+        {
+            var prop = Props[i];
+            if (prop.BlocksMovement && prop.CollisionRadius > maxRadius)
+                maxRadius = prop.CollisionRadius;
+        }
+        return maxRadius;
+    }
+
+    /// <summary>
+    /// When <paramref name="target"/> is unwalkable because it falls inside a blocking prop's collision circle,
+    /// resolves the nearest footprint-walkable edge point on that prop facing <paramref name="from"/>.
+    /// Zero allocations.
+    /// </summary>
+    public bool TryResolveBlockedPropStopPoint(Vector2 from, Vector2 target, bool bossDoorLocked, out Vector2 stopPoint)
+    {
+        stopPoint = target;
+        if (IsFootprintWalkable(target, bossDoorLocked)) return false;
+
+        MapPropObject? blocker = null;
+        float deepestPenetration = -1f;
+        for (int i = 0; i < Props.Count; i++)
+        {
+            var prop = Props[i];
+            if (!prop.BlocksMovement || prop.CollisionRadius <= 0f) continue;
+            float r = PlayerCollisionRadiusMeters + prop.CollisionRadius;
+            float distSq = Vector2.DistanceSquared(target, prop.Position);
+            if (distSq >= r * r) continue;
+            float penetration = r - MathF.Sqrt(distSq);
+            if (penetration > deepestPenetration)
+            {
+                deepestPenetration = penetration;
+                blocker = prop;
+            }
+        }
+        if (blocker == null) return false;
+
+        const float edgeMarginMeters = 0.02f;
+        float stopRadius = PlayerCollisionRadiusMeters + blocker.CollisionRadius + edgeMarginMeters;
+        var radial = from - blocker.Position;
+        float radialLenSq = radial.LengthSquared();
+        var dir = radialLenSq > 1e-8f ? radial / MathF.Sqrt(radialLenSq) : new Vector2(1f, 0f);
+
+        var direct = blocker.Position + dir * stopRadius;
+        if (IsFootprintWalkable(direct, bossDoorLocked))
+        {
+            stopPoint = direct;
+            return true;
+        }
+
+        const int halfArcSteps = 36; // 5-degree steps across +/-180 degrees
+        const float angleStep = MathF.PI / halfArcSteps;
+        for (int k = 1; k <= halfArcSteps; k++)
+        {
+            float angle = k * angleStep;
+            float cos = MathF.Cos(angle);
+            float sin = MathF.Sin(angle);
+
+            var dirPos = new Vector2(dir.X * cos - dir.Y * sin, dir.X * sin + dir.Y * cos);
+            var candPos = blocker.Position + dirPos * stopRadius;
+            bool posOk = IsFootprintWalkable(candPos, bossDoorLocked);
+
+            var dirNeg = new Vector2(dir.X * cos + dir.Y * sin, -dir.X * sin + dir.Y * cos);
+            var candNeg = blocker.Position + dirNeg * stopRadius;
+            bool negOk = IsFootprintWalkable(candNeg, bossDoorLocked);
+
+            if (posOk && negOk)
+            {
+                stopPoint = Vector2.DistanceSquared(candPos, target) <= Vector2.DistanceSquared(candNeg, target)
+                    ? candPos
+                    : candNeg;
+                return true;
+            }
+            if (posOk)
+            {
+                stopPoint = candPos;
+                return true;
+            }
+            if (negOk)
+            {
+                stopPoint = candNeg;
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -193,7 +286,7 @@ public sealed class GeneratedMapInstance
         return found ? best : target;
     }
 
-    /// <summary>Resolves movement with smooth axis sliding along walls and locked doors.</summary>
+    /// <summary>Resolves movement with prop-tangent sliding and smooth axis sliding along walls and locked doors.</summary>
     public Vector2 ResolveMovement(Vector2 from, Vector2 to, bool bossDoorLocked = false)
     {
         if (!IsPointWalkable(from, bossDoorLocked))
@@ -208,6 +301,9 @@ public sealed class GeneratedMapInstance
         if (OverlapsBlockingProp(from) && IsFootprintTilesWalkable(to, bossDoorLocked) && IsEscapingProps(from, to))
             return to;
 
+        if (TrySlideAroundBlockingProp(from, to, bossDoorLocked, out var propSlide))
+            return propSlide;
+
         var slideX = new Vector2(to.X, from.Y);
         if (IsFootprintWalkable(slideX, bossDoorLocked)) return slideX;
 
@@ -215,6 +311,79 @@ public sealed class GeneratedMapInstance
         if (IsFootprintWalkable(slideY, bossDoorLocked)) return slideY;
 
         return from;
+    }
+
+    private bool TrySlideAroundBlockingProp(Vector2 from, Vector2 to, bool bossDoorLocked, out Vector2 resolved)
+    {
+        resolved = from;
+        var delta = to - from;
+        float stepLenSq = delta.LengthSquared();
+        if (stepLenSq <= 1e-10f) return false;
+
+        MapPropObject? blocker = null;
+        float deepestPenetration = -1f;
+        for (int i = 0; i < Props.Count; i++)
+        {
+            var prop = Props[i];
+            if (!prop.BlocksMovement || prop.CollisionRadius <= 0f) continue;
+            float r = PlayerCollisionRadiusMeters + prop.CollisionRadius;
+            float distSq = Vector2.DistanceSquared(to, prop.Position);
+            if (distSq >= r * r) continue;
+            float penetration = r - MathF.Sqrt(distSq);
+            if (penetration > deepestPenetration)
+            {
+                deepestPenetration = penetration;
+                blocker = prop;
+            }
+        }
+        if (blocker == null) return false;
+
+        var radial = from - blocker.Position;
+        float radialLenSq = radial.LengthSquared();
+        if (radialLenSq <= 1e-10f) return false;
+
+        float stepLen = MathF.Sqrt(stepLenSq);
+        var wantedDir = delta / stepLen;
+        var normal = radial / MathF.Sqrt(radialLenSq);
+
+        var tangentA = new Vector2(-normal.Y, normal.X);
+        var tangentB = new Vector2(normal.Y, -normal.X);
+        float dotA = Vector2.Dot(wantedDir, tangentA);
+        const float tieEps = 1e-4f;
+        bool isHeadOn = MathF.Abs(dotA) <= tieEps;
+        Vector2 primary = (isHeadOn || dotA > 0f) ? tangentA : tangentB;
+        Vector2 secondary = (isHeadOn || dotA > 0f) ? tangentB : tangentA;
+
+        var candidate = from + primary * stepLen;
+        if (IsFootprintWalkable(candidate, bossDoorLocked))
+        {
+            resolved = candidate;
+            return true;
+        }
+        var halfCandidate = from + primary * (stepLen * 0.5f);
+        if (IsFootprintWalkable(halfCandidate, bossDoorLocked))
+        {
+            resolved = halfCandidate;
+            return true;
+        }
+
+        if (isHeadOn)
+        {
+            var altCandidate = from + secondary * stepLen;
+            if (IsFootprintWalkable(altCandidate, bossDoorLocked))
+            {
+                resolved = altCandidate;
+                return true;
+            }
+            var altHalf = from + secondary * (stepLen * 0.5f);
+            if (IsFootprintWalkable(altHalf, bossDoorLocked))
+            {
+                resolved = altHalf;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Checks unobstructed line of sight between two world coordinates against solid walls and locked boss doors.</summary>

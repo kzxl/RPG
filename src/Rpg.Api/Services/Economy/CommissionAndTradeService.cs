@@ -53,7 +53,7 @@ public sealed class CommissionAndTradeService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         long bucket = TownTradeEngine.CurrentCycleBucket(DateTimeOffset.UtcNow);
@@ -61,12 +61,12 @@ public sealed class CommissionAndTradeService
 
         var res = await actor.ExecuteAsync(s =>
         {
-            var (ok, msg, dustDelta) = s.TryTownTrade(townAreaId, materialId, quantity, isBuy, bucket);
-            if (!ok) return (Ok: false, Msg: msg, DustDelta: 0L, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
-            return (Ok: true, Msg: msg, DustDelta: dustDelta, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
+            var (ok, msg, dustDelta, structured) = s.TryTownTradeDetailed(townAreaId, materialId, quantity, isBuy, bucket);
+            if (!ok) return (Ok: false, Msg: msg, Structured: (StatusToastDto?)structured, DustDelta: 0L, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
+            return (Ok: true, Msg: msg, Structured: (StatusToastDto?)structured, DustDelta: dustDelta, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
         }, ct);
 
-        if (!res.Ok) return new(false, res.Msg, 400);
+        if (!res.Ok) return new(false, res.Msg, 400, null, res.Structured);
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -79,7 +79,7 @@ public sealed class CommissionAndTradeService
         if (nextVer > 0) actor.PersistedRowVersion = nextVer;
         actor.MarkSaved(res.Version);
 
-        return new(true, res.Msg, 200, res.Build);
+        return new(true, res.Msg, 200, res.Build, res.Structured);
     }
 
     public async Task<EconomyActionResult> CraftWorldRecipeAsync(
@@ -87,24 +87,24 @@ public sealed class CommissionAndTradeService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var charGate = await _writeCoordinator.AcquireCharacterAsync(actor.CharacterId, ct);
         var res = await actor.ExecuteAsync(s =>
         {
-            var (ok, msg) = s.TryCraftWorldRecipe(recipeId);
-            if (!ok) return (Ok: false, Msg: msg, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
-            return (Ok: true, Msg: msg, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
+            var (ok, msg, structured) = s.TryCraftWorldRecipeDetailed(recipeId);
+            if (!ok) return (Ok: false, Msg: msg, Structured: (StatusToastDto?)structured, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
+            return (Ok: true, Msg: msg, Structured: (StatusToastDto?)structured, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
         }, ct);
 
-        if (!res.Ok) return new(false, res.Msg, 400);
+        if (!res.Ok) return new(false, res.Msg, 400, null, res.Structured);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         int nextVer = await EconomyPersistenceHelper.PersistActorCharacterInTransactionAsync(db, actor, ct);
         await db.SaveChangesAsync(ct);
         if (nextVer > 0) actor.PersistedRowVersion = nextVer;
         actor.MarkSaved(res.Version);
-        return new(true, res.Msg, 200, res.Build);
+        return new(true, res.Msg, 200, res.Build, res.Structured);
     }
 
     public async Task<EconomyActionResult> UseElixirAsync(
@@ -112,24 +112,24 @@ public sealed class CommissionAndTradeService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var charGate = await _writeCoordinator.AcquireCharacterAsync(actor.CharacterId, ct);
         var res = await actor.ExecuteAsync(s =>
         {
-            var (ok, msg) = s.TryUseElixir(elixirId);
-            if (!ok) return (Ok: false, Msg: msg, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
-            return (Ok: true, Msg: msg, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
+            var (ok, msg, structured) = s.TryUseElixirDetailed(elixirId);
+            if (!ok) return (Ok: false, Msg: msg, Structured: (StatusToastDto?)structured, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
+            return (Ok: true, Msg: msg, Structured: (StatusToastDto?)structured, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
         }, ct);
 
-        if (!res.Ok) return new(false, res.Msg, 400);
+        if (!res.Ok) return new(false, res.Msg, 400, null, res.Structured);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         int nextVer = await EconomyPersistenceHelper.PersistActorCharacterInTransactionAsync(db, actor, ct);
         await db.SaveChangesAsync(ct);
         if (nextVer > 0) actor.PersistedRowVersion = nextVer;
         actor.MarkSaved(res.Version);
-        return new(true, res.Msg, 200, res.Build);
+        return new(true, res.Msg, 200, res.Build, res.Structured);
     }
 
     public async Task<IReadOnlyList<CommissionOrderDto>> ListCommissionsAsync(
@@ -158,17 +158,21 @@ public sealed class CommissionAndTradeService
     {
         string normTown = (townAreaId ?? "AR04").Trim().ToUpperInvariant();
         if (!TownTradeEngine.IsTradeTown(normTown))
-            return new(false, $"Invalid trade town '{townAreaId}'. Use AR04, AR15, or AR16.", 400);
+            return new(false, $"Invalid trade town '{townAreaId}'. Use AR04, AR15, or AR16.", 400, null,
+                new StatusToastDto("err.commission.invalid_town", [new(townAreaId ?? string.Empty)]));
         if (!WorldMaterialIds.IsTradeableMaterial(materialId))
-            return new(false, $"Unknown material '{materialId}'.", 400);
+            return new(false, $"Unknown material '{materialId}'.", 400, null,
+                new StatusToastDto("err.economy.invalid_material", [new(materialId)]));
         if (quantity <= 0 || quantity > 500)
-            return new(false, "Quantity must be between 1 and 500.", 400);
+            return new(false, "Quantity must be between 1 and 500.", 400, null,
+                new StatusToastDto("err.economy.invalid_quantity"));
         if (rewardDust < 10 || rewardDust > 100_000)
-            return new(false, "Escrow reward must be between 10 and 100,000 Flame Dust.", 400);
+            return new(false, "Escrow reward must be between 10 and 100,000 Flame Dust.", 400, null,
+                new StatusToastDto("err.commission.invalid_reward"));
 
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var charGate = await _writeCoordinator.AcquireCharacterAsync(actor.CharacterId, ct);
@@ -181,7 +185,8 @@ public sealed class CommissionAndTradeService
         }, ct);
 
         if (!debit.Ok)
-            return new(false, $"Need {rewardDust} Flame Dust for escrow (have {debit.Have}).", 400);
+            return new(false, $"Need {rewardDust} Flame Dust for escrow (have {debit.Have}).", 400, null,
+                new StatusToastDto("err.commission.insufficient_escrow", [new(rewardDust.ToString()), new(debit.Have.ToString())]));
 
         try
         {
@@ -217,7 +222,10 @@ public sealed class CommissionAndTradeService
             throw;
         }
 
-        return new(true, $"Posted commission: {quantity}x {WorldMaterialIds.GetDisplayName(materialId)} for {rewardDust} Flame Dust escrow.", 201, debit.Build);
+        string matDisplay = WorldMaterialIds.GetDisplayName(materialId);
+        string matKey = $"loc.mat.{materialId.ToLowerInvariant()}.name";
+        return new(true, $"Posted commission: {quantity}x {matDisplay} for {rewardDust} Flame Dust escrow.", 201, debit.Build,
+            new StatusToastDto("toast.commission.posted", [new(quantity.ToString()), new(matDisplay, matKey), new(rewardDust.ToString())]));
     }
 
     public async Task<EconomyActionResult> FulfillCommissionAsync(
@@ -225,7 +233,7 @@ public sealed class CommissionAndTradeService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var gate = await _writeCoordinator.AcquireResourceAsync(commissionId, ct);
@@ -236,9 +244,9 @@ public sealed class CommissionAndTradeService
         {
             order = await readDb.CommissionOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == commissionId, ct);
         }
-        if (order == null) return new(false, "Commission not found.", 404);
-        if (order.Status != "Open") return new(false, "Commission is no longer open.", 409);
-        if (order.PosterUserId == userId) return new(false, "You cannot fulfill your own commission.", 400);
+        if (order == null) return new(false, "Commission not found.", 404, null, new StatusToastDto("err.commission.not_found"));
+        if (order.Status != "Open") return new(false, "Commission is no longer open.", 409, null, new StatusToastDto("err.commission.not_open"));
+        if (order.PosterUserId == userId) return new(false, "You cannot fulfill your own commission.", 400, null, new StatusToastDto("err.commission.cannot_fulfill_own"));
 
         long netDust = FlameCrystalEconomy.ComputeMarketNetPayout(order.EscrowDustAmount, FlameCrystalEconomy.DefaultMarketBurnFeePercent);
         long burnFee = Math.Max(0, order.EscrowDustAmount - netDust);
@@ -251,8 +259,11 @@ public sealed class CommissionAndTradeService
             return (Ok: true, Name: s.Player.Name, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
         }, ct);
 
+        string orderMatDisplay = WorldMaterialIds.GetDisplayName(order.MaterialId);
+        string orderMatKey = $"loc.mat.{order.MaterialId.ToLowerInvariant()}.name";
         if (!swap.Ok)
-            return new(false, $"Need {order.Quantity}x {WorldMaterialIds.GetDisplayName(order.MaterialId)} to fulfill.", 400);
+            return new(false, $"Need {order.Quantity}x {orderMatDisplay} to fulfill.", 400, null,
+                new StatusToastDto("err.commission.insufficient_material", [new(order.Quantity.ToString()), new(orderMatDisplay, orderMatKey)]));
 
         var now = DateTime.UtcNow;
         try
@@ -275,7 +286,7 @@ public sealed class CommissionAndTradeService
                     s.CreditComponent(order.MaterialId, order.Quantity);
                     return true;
                 }, CancellationToken.None);
-                return new(false, "Commission is no longer open.", 409);
+                return new(false, "Commission is no longer open.", 409, null, new StatusToastDto("err.commission.not_open"));
             }
 
             db.EconomyAuditLogs.Add(EconomyPersistenceHelper.NewAuditLog(
@@ -300,7 +311,8 @@ public sealed class CommissionAndTradeService
             throw;
         }
 
-        return new(true, $"Fulfilled commission! Received {netDust} Flame Dust (burn fee: {burnFee}).", 200, swap.Build);
+        return new(true, $"Fulfilled commission! Received {netDust} Flame Dust (burn fee: {burnFee}).", 200, swap.Build,
+            new StatusToastDto("toast.commission.fulfilled", [new(netDust.ToString()), new(burnFee.ToString())]));
     }
 
     public async Task<EconomyActionResult> CancelCommissionAsync(
@@ -308,7 +320,7 @@ public sealed class CommissionAndTradeService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var gate = await _writeCoordinator.AcquireResourceAsync(commissionId, ct);
@@ -319,9 +331,9 @@ public sealed class CommissionAndTradeService
         {
             order = await readDb.CommissionOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == commissionId, ct);
         }
-        if (order == null) return new(false, "Commission not found.", 404);
-        if (order.PosterUserId != userId) return new(false, "You do not own this commission.", 403);
-        if (order.Status != "Open") return new(false, "Only open commissions can be cancelled.", 409);
+        if (order == null) return new(false, "Commission not found.", 404, null, new StatusToastDto("err.commission.not_found"));
+        if (order.PosterUserId != userId) return new(false, "You do not own this commission.", 403, null, new StatusToastDto("err.commission.not_owner"));
+        if (order.Status != "Open") return new(false, "Only open commissions can be cancelled.", 409, null, new StatusToastDto("err.commission.only_open_cancel"));
 
         var refund = await actor.ExecuteAsync(s =>
         {
@@ -342,7 +354,7 @@ public sealed class CommissionAndTradeService
             {
                 await tx.RollbackAsync(ct);
                 await actor.ExecuteAsync(s => { s.TryDebitFlameDust(order.EscrowDustAmount); return true; }, CancellationToken.None);
-                return new(false, "Commission is no longer open.", 409);
+                return new(false, "Commission is no longer open.", 409, null, new StatusToastDto("err.commission.not_open"));
             }
 
             db.EconomyAuditLogs.Add(EconomyPersistenceHelper.NewAuditLog(
@@ -361,7 +373,8 @@ public sealed class CommissionAndTradeService
             throw;
         }
 
-        return new(true, $"Cancelled commission and refunded {order.EscrowDustAmount} Flame Dust.", 200, refund.Build);
+        return new(true, $"Cancelled commission and refunded {order.EscrowDustAmount} Flame Dust.", 200, refund.Build,
+            new StatusToastDto("toast.commission.cancelled", [new(order.EscrowDustAmount.ToString())]));
     }
 
     public async Task<EconomyActionResult> ClaimCommissionDeliveriesAsync(
@@ -369,7 +382,7 @@ public sealed class CommissionAndTradeService
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var userGate = await _writeCoordinator.AcquireResourceAsync(userId, ct);
@@ -383,7 +396,8 @@ public sealed class CommissionAndTradeService
                 .Where(x => x.PosterUserId == userId && x.Status == "Fulfilled" && !x.DeliveryClaimed)
                 .ToListAsync(ct);
         }
-        if (pending.Count == 0) return new(true, "No fulfilled commission deliveries waiting.", 200);
+        if (pending.Count == 0) return new(true, "No fulfilled commission deliveries waiting.", 200, null,
+            new StatusToastDto("toast.commission.no_deliveries"));
 
         var ids = pending.Select(x => x.Id).ToList();
         var claim = await actor.ExecuteAsync(s =>
@@ -407,7 +421,7 @@ public sealed class CommissionAndTradeService
                     foreach (var p in pending) s.TryDebitComponent(p.MaterialId, p.Quantity);
                     return true;
                 }, CancellationToken.None);
-                return new(false, "Deliveries already claimed.", 409);
+                return new(false, "Deliveries already claimed.", 409, null, new StatusToastDto("err.commission.already_claimed"));
             }
             int nextVer = await EconomyPersistenceHelper.PersistActorCharacterInTransactionAsync(db, actor, ct);
             await db.SaveChangesAsync(ct);
@@ -425,6 +439,7 @@ public sealed class CommissionAndTradeService
             throw;
         }
 
-        return new(true, $"Claimed {pending.Count} commission delivery(s).", 200, claim.Build);
+        return new(true, $"Claimed {pending.Count} commission delivery(s).", 200, claim.Build,
+            new StatusToastDto("toast.commission.claimed_deliveries", [new(pending.Count.ToString())]));
     }
 }

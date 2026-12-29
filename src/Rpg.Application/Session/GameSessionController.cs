@@ -24,6 +24,7 @@ public sealed class FloatingDamageTextEntry
     public float TotalSeconds { get; init; } = 1.2f;
     /// <summary>Hidden until the skill visually lands; the hit itself is already resolved.</summary>
     public float DelaySeconds { get; set; }
+    public Rpg.Application.Contracts.StatusToastDto? Structured { get; init; }
 }
 
 public sealed record GroundLootEntry(ItemInstance Item, System.Numerics.Vector2 WorldPosition);
@@ -41,7 +42,10 @@ public sealed record SkillVisualPing(
     IReadOnlyList<Guid>? HitTargetIds = null,
     IReadOnlyList<System.Numerics.Vector2>? HitPositions = null,
     bool AnyCritical = false,
-    long Sequence = 0);
+    long Sequence = 0,
+    float RangeMeters = 0f,
+    float LineWidthMeters = 0f,
+    float ConeAngleDegrees = 0f);
 
 /// <summary>
 /// Presentation-layer facade bridging Godot UI/gameplay scenes cleanly to `Rpg.Core` and `Rpg.Content` (`03` §3, `24` K-8).
@@ -130,13 +134,295 @@ public sealed partial class GameSessionController
     public Dictionary<string, int> ComponentStash { get; } = new(StringComparer.Ordinal);
     public bool IsCampaignCompleted => WorldMap.CompletedActIds.Contains("ACT03");
     public Dictionary<int, (string SkillId, List<string> SupportIds)> SkillBar { get; } = new();
-    public System.Numerics.Vector2? MoveTargetWorld { get; set; }
+    private System.Numerics.Vector2? _moveTargetWorld;
+    private float _moveTargetBestDist = float.PositiveInfinity;
+    private float _moveTargetNoProgressSeconds;
+
+    public System.Numerics.Vector2? MoveTargetWorld
+    {
+        get => _moveTargetWorld;
+        set
+        {
+            bool isNewDestination = !value.HasValue
+                || !_moveTargetWorld.HasValue
+                || System.Numerics.Vector2.DistanceSquared(_moveTargetWorld.Value, value.Value) > 1e-4f;
+            _moveTargetWorld = value;
+            if (isNewDestination)
+            {
+                _moveTargetBestDist = float.PositiveInfinity;
+                _moveTargetNoProgressSeconds = 0f;
+            }
+        }
+    }
     public string ActiveBuildArchetype { get; private set; } = "ASSASSIN";
 
     public Func<string, ulong?>? ChannelAreaSeedResolver { get; set; }
     public bool IsPrivateMapInstance { get; private set; }
-    public string LastStatusToast { get; private set; } = "Ready";
-    public void SetStatusToast(string message) => LastStatusToast = message;
+    private string _lastStatusToast = "Ready";
+    public long LastStatusToastSequence { get; private set; }
+    public string LastStatusToast
+    {
+        get => _lastStatusToast;
+        private set
+        {
+            _lastStatusToast = value;
+            LastStatusToastStructured = null;
+            LastStatusToastSequence++;
+        }
+    }
+
+    public Rpg.Application.Contracts.StatusToastDto? LastStatusToastStructured { get; private set; } =
+        new("toast.system.ready");
+
+    public void SetStatusToast(string message, Rpg.Application.Contracts.StatusToastDto? structured)
+    {
+        _lastStatusToast = message;
+        LastStatusToastStructured = structured;
+        LastStatusToastSequence++;
+    }
+
+    internal (string Label, string Key) ResolveStashRewardLabelAndKey(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return (string.Empty, string.Empty);
+        if (Catalog.Components.TryGetValue(id, out var comp))
+        {
+            string cKey = $"loc.cmp.{id.ToLowerInvariant()}.name";
+            return (Loc.Get(cKey, "en") is var resolved && !resolved.StartsWith("loc.", StringComparison.Ordinal) ? resolved : comp.Name, cKey);
+        }
+        if (id.StartsWith("MAT_", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("ELX_", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("CAT_", StringComparison.OrdinalIgnoreCase))
+        {
+            string mKey = $"loc.mat.{id.ToLowerInvariant()}.name";
+            string resolved = Loc.Get(mKey, "en");
+            string fallback = WorldMaterialIds.IsTradeableMaterial(id)
+                ? WorldMaterialIds.GetDisplayName(id)
+                : id.ToUpperInvariant() switch
+                {
+                    "MAT_ASH_SLAG" => "Ash Slag",
+                    _ => id
+                };
+            return (resolved.StartsWith("loc.", StringComparison.Ordinal) ? fallback : resolved, mKey);
+        }
+        if (CurrencyAliasResolver.TryResolveCanonicalId(id, out string canonicalId))
+        {
+            string curKey = $"loc.cur.{canonicalId.ToLowerInvariant()}.name";
+            return (CurrencyAliasResolver.GetDisplayName(canonicalId), curKey);
+        }
+        return (id, string.Empty);
+    }
+
+    internal static string ResolveMaterialFamilyKey(MaterialFamily family) => family switch
+    {
+        MaterialFamily.IronShard => "loc.mat.mat_ironshard.name",
+        MaterialFamily.AshHide => "loc.mat.mat_ashhide.name",
+        MaterialFamily.FallglassDust => "loc.mat.mat_fallglassdust.name",
+        MaterialFamily.VoidEssence => "loc.mat.mat_voidessence.name",
+        _ => "loc.mat.mat_ironshard.name"
+    };
+
+    internal void SetLootGrantToast(IReadOnlyList<(int Count, string Name, string Key)> grants)
+    {
+        if (grants.Count == 0) return;
+        string plain = $"Loot: {string.Join(", ", grants.Select(g => $"+{g.Count} {g.Name}"))}";
+        var items = grants.Select(g => new Rpg.Application.Contracts.StatusToastDto(
+            "toast.loot.grant_entry",
+            [new(g.Count.ToString()), new(g.Name, string.IsNullOrEmpty(g.Key) ? null : g.Key)])).ToList();
+        SetStatusToast(plain, new Rpg.Application.Contracts.StatusToastDto(
+            "toast.loot.granted",
+            [new(string.Join(", ", grants.Select(g => $"+{g.Count} {g.Name}")), Items: items)]));
+    }
+
+    internal static Rpg.Application.Contracts.StatusToastDto BuildEquipFailureToast(ItemInstance item, string reason)
+    {
+        if (reason.StartsWith("Requires Level ", StringComparison.Ordinal))
+            return new("toast.equip.req_level", [new(item.BaseItem.RequiredLevel.ToString())]);
+        if (reason.StartsWith("Requires ", StringComparison.Ordinal) && reason.EndsWith(" Strength", StringComparison.Ordinal))
+            return new("toast.equip.req_str", [new(item.BaseItem.RequiredStrength.ToString())]);
+        if (reason.StartsWith("Requires ", StringComparison.Ordinal) && reason.EndsWith(" Dexterity", StringComparison.Ordinal))
+            return new("toast.equip.req_dex", [new(item.BaseItem.RequiredDexterity.ToString())]);
+        if (reason.StartsWith("Requires ", StringComparison.Ordinal) && reason.EndsWith(" Intelligence", StringComparison.Ordinal))
+            return new("toast.equip.req_int", [new(item.BaseItem.RequiredIntelligence.ToString())]);
+        if (reason.Contains("Two-handed", StringComparison.OrdinalIgnoreCase))
+            return new("toast.equip.two_handed_conflict");
+        if (reason.Contains("Quiver", StringComparison.OrdinalIgnoreCase))
+            return new("toast.equip.quiver_requires_bow");
+        return new("toast.equip.failed", [new(reason)]);
+    }
+
+    internal static Rpg.Application.Contracts.StatusToastDto BuildOrbFailureToast(
+        ItemInstance item,
+        CurrencyOrbType orb,
+        string orbDisplayName,
+        string orbNameKey,
+        string message,
+        IReadOnlyList<CraftingOrbRuleDef>? rules)
+    {
+        if (item.Rarity == ItemRarity.Unique || message.Contains("Unique", StringComparison.OrdinalIgnoreCase))
+            return new("toast.craft.cannot_craft_unique");
+        if (message.Contains("Unsupported", StringComparison.OrdinalIgnoreCase))
+            return new("toast.craft.unsupported_currency");
+        if (message.Contains("requires a ", StringComparison.OrdinalIgnoreCase))
+        {
+            var rule = (rules ?? ItemRulesCatalog.CreateDefault().CraftingRules).FirstOrDefault(r => r.OrbType == orb);
+            string reqRarity = rule?.RequiredRarity.ToString() ?? "Common";
+            return new("toast.craft.requires_rarity", [new(orbDisplayName, orbNameKey), new(reqRarity, $"toast.rarity.{reqRarity.ToLowerInvariant()}")]);
+        }
+        if (message.Contains("maximum Rare affixes", StringComparison.OrdinalIgnoreCase))
+            return new("toast.craft.max_rare_affixes", [new(HybridCraftingAndComponentSystem.MaxRarePrefixes.ToString()), new(HybridCraftingAndComponentSystem.MaxRareSuffixes.ToString())]);
+        if (message.Contains("No eligible open affix", StringComparison.OrdinalIgnoreCase))
+            return new("toast.craft.no_open_affix", [new(orbDisplayName, orbNameKey)]);
+        if (message.Contains("No eligible affixes", StringComparison.OrdinalIgnoreCase))
+            return new("toast.craft.no_eligible_affix", [new(orbDisplayName, orbNameKey)]);
+        return new("toast.craft.failed", [new(message)]);
+    }
+
+    internal Rpg.Application.Contracts.StatusToastDto BuildPassiveResultToast(string? nodeId, PassiveAllocationResult res, bool isRefund, bool isUndo)
+    {
+        string? nodeKey = !string.IsNullOrWhiteSpace(nodeId) && Catalog.PassiveNodes.TryGetValue(nodeId, out var nodeDef)
+            ? $"loc.passive.{nodeDef.Id.ToLowerInvariant()}.name"
+            : null;
+        string nodeLabel = nodeKey != null ? Loc.Get(nodeKey, "en") : (nodeId ?? string.Empty);
+
+        if (isUndo)
+        {
+            if (!res.Success) return new("toast.passive.nothing_to_undo");
+            return new("toast.passive.refunded_count", [new(res.RefundedNodes?.Count.ToString() ?? "1")]);
+        }
+        if (isRefund)
+        {
+            if (!res.Success) return new("toast.passive.not_allocated", [new(nodeLabel, nodeKey)]);
+            return new("toast.passive.refunded_count", [new(res.RefundedNodes?.Count.ToString() ?? "1")]);
+        }
+        if (res.Success)
+            return new("toast.passive.allocated", [new(nodeLabel, nodeKey)]);
+        if (res.Message.StartsWith("Unknown passive", StringComparison.OrdinalIgnoreCase))
+            return new("toast.passive.unknown");
+        if (res.Message.Contains("already allocated", StringComparison.OrdinalIgnoreCase))
+            return new("toast.passive.already_allocated", [new(nodeLabel, nodeKey)]);
+        if (res.Message.Contains("PassivePointsAvailable", StringComparison.OrdinalIgnoreCase))
+            return new("toast.passive.no_points");
+        if (res.Message.Contains("prerequisite", StringComparison.OrdinalIgnoreCase))
+        {
+            string? reqId = !string.IsNullOrWhiteSpace(nodeId) && Catalog.PassiveNodes.TryGetValue(nodeId, out var nd) ? nd.PrerequisiteNodeId : null;
+            string? reqKey = !string.IsNullOrWhiteSpace(reqId) ? $"loc.passive.{reqId.ToLowerInvariant()}.name" : null;
+            string reqLabel = !string.IsNullOrWhiteSpace(reqId) && Catalog.PassiveNodes.TryGetValue(reqId, out var rd) ? rd.Name : (reqId ?? string.Empty);
+            return new("toast.passive.req_prereq", [new(reqLabel, reqKey)]);
+        }
+        if (res.Message.Contains("mutually exclusive", StringComparison.OrdinalIgnoreCase))
+        {
+            string? blkId = !string.IsNullOrWhiteSpace(nodeId) && Catalog.PassiveNodes.TryGetValue(nodeId, out var nd)
+                ? nd.AlternativeNodes.FirstOrDefault(a => PassiveTree.AllocatedNodeIds.Contains(a))
+                : null;
+            string? blkKey = !string.IsNullOrWhiteSpace(blkId) ? $"loc.passive.{blkId.ToLowerInvariant()}.name" : null;
+            string blkLabel = !string.IsNullOrWhiteSpace(blkId) && Catalog.PassiveNodes.TryGetValue(blkId, out var bd) ? bd.Name : (blkId ?? string.Empty);
+            return new("toast.passive.locked_exclusive", [new(blkLabel, blkKey)]);
+        }
+        return new("toast.passive.failed", [new(res.Message)]);
+    }
+
+    internal Rpg.Application.Contracts.StatusToastDto BuildFishboneResultToast(string nodeId, FishboneAllocationResult res, bool isRefund)
+    {
+        bool found = Catalog.FishboneNodes.TryGetValue(nodeId, out var nodeDef);
+        string? nodeKey = found ? $"loc.fb.{nodeDef!.Id.ToLowerInvariant()}.name" : null;
+        string nodeLabel = found ? nodeDef!.Name : nodeId;
+
+        if (isRefund)
+        {
+            if (!res.Success) return new("toast.fishbone.zero_ranks", [new(nodeLabel, nodeKey)]);
+            if (res.Message.StartsWith("Reduced ", StringComparison.Ordinal))
+            {
+                int cur = FishboneTree.GetNodeRank(nodeId);
+                return new("toast.fishbone.reduced", [new(nodeLabel, nodeKey), new(cur.ToString()), new((nodeDef?.MaxRank ?? 1).ToString())]);
+            }
+            return new("toast.fishbone.refunded_count", [new(res.RefundedNodes?.Count.ToString() ?? "1")]);
+        }
+        if (res.Success)
+        {
+            int cur = FishboneTree.GetNodeRank(nodeId);
+            return new("toast.fishbone.allocated", [new(nodeLabel, nodeKey), new(cur.ToString()), new((nodeDef?.MaxRank ?? 1).ToString())]);
+        }
+        if (res.Message.StartsWith("Unknown fishbone", StringComparison.OrdinalIgnoreCase))
+            return new("toast.fishbone.unknown");
+        if (res.Message.Contains("max rank", StringComparison.OrdinalIgnoreCase))
+            return new("toast.fishbone.max_rank", [new(nodeLabel, nodeKey), new((nodeDef?.MaxRank ?? 1).ToString())]);
+        if (res.Message.Contains("No fishbone", StringComparison.OrdinalIgnoreCase))
+            return new("toast.fishbone.no_points");
+        if (res.Message.Contains("parent spine", StringComparison.OrdinalIgnoreCase))
+        {
+            string? parentId = nodeDef?.ParentNodeId;
+            string? parentKey = !string.IsNullOrWhiteSpace(parentId) ? $"loc.fb.{parentId.ToLowerInvariant()}.name" : null;
+            string parentLabel = !string.IsNullOrWhiteSpace(parentId) && Catalog.FishboneNodes.TryGetValue(parentId, out var pd) ? pd.Name : (parentId ?? string.Empty);
+            return new("toast.fishbone.req_parent", [new(parentLabel, parentKey)]);
+        }
+        if (res.Message.Contains("mutually exclusive", StringComparison.OrdinalIgnoreCase))
+        {
+            string? exclId = nodeDef?.ExclusiveWithNodeId;
+            string? exclKey = !string.IsNullOrWhiteSpace(exclId) ? $"loc.fb.{exclId.ToLowerInvariant()}.name" : null;
+            string exclLabel = !string.IsNullOrWhiteSpace(exclId) && Catalog.FishboneNodes.TryGetValue(exclId, out var ed) ? ed.Name : (exclId ?? string.Empty);
+            return new("toast.fishbone.locked_exclusive", [new(exclLabel, exclKey)]);
+        }
+        return new("toast.fishbone.failed", [new(res.Message)]);
+    }
+
+    internal static Rpg.Application.Contracts.StatusToastDto BuildSkillFailureToast(SkillData skill, string failureReason)
+    {
+        var skillArg = new Rpg.Application.Contracts.StatusToastArgDto(Loc.Key(skill.Name), skill.Name);
+        if (string.IsNullOrWhiteSpace(failureReason))
+            return new Rpg.Application.Contracts.StatusToastDto("toast.skill.failed", [skillArg, new(string.Empty)]);
+
+        string? exactKey = failureReason switch
+        {
+            "OnCooldown" => "toast.skill.fail.on_cooldown",
+            "InsufficientMana" => "toast.skill.fail.insufficient_mana",
+            "InsufficientEnergy" => "toast.skill.fail.insufficient_energy",
+            "InsufficientLife" => "toast.skill.fail.insufficient_life",
+            "Caster cannot act." => "toast.skill.fail.cannot_act",
+            "Cannot cast while dead or crowd-controlled." => "toast.skill.fail.dead_or_cc",
+            "In interrupt recovery lockout." => "toast.skill.fail.interrupt_lockout",
+            "Already casting a skill." => "toast.skill.fail.already_casting",
+            "Attribute or level requirements not met." => "toast.skill.fail.req_not_met",
+            "Cast interrupted by CC; 0 Mana spent and 0 Cooldown triggered." => "toast.skill.fail.interrupted",
+            "Empty skill slot." => "toast.skill.fail.empty_slot",
+            "OutOfRange" => "toast.skill.fail.out_of_range",
+            "Moving into melee range." => "toast.skill.moving_into_range",
+            _ => null
+        };
+        if (exactKey != null)
+            return new Rpg.Application.Contracts.StatusToastDto("toast.skill.failed", [skillArg, new(failureReason, exactKey)]);
+
+        int cdStart = failureReason.IndexOf("is on cooldown (", StringComparison.Ordinal);
+        if (cdStart >= 0)
+        {
+            int numStart = cdStart + "is on cooldown (".Length;
+            int numEnd = failureReason.IndexOf("s)", numStart, StringComparison.Ordinal);
+            if (numEnd > numStart)
+            {
+                string sec = failureReason[numStart..numEnd];
+                return new Rpg.Application.Contracts.StatusToastDto("toast.skill.failed_cooldown_sec", [skillArg, new(sec)]);
+            }
+        }
+
+        if (failureReason.StartsWith("Insufficient ", StringComparison.Ordinal))
+        {
+            int needIdx = failureReason.IndexOf(" (need ", StringComparison.Ordinal);
+            if (needIdx > "Insufficient ".Length)
+            {
+                string resource = failureReason["Insufficient ".Length..needIdx];
+                int costStart = needIdx + " (need ".Length;
+                int costEnd = failureReason.IndexOf(')', costStart);
+                if (costEnd > costStart)
+                {
+                    string cost = failureReason[costStart..costEnd];
+                    return new Rpg.Application.Contracts.StatusToastDto(
+                        "toast.skill.failed_insufficient_need",
+                        [skillArg, new(resource, $"toast.resource.{resource.ToLowerInvariant()}"), new(cost)]);
+                }
+            }
+        }
+
+        return new Rpg.Application.Contracts.StatusToastDto("toast.skill.failed", [skillArg, new(failureReason)]);
+    }
     public float UiScalePercent { get; set; } = 100f;
     public bool IsRealTimeMode { get; set; } = false;
     public bool IsPaused => Clock.IsPaused;
@@ -437,14 +723,27 @@ public sealed partial class GameSessionController
                 UnlockedLoreIds.Add(lore.Id);
         }
 
-        LastStatusToast = $"Entered {Loc.Key(map.Name)} (Lv.{WorldMap.EffectiveMonsterLevel})";
+        string enteredAreaName = Loc.Key(map.Name);
+        SetStatusToast(
+            $"Entered {enteredAreaName} (Lv.{WorldMap.EffectiveMonsterLevel})",
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.map.entered",
+                [new(enteredAreaName, map.Name), new(WorldMap.EffectiveMonsterLevel.ToString())]));
     }
 
     public bool TravelToWaypoint(string areaId, int tier = 1)
     {
         if (!UnlockedWaypointIds.Contains(areaId))
         {
-            LastStatusToast = $"Waypoint {areaId} locked — advance campaign to unlock.";
+            string lockedMapKey = Catalog.Maps.TryGetValue(areaId, out var lockedMap)
+                ? lockedMap.Name
+                : $"loc.map.{areaId.ToLowerInvariant()}.name";
+            string lockedMapName = Loc.Key(lockedMapKey);
+            SetStatusToast(
+                $"Waypoint {areaId} locked — advance campaign to unlock.",
+                new Rpg.Application.Contracts.StatusToastDto(
+                    "toast.map.waypoint_locked",
+                    [new(lockedMapName, lockedMapKey)]));
             return false;
         }
         EnterArea(areaId, tier);
@@ -462,7 +761,16 @@ public sealed partial class GameSessionController
         }
         int effectiveTier = tier ?? WorldMap.CurrentEndgameTier;
         EnterArea(targetId, effectiveTier, forcePrivateInstance: true);
-        LastStatusToast = $"Opened private instance of {targetId} (Seed 0x{WorldMap.CurrentAreaSeed:X8})";
+        string mapKey = Catalog.Maps.TryGetValue(targetId, out var targetMap)
+            ? targetMap.Name
+            : $"loc.map.{targetId.ToLowerInvariant()}.name";
+        string mapName = Loc.Key(mapKey);
+        string seedHex = $"{WorldMap.CurrentAreaSeed:X8}";
+        SetStatusToast(
+            $"Opened private instance of {targetId} (Seed 0x{seedHex})",
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.map.private_instance",
+                [new(mapName, mapKey), new(seedHex)]));
         return true;
     }
 
@@ -513,9 +821,19 @@ public sealed partial class GameSessionController
         var primaryExit = map.Exits[0];
         if (!WorldMap.CanUseExit(primaryExit, Catalog.Acts))
         {
-            LastStatusToast = map.BossId == "B01"
-                ? "Exit locked — defeat The Warlord (B01) first!"
-                : $"Exit locked — defeat {map.BossId ?? "area boss"} first!";
+            if (!string.IsNullOrWhiteSpace(map.BossId) && Catalog.Monsters.TryGetValue(map.BossId, out var bossDef))
+            {
+                string bossName = Loc.Key(bossDef.Name);
+                SetStatusToast(
+                    $"Exit locked — defeat {bossName} first!",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.map.exit_locked_boss", [new(bossName, bossDef.Name)]));
+            }
+            else
+            {
+                SetStatusToast(
+                    "Exit locked — defeat area boss first!",
+                    new Rpg.Application.Contracts.StatusToastDto("toast.map.exit_locked_generic"));
+            }
             return false;
         }
 

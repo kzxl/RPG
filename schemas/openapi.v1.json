@@ -2901,6 +2901,10 @@
           },
           "targetPosition": {
             "$ref": "#/components/schemas/Vec2Dto"
+          },
+          "skillNameKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -2969,6 +2973,18 @@
             "type": "number",
             "format": "float"
           },
+          "phaseTotalSeconds": {
+            "type": "number",
+            "format": "float"
+          },
+          "zoneIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
           "totalSeconds": {
             "type": "number",
             "format": "float"
@@ -3021,6 +3037,10 @@
           "dps": {
             "type": "number",
             "format": "float"
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3761,6 +3781,47 @@
           "rewardText": {
             "type": "string",
             "nullable": true
+          },
+          "rewardTextKey": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogActDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "flavor": {
+            "type": "string",
+            "nullable": true
+          },
+          "flavorKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "areaIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3797,6 +3858,14 @@
           },
           "isPrimaryTradeUnit": {
             "type": "boolean"
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3828,6 +3897,14 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionKey": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -3918,6 +3995,14 @@
             "format": "float"
           },
           "convertedDamageType": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionKey": {
             "type": "string",
             "nullable": true
           }
@@ -4106,6 +4191,14 @@
           "uiY": {
             "type": "number",
             "format": "float"
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4134,6 +4227,10 @@
             "nullable": true
           },
           "turnInNpcId": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleKey": {
             "type": "string",
             "nullable": true
           }
@@ -4252,6 +4349,13 @@
           "contentHash": {
             "type": "string",
             "nullable": true
+          },
+          "acts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogActDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4301,6 +4405,14 @@
           "requiredLevel": {
             "type": "integer",
             "format": "int32"
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4328,6 +4440,14 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionKey": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -4669,6 +4789,9 @@
           },
           "build": {
             "$ref": "#/components/schemas/InventoryAndBuildSnapshot"
+          },
+          "messageStructured": {
+            "$ref": "#/components/schemas/StatusToastDto"
           }
         },
         "additionalProperties": false
@@ -5197,6 +5320,17 @@
           "delaySeconds": {
             "type": "number",
             "format": "float"
+          },
+          "messageKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusToastArgDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -5261,6 +5395,9 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "nameParts": {
+            "$ref": "#/components/schemas/ItemNamePartsDto"
           }
         },
         "additionalProperties": false
@@ -5502,6 +5639,13 @@
             },
             "nullable": true
           },
+          "lastStatusToastStructured": {
+            "$ref": "#/components/schemas/StatusToastDto"
+          },
+          "lastStatusToastSequence": {
+            "type": "integer",
+            "format": "int64"
+          },
           "lastTownAreaId": {
             "type": "string",
             "nullable": true
@@ -5535,6 +5679,47 @@
             "items": {
               "$ref": "#/components/schemas/FamilyMasteryDto"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ItemNamePartsDto": {
+        "type": "object",
+        "properties": {
+          "baseNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "topPrefixNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "topSuffixNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "uniqueNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "uniqueFlavorKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasMiPrefix": {
+            "type": "boolean"
+          },
+          "miNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "miNameFallback": {
+            "type": "string",
+            "nullable": true
+          },
+          "miFlavorKey": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -5616,6 +5801,9 @@
               "$ref": "#/components/schemas/TooltipLineDto"
             },
             "nullable": true
+          },
+          "nameParts": {
+            "$ref": "#/components/schemas/ItemNamePartsDto"
           }
         },
         "additionalProperties": false
@@ -5707,6 +5895,17 @@
           },
           "guardingWaveSpawned": {
             "type": "boolean"
+          },
+          "displayNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "displayNameArgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusToastArgDto"
+            },
+            "nullable": true
           },
           "resourceCategory": {
             "type": "string",
@@ -5916,6 +6115,25 @@
             "format": "int32",
             "nullable": true
           },
+          "questObjectiveKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "areaNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "activeMapModifierKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "nextExitAreaNameKey": {
+            "type": "string",
+            "nullable": true
+          },
           "exitPortalPositions": {
             "type": "object",
             "additionalProperties": {
@@ -6075,6 +6293,25 @@
             "type": "string",
             "nullable": true
           },
+          "telegraphRadiusMeters": {
+            "type": "number",
+            "format": "float"
+          },
+          "telegraphSkillNameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "affixNameKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
           "telegraphShape": {
             "type": "string",
             "nullable": true
@@ -6166,6 +6403,18 @@
               "$ref": "#/components/schemas/NpcDialogueLine"
             },
             "nullable": true
+          },
+          "nameKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "factionKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6186,6 +6435,10 @@
             "nullable": true
           },
           "unlockCondition": {
+            "type": "string",
+            "nullable": true
+          },
+          "textKey": {
             "type": "string",
             "nullable": true
           }
@@ -6666,6 +6919,10 @@
           },
           "completed": {
             "type": "boolean"
+          },
+          "descriptionKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6723,6 +6980,14 @@
           "rewardFlameDust": {
             "type": "integer",
             "format": "int64"
+          },
+          "titleKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "summaryKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6876,6 +7141,10 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "skillNameKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6968,6 +7237,47 @@
         },
         "additionalProperties": false
       },
+      "StatusToastArgDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemNameParts": {
+            "$ref": "#/components/schemas/ItemNamePartsDto"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusToastDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatusToastDto": {
+        "type": "object",
+        "properties": {
+          "messageKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusToastArgDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SwitchChannelRequest": {
         "type": "object",
         "properties": {
@@ -7006,6 +7316,9 @@
               "$ref": "#/components/schemas/ChannelChatMessageDto"
             },
             "nullable": true
+          },
+          "messageStructured": {
+            "$ref": "#/components/schemas/StatusToastDto"
           }
         },
         "additionalProperties": false
@@ -7075,6 +7388,17 @@
           },
           "isAugmented": {
             "type": "boolean"
+          },
+          "messageKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "messageArgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusToastArgDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7133,6 +7457,35 @@
             "nullable": true
           },
           "objectiveSummary": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "objectiveKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "objectiveCurrentCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "objectiveRequiredCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "isReadyToTurnIn": {
+            "type": "boolean"
+          },
+          "summaryKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "turnInNpcNameKey": {
             "type": "string",
             "nullable": true
           }
@@ -7256,6 +7609,18 @@
           "sequence": {
             "type": "integer",
             "format": "int64"
+          },
+          "rangeMeters": {
+            "type": "number",
+            "format": "float"
+          },
+          "lineWidthMeters": {
+            "type": "number",
+            "format": "float"
+          },
+          "coneAngleDegrees": {
+            "type": "number",
+            "format": "float"
           }
         },
         "additionalProperties": false
@@ -7404,6 +7769,13 @@
               "$ref": "#/components/schemas/MapBreakableDto"
             },
             "nullable": true
+          },
+          "lastStatusToastStructured": {
+            "$ref": "#/components/schemas/StatusToastDto"
+          },
+          "lastStatusToastSequence": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false

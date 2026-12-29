@@ -1,4 +1,5 @@
 import {
+  getBranchBannerTitle,
   getNodeStatus,
   type LayoutNode,
   type PassiveGlyphKind,
@@ -7,6 +8,7 @@ import {
   type TreeBounds,
 } from "./passiveTreeLayout";
 import { PASSIVE_TREE_FALLBACK_COLORS } from "../render/themeTokens";
+import type { UiLang } from "../../i18n/uiText";
 
 export interface CameraState {
   x: number;
@@ -85,6 +87,8 @@ export interface RenderPassiveTreeOptions {
   palette: CanvasPalette;
   vfx: PassiveVfxState;
   reducedMotion: boolean;
+  lang?: UiLang;
+  nodeLabels?: ReadonlyMap<string, string>;
 }
 
 export const MIN_ZOOM = 0.36;
@@ -814,7 +818,8 @@ function drawAstrolabeGeometry(
     ctx.font = `700 12px ${palette.fontDisplay}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const text = `${b.roman} · ${b.title}  ${allocCount}/${bNodes.length}`;
+    const bannerTitle = getBranchBannerTitle(b.branch, b.title, opts.lang ?? "en");
+    const text = `${b.roman} · ${bannerTitle}  ${allocCount}/${bNodes.length}`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = palette.bgVoid;
     ctx.strokeText(text, b.x, b.y);
@@ -1251,7 +1256,8 @@ function drawLabelsLayer(
     const weight = tier === "keystone" || status === "allocated" || isSel ? "700" : "500";
     ctx.font = `${weight} ${fontSize}px ${palette.fontSans}`;
 
-    const label = node.name.length > 22 ? `${node.name.slice(0, 21)}…` : node.name;
+    const rawLabel = opts.nodeLabels?.get(node.id) ?? node.name;
+    const label = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}…` : rawLabel;
     const offset = radius + (tier === "keystone" ? 14 : 11);
     const ly = labelSide === "top" ? y - offset : y + offset;
     ctx.textBaseline = labelSide === "top" ? "bottom" : "top";

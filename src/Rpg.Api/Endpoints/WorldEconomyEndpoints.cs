@@ -31,7 +31,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.ExecuteTownTradeAsync(user.GetRequiredUserId(), instanceId, req.TownAreaId, req.MaterialId, req.Quantity, req.IsBuy, ct);
-            return res.Success ? Results.Ok(res) : Results.Problem(title: "Town trade failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Ok(res) : ApiProblemHelper.Problem("Town trade failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("WorldEconomy")
         .RequireAuthorization()
@@ -45,7 +45,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.CraftWorldRecipeAsync(user.GetRequiredUserId(), instanceId, req.RecipeId, ct);
-            return res.Success ? Results.Ok(res) : Results.Problem(title: "Recipe craft failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Ok(res) : ApiProblemHelper.Problem("Recipe craft failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("WorldEconomy")
         .RequireAuthorization()
@@ -59,7 +59,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.UseElixirAsync(user.GetRequiredUserId(), instanceId, req.ElixirId, ct);
-            return res.Success ? Results.Ok(res) : Results.Problem(title: "Elixir activation failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Ok(res) : ApiProblemHelper.Problem("Elixir activation failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("WorldEconomy")
         .RequireAuthorization()
@@ -82,7 +82,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.PostCommissionAsync(user.GetRequiredUserId(), instanceId, req.TownAreaId, req.MaterialId, req.Quantity, req.RewardDust, ct);
-            return res.Success ? Results.Created("/api/v1/commissions", res) : Results.Problem(title: "Commission post failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Created("/api/v1/commissions", res) : ApiProblemHelper.Problem("Commission post failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Commissions")
         .RequireAuthorization()
@@ -96,7 +96,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.FulfillCommissionAsync(user.GetRequiredUserId(), instanceId, commissionId, ct);
-            return res.Success ? Results.Ok(res) : Results.Problem(title: "Commission fulfill failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Ok(res) : ApiProblemHelper.Problem("Commission fulfill failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Commissions")
         .RequireAuthorization()
@@ -110,7 +110,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.CancelCommissionAsync(user.GetRequiredUserId(), instanceId, commissionId, ct);
-            return res.Success ? Results.Ok(res) : Results.Problem(title: "Commission cancel failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Ok(res) : ApiProblemHelper.Problem("Commission cancel failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Commissions")
         .RequireAuthorization()
@@ -123,7 +123,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.ClaimCommissionDeliveriesAsync(user.GetRequiredUserId(), instanceId, ct);
-            return res.Success ? Results.Ok(res) : Results.Problem(title: "Claim deliveries failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Ok(res) : ApiProblemHelper.Problem("Claim deliveries failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Commissions")
         .RequireAuthorization()
@@ -137,7 +137,7 @@ public static class WorldEconomyEndpoints
             CancellationToken ct) =>
         {
             var res = await svc.ListStackableOnMarketAsync(user.GetRequiredUserId(), instanceId, req.MaterialId, req.Quantity, req.CurrencyId, req.PriceAmount, ct);
-            return res.Success ? Results.Created("/api/v1/market", res) : Results.Problem(title: "Stackable listing failed", detail: res.Message, statusCode: res.StatusCode);
+            return res.Success ? Results.Created("/api/v1/market", res) : ApiProblemHelper.Problem("Stackable listing failed", res.Message, res.StatusCode, res.MessageStructured);
         })
         .WithTags("Market")
         .RequireAuthorization()

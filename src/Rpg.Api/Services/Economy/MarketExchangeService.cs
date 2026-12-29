@@ -65,13 +65,13 @@ internal sealed class MarketExchangeService
         return rows.Select(x =>
         {
             var meta = x.StackQuantity > 0
-                ? (ItemClass: "Material", RequiredLevel: 1, AttachedComponentId: (string?)null, MonsterInfrequentId: (string?)null, AffixLines: (IReadOnlyList<TooltipLineDto>?)null)
+                ? (ItemClass: "Material", RequiredLevel: 1, AttachedComponentId: (string?)null, MonsterInfrequentId: (string?)null, AffixLines: (IReadOnlyList<TooltipLineDto>?)null, NameParts: (ItemNamePartsDto?)null)
                 : EconomyPersistenceHelper.HydrateItemPreview(x.SavedItemJson, _catalog);
             return new MarketListingDto(
                 x.Id, x.SellerUserId, x.SellerCharacterName, x.BaseItemId, x.UniqueId,
                 x.DisplayName, x.Slot, x.Rarity, x.ItemLevel, x.PriceOrbType, x.PriceAmount,
                 x.Status, UtcTime.ToOffset(x.CreatedAtUtc), UtcTime.ToOffset(x.SoldAtUtc),
-                meta.ItemClass, meta.RequiredLevel, meta.AttachedComponentId, meta.MonsterInfrequentId, meta.AffixLines,
+                meta.ItemClass, meta.RequiredLevel, meta.AttachedComponentId, meta.MonsterInfrequentId, meta.AffixLines, meta.NameParts,
                 x.StackMaterialId, x.StackQuantity);
         }).ToList();
     }
@@ -94,14 +94,15 @@ internal sealed class MarketExchangeService
         Guid userId, Guid instanceId, Guid itemInstanceId, string orbType, int priceAmount, CancellationToken ct = default)
     {
         if (priceAmount <= 0 || priceAmount > 9999)
-            return new(false, "Price must be between 1 and 9999 units.", 400);
+            return new(false, "Price must be between 1 and 9999 units.", 400, null, new StatusToastDto("err.economy.invalid_price"));
         if (!IsSupportedMarketCurrency(orbType, out string canonicalId, out _, out _))
-            return new(false, $"Invalid currency '{orbType}'.", 400);
+            return new(false, $"Invalid currency '{orbType}'.", 400, null, new StatusToastDto("err.economy.invalid_currency", [new(orbType)]));
         string displayName = CurrencyAliasResolver.GetDisplayName(canonicalId);
+        string curKey = $"loc.cur.{canonicalId.ToLowerInvariant()}.name";
 
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var userGate = await _writeCoordinator.AcquireResourceAsync(userId, ct);
@@ -120,7 +121,7 @@ internal sealed class MarketExchangeService
         }, ct);
 
         if (removed.Item == null || removed.Dto == null)
-            return new(false, "Item not found in satchel.", 404);
+            return new(false, "Item not found in satchel.", 404, null, new StatusToastDto("toast.item.not_in_satchel"));
 
         try
         {
@@ -162,28 +163,32 @@ internal sealed class MarketExchangeService
             throw;
         }
 
-        return new(true, $"Listed {removed.Item.DisplayName} for {priceAmount} {displayName}.", 201, removed.Build);
+        var listParts = GameSnapshotMapper.BuildItemNameParts(removed.Item, _catalog);
+        return new(true, $"Listed {removed.Item.DisplayName} for {priceAmount} {displayName}.", 201, removed.Build,
+            new StatusToastDto("toast.economy.market_listed", [new(removed.Item.DisplayName, null, listParts), new(priceAmount.ToString()), new(displayName, curKey)]));
     }
 
     public async Task<EconomyActionResult> ListStackableOnMarketAsync(
         Guid userId, Guid instanceId, string materialId, int quantity, string currencyId, int priceAmount, CancellationToken ct = default)
     {
         if (!WorldMaterialIds.IsTradeableMaterial(materialId))
-            return new(false, $"Unknown or non-tradeable material '{materialId}'.", 400);
+            return new(false, $"Unknown or non-tradeable material '{materialId}'.", 400, null, new StatusToastDto("err.economy.invalid_material", [new(materialId)]));
         if (quantity <= 0 || quantity > 500)
-            return new(false, "Quantity must be between 1 and 500.", 400);
+            return new(false, "Quantity must be between 1 and 500.", 400, null, new StatusToastDto("err.economy.invalid_quantity"));
         if (priceAmount <= 0 || priceAmount > 9999)
-            return new(false, "Price must be between 1 and 9999 units.", 400);
+            return new(false, "Price must be between 1 and 9999 units.", 400, null, new StatusToastDto("err.economy.invalid_price"));
         if (!IsSupportedMarketCurrency(currencyId, out string canonicalId, out _, out _))
-            return new(false, $"Invalid currency '{currencyId}'.", 400);
+            return new(false, $"Invalid currency '{currencyId}'.", 400, null, new StatusToastDto("err.economy.invalid_currency", [new(currencyId)]));
 
         string matDisplay = WorldMaterialIds.GetDisplayName(materialId);
+        string matKey = $"loc.mat.{materialId.ToLowerInvariant()}.name";
         string label = $"{quantity}x {matDisplay}";
         string currencyDisplay = CurrencyAliasResolver.GetDisplayName(canonicalId);
+        string curKey = $"loc.cur.{canonicalId.ToLowerInvariant()}.name";
 
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var userGate = await _writeCoordinator.AcquireResourceAsync(userId, ct);
@@ -197,7 +202,8 @@ internal sealed class MarketExchangeService
         }, ct);
 
         if (!removed.Ok)
-            return new(false, $"Insufficient {matDisplay} in stash (need {quantity}).", 400);
+            return new(false, $"Insufficient {matDisplay} in stash (need {quantity}).", 400, null,
+                new StatusToastDto("err.economy.insufficient_material", [new(matDisplay, matKey), new(quantity.ToString())]));
 
         try
         {
@@ -237,14 +243,15 @@ internal sealed class MarketExchangeService
             throw;
         }
 
-        return new(true, $"Listed {label} for {priceAmount} {currencyDisplay}.", 201, removed.Build);
+        return new(true, $"Listed {label} for {priceAmount} {currencyDisplay}.", 201, removed.Build,
+            new StatusToastDto("toast.economy.market_listed_stack", [new(quantity.ToString()), new(matDisplay, matKey), new(priceAmount.ToString()), new(currencyDisplay, curKey)]));
     }
 
     public async Task<EconomyActionResult> BuyMarketListingAsync(Guid userId, Guid instanceId, Guid listingId, CancellationToken ct = default)
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var gate = await _writeCoordinator.AcquireResourceAsync(listingId, ct);
@@ -255,13 +262,14 @@ internal sealed class MarketExchangeService
         {
             listing = await readDb.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == listingId, ct);
         }
-        if (listing == null) return new(false, "Listing not found.", 404);
-        if (listing.Status != "Active") return new(false, "Listing is no longer active.", 409);
-        if (listing.SellerUserId == userId) return new(false, "You cannot buy your own listing.", 400);
+        if (listing == null) return new(false, "Listing not found.", 404, null, new StatusToastDto("err.economy.listing_not_found"));
+        if (listing.Status != "Active") return new(false, "Listing is no longer active.", 409, null, new StatusToastDto("err.economy.listing_inactive"));
+        if (listing.SellerUserId == userId) return new(false, "You cannot buy your own listing.", 400, null, new StatusToastDto("err.economy.cannot_buy_own"));
         if (!IsSupportedMarketCurrency(listing.PriceOrbType, out string canonicalId, out bool isFlameCrystal, out var orb))
-            return new(false, "Listing currency is invalid.", 500);
+            return new(false, "Listing currency is invalid.", 500, null, new StatusToastDto("err.economy.invalid_listing_currency"));
 
         string currencyDisplay = CurrencyAliasResolver.GetDisplayName(canonicalId);
+        string currencyKey = $"loc.cur.{canonicalId.ToLowerInvariant()}.name";
         int netPayout = (int)FlameCrystalEconomy.ComputeMarketNetPayout(listing.PriceAmount, FlameCrystalEconomy.DefaultMarketBurnFeePercent);
         int burnFee = Math.Max(0, listing.PriceAmount - netPayout);
         bool isStackable = !string.IsNullOrWhiteSpace(listing.StackMaterialId) && listing.StackQuantity > 0;
@@ -270,7 +278,7 @@ internal sealed class MarketExchangeService
         SavedItemDto? dto = isStackable
             ? null
             : JsonSerializer.Deserialize<SavedItemDto>(listing.SavedItemJson, EconomyPersistenceHelper.JsonOptions);
-        if (!isStackable && dto == null) return new(false, "Corrupt listing item data.", 500);
+        if (!isStackable && dto == null) return new(false, "Corrupt listing item data.", 500, null, new StatusToastDto("err.economy.corrupt_payload"));
 
         var now = DateTime.UtcNow;
         var purchase = await actor.ExecuteAsync(s =>
@@ -278,13 +286,13 @@ internal sealed class MarketExchangeService
             if (isFlameCrystal)
             {
                 if (s.FlameDustBalance < dustCost)
-                    return (Ok: false, Msg: $"Need {listing.PriceAmount} {currencyDisplay} ({dustCost} Dust; have {s.FlameDustBalance}).", Build: (InventoryAndBuildSnapshot?)null, Item: (ItemInstance?)null, Version: 0L);
+                    return (Ok: false, Msg: $"Need {listing.PriceAmount} {currencyDisplay} ({dustCost} Dust; have {s.FlameDustBalance}).", Structured: (StatusToastDto?)new StatusToastDto("err.economy.insufficient_flame_crystal", [new(listing.PriceAmount.ToString()), new(currencyDisplay, currencyKey), new(dustCost.ToString()), new(s.FlameDustBalance.ToString())]), Build: (InventoryAndBuildSnapshot?)null, Item: (ItemInstance?)null, Version: 0L);
             }
             else
             {
                 int balance = s.CurrencyStash.GetValueOrDefault(orb, 0);
                 if (balance < listing.PriceAmount)
-                    return (Ok: false, Msg: $"Need {listing.PriceAmount} {currencyDisplay} (have {balance}).", Build: (InventoryAndBuildSnapshot?)null, Item: (ItemInstance?)null, Version: 0L);
+                    return (Ok: false, Msg: $"Need {listing.PriceAmount} {currencyDisplay} (have {balance}).", Structured: (StatusToastDto?)new StatusToastDto("err.economy.insufficient_currency", [new(listing.PriceAmount.ToString()), new(currencyDisplay, currencyKey), new(balance.ToString())]), Build: (InventoryAndBuildSnapshot?)null, Item: (ItemInstance?)null, Version: 0L);
             }
 
             ItemInstance? inst = null;
@@ -299,7 +307,7 @@ internal sealed class MarketExchangeService
                     dto!, s.Catalog.BaseItems, s.Catalog.Affixes, s.Catalog.UniqueItems,
                     s.Catalog.Components, s.Catalog.MonsterInfrequents, warnings);
                 if (inst == null)
-                    return (Ok: false, Msg: "Failed to construct purchased item.", Build: (InventoryAndBuildSnapshot?)null, Item: (ItemInstance?)null, Version: 0L);
+                    return (Ok: false, Msg: "Failed to construct purchased item.", Structured: (StatusToastDto?)new StatusToastDto("err.economy.reconstruct_failed"), Build: (InventoryAndBuildSnapshot?)null, Item: (ItemInstance?)null, Version: 0L);
                 s.Inventory.TryAddItem(inst);
             }
 
@@ -308,10 +316,26 @@ internal sealed class MarketExchangeService
 
             actor.MarkDirty();
             string burnNote = burnFee > 0 ? $" (burn fee: {burnFee})" : string.Empty;
-            return (Ok: true, Msg: $"Purchased {listing.DisplayName} for {listing.PriceAmount} {currencyDisplay}{burnNote}.", Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Item: inst, Version: actor.MutationVersion);
+            StatusToastDto buyToast;
+            if (isStackable)
+            {
+                string matDisplay = WorldMaterialIds.GetDisplayName(listing.StackMaterialId!);
+                string matKey = $"loc.mat.{listing.StackMaterialId!.ToLowerInvariant()}.name";
+                buyToast = burnFee > 0
+                    ? new StatusToastDto("toast.economy.market_bought_stack_burn", [new(listing.StackQuantity.ToString()), new(matDisplay, matKey), new(listing.PriceAmount.ToString()), new(currencyDisplay, currencyKey), new(burnFee.ToString())])
+                    : new StatusToastDto("toast.economy.market_bought_stack", [new(listing.StackQuantity.ToString()), new(matDisplay, matKey), new(listing.PriceAmount.ToString()), new(currencyDisplay, currencyKey)]);
+            }
+            else
+            {
+                var boughtParts = GameSnapshotMapper.BuildItemNameParts(inst!, s.Catalog);
+                buyToast = burnFee > 0
+                    ? new StatusToastDto("toast.economy.market_bought_burn", [new(listing.DisplayName, null, boughtParts), new(listing.PriceAmount.ToString()), new(currencyDisplay, currencyKey), new(burnFee.ToString())])
+                    : new StatusToastDto("toast.economy.market_bought", [new(listing.DisplayName, null, boughtParts), new(listing.PriceAmount.ToString()), new(currencyDisplay, currencyKey)]);
+            }
+            return (Ok: true, Msg: $"Purchased {listing.DisplayName} for {listing.PriceAmount} {currencyDisplay}{burnNote}.", Structured: (StatusToastDto?)buyToast, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Item: inst, Version: actor.MutationVersion);
         }, ct);
 
-        if (!purchase.Ok) return new(false, purchase.Msg, 400);
+        if (!purchase.Ok) return new(false, purchase.Msg, 400, null, purchase.Structured);
 
         try
         {
@@ -328,7 +352,7 @@ internal sealed class MarketExchangeService
             {
                 await tx.RollbackAsync(ct);
                 await RefundPurchaseAsync(actor, isFlameCrystal, dustCost, orb, listing.PriceAmount, isStackable, listing.StackMaterialId, listing.StackQuantity, purchase.Item?.InstanceId);
-                return new(false, "Listing is no longer active.", 409);
+                return new(false, "Listing is no longer active.", 409, null, new StatusToastDto("err.economy.listing_inactive"));
             }
 
             var payoutEntity = new PendingCurrencyPayoutEntity
@@ -364,9 +388,13 @@ internal sealed class MarketExchangeService
 
             if (_hubContext != null)
             {
+                var soldParts = purchase.Item != null ? GameSnapshotMapper.BuildItemNameParts(purchase.Item, _catalog) : null;
+                var sourceStructured = burnFee > 0
+                    ? new StatusToastDto("toast.economy.payout_sold_burn", [new(listing.DisplayName, null, soldParts), new(burnFee.ToString())])
+                    : new StatusToastDto("toast.economy.payout_sold", [new(listing.DisplayName, null, soldParts)]);
                 var payoutDto = new PendingPayoutDto(
                     payoutEntity.Id, payoutEntity.OrbType, payoutEntity.Amount,
-                    payoutEntity.SourceDescription, UtcTime.ToOffset(payoutEntity.CreatedAtUtc));
+                    payoutEntity.SourceDescription, UtcTime.ToOffset(payoutEntity.CreatedAtUtc), sourceStructured);
                 try
                 {
                     await _hubContext.Clients.Group(GameHub.UserGroupName(listing.SellerUserId))
@@ -384,14 +412,14 @@ internal sealed class MarketExchangeService
             throw;
         }
 
-        return new(true, purchase.Msg, 200, purchase.Build);
+        return new(true, purchase.Msg, 200, purchase.Build, purchase.Structured);
     }
 
     public async Task<EconomyActionResult> CancelMarketListingAsync(Guid userId, Guid instanceId, Guid listingId, CancellationToken ct = default)
     {
         var owned = _instances.GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, owned.ErrorMessage, owned.StatusCode);
+            return new(false, owned.ErrorMessage, owned.StatusCode, null, owned.ErrorKey != null ? new StatusToastDto(owned.ErrorKey, owned.ErrorArgs) : null);
 
         var actor = owned.Value;
         await using var gate = await _writeCoordinator.AcquireResourceAsync(listingId, ct);
@@ -402,15 +430,15 @@ internal sealed class MarketExchangeService
         {
             listing = await readDb.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == listingId, ct);
         }
-        if (listing == null) return new(false, "Listing not found.", 404);
-        if (listing.SellerUserId != userId) return new(false, "You do not own this listing.", 403);
-        if (listing.Status != "Active") return new(false, "Listing is no longer active.", 409);
+        if (listing == null) return new(false, "Listing not found.", 404, null, new StatusToastDto("err.economy.listing_not_found"));
+        if (listing.SellerUserId != userId) return new(false, "You do not own this listing.", 403, null, new StatusToastDto("err.economy.listing_not_owner"));
+        if (listing.Status != "Active") return new(false, "Listing is no longer active.", 409, null, new StatusToastDto("err.economy.listing_inactive"));
 
         bool isStackable = !string.IsNullOrWhiteSpace(listing.StackMaterialId) && listing.StackQuantity > 0;
         SavedItemDto? dto = isStackable
             ? null
             : JsonSerializer.Deserialize<SavedItemDto>(listing.SavedItemJson, EconomyPersistenceHelper.JsonOptions);
-        if (!isStackable && dto == null) return new(false, "Corrupt listing payload.", 500);
+        if (!isStackable && dto == null) return new(false, "Corrupt listing payload.", 500, null, new StatusToastDto("err.economy.corrupt_payload"));
 
         var res = await actor.ExecuteAsync(s =>
         {
@@ -425,15 +453,15 @@ internal sealed class MarketExchangeService
                 inst = SaveManager.FromSavedItem(
                     dto!, s.Catalog.BaseItems, s.Catalog.Affixes, s.Catalog.UniqueItems,
                     s.Catalog.Components, s.Catalog.MonsterInfrequents, warnings);
-                if (inst == null) return (Ok: false, ItemId: (Guid?)null, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
+                if (inst == null) return (Ok: false, Item: (ItemInstance?)null, Build: (InventoryAndBuildSnapshot?)null, Version: 0L);
                 s.Inventory.TryAddItem(inst);
             }
             actor.MarkDirty();
-            return (Ok: true, ItemId: inst?.InstanceId, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
+            return (Ok: true, Item: inst, Build: GameSnapshotMapper.BuildInventoryAndBuild(s, actor.CharacterId), Version: actor.MutationVersion);
         }, ct);
 
         if (!res.Ok)
-            return new(false, "Failed to reconstruct listed item.", 500);
+            return new(false, "Failed to reconstruct listed item.", 500, null, new StatusToastDto("err.economy.reconstruct_failed"));
 
         try
         {
@@ -447,13 +475,13 @@ internal sealed class MarketExchangeService
             {
                 await tx.RollbackAsync(ct);
                 if (isStackable) await actor.ExecuteAsync(s => { s.TryDebitComponent(listing.StackMaterialId!, listing.StackQuantity); return true; }, CancellationToken.None);
-                else if (res.ItemId.HasValue) await EconomyPersistenceHelper.RemoveActorItemAsync(actor, res.ItemId.Value);
-                return new(false, "Listing is no longer active.", 409);
+                else if (res.Item != null) await EconomyPersistenceHelper.RemoveActorItemAsync(actor, res.Item.InstanceId);
+                return new(false, "Listing is no longer active.", 409, null, new StatusToastDto("err.economy.listing_inactive"));
             }
 
             db.EconomyAuditLogs.Add(EconomyPersistenceHelper.NewAuditLog(
                 "MarketCancel", userId, listing.DisplayName,
-                characterId: actor.CharacterId, itemInstanceId: res.ItemId, referenceId: listingId));
+                characterId: actor.CharacterId, itemInstanceId: res.Item?.InstanceId, referenceId: listingId));
 
             int nextVer = await EconomyPersistenceHelper.PersistActorCharacterInTransactionAsync(db, actor, ct);
             await db.SaveChangesAsync(ct);
@@ -464,11 +492,23 @@ internal sealed class MarketExchangeService
         catch
         {
             if (isStackable) await actor.ExecuteAsync(s => { s.TryDebitComponent(listing.StackMaterialId!, listing.StackQuantity); return true; }, CancellationToken.None);
-            else if (res.ItemId.HasValue) await EconomyPersistenceHelper.RemoveActorItemAsync(actor, res.ItemId.Value);
+            else if (res.Item != null) await EconomyPersistenceHelper.RemoveActorItemAsync(actor, res.Item.InstanceId);
             throw;
         }
 
-        return new(true, $"Cancelled listing for {listing.DisplayName}.", 200, res.Build);
+        StatusToastDto cancelToast;
+        if (isStackable)
+        {
+            string matDisplay = WorldMaterialIds.GetDisplayName(listing.StackMaterialId!);
+            string matKey = $"loc.mat.{listing.StackMaterialId!.ToLowerInvariant()}.name";
+            cancelToast = new StatusToastDto("toast.economy.market_cancelled_stack", [new(listing.StackQuantity.ToString()), new(matDisplay, matKey)]);
+        }
+        else
+        {
+            var cancelParts = GameSnapshotMapper.BuildItemNameParts(res.Item!, _catalog);
+            cancelToast = new StatusToastDto("toast.economy.market_cancelled", [new(listing.DisplayName, null, cancelParts)]);
+        }
+        return new(true, $"Cancelled listing for {listing.DisplayName}.", 200, res.Build, cancelToast);
     }
 
     private static Task RefundPurchaseAsync(

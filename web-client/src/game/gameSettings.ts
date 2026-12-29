@@ -87,6 +87,11 @@ export interface GameSettings {
 }
 
 const SETTINGS_STORAGE_KEY = "ashwalker_settings_v1";
+const SETTINGS_VERSION = 3;
+const PREV_CAMERA_ZOOM_DEFAULT = 1.4;
+export const CAMERA_ZOOM_MIN = 0.7;
+export const CAMERA_ZOOM_MAX = 2.0;
+export const CAMERA_ZOOM_DEFAULT = 1.65;
 
 export const DEFAULT_KEYBINDINGS: GameKeybindings = {
   skill1: "1",
@@ -120,7 +125,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   vfxLevel: "high",
   showShadows: true,
   damageNumbers: "all",
-  cameraZoom: 1.0,
+  cameraZoom: CAMERA_ZOOM_DEFAULT,
   lockCameraZoom: false,
   isoPitch: 0.5,
   cameraSmoothing: "balanced",
@@ -128,7 +133,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   screenShake: 0.7,
   hudScale: 1.0,
   lootFilter: "standard",
-  healthBars: "always",
+  healthBars: "damaged",
   minimapSize: "medium",
   minimapOpacity: 0.95,
   showPerfOverlay: false,
@@ -164,7 +169,7 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined): GameS
       ...(raw?.keybindings ?? {}),
     },
   };
-  merged.cameraZoom = clamp(Number(merged.cameraZoom) || 1.0, 0.7, 1.45);
+  merged.cameraZoom = clamp(Number(merged.cameraZoom) || CAMERA_ZOOM_DEFAULT, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX);
   merged.isoPitch = clamp(Number(merged.isoPitch) || 0.5, 0.45, 0.62);
   merged.cursorLookAhead = clamp(Number(merged.cursorLookAhead) || 0, 0, 0.25);
   merged.screenShake = clamp(Number(merged.screenShake) || 0, 0, 1);
@@ -200,7 +205,15 @@ function loadSettings(): GameSettings {
     if (typeof localStorage !== "undefined") {
       const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (saved) {
-        currentSettings = normalizeSettings(JSON.parse(saved) as Partial<GameSettings>);
+        const { settingsVersion, ...raw } = JSON.parse(saved) as Partial<GameSettings> & { settingsVersion?: number };
+        const ver = typeof settingsVersion === "number" ? settingsVersion : 1;
+        if (ver < 2 && typeof raw.cameraZoom === "number" && Number.isFinite(raw.cameraZoom)) {
+          raw.cameraZoom *= PREV_CAMERA_ZOOM_DEFAULT;
+        }
+        if (ver < 3 && typeof raw.cameraZoom === "number" && Number.isFinite(raw.cameraZoom) && Math.abs(raw.cameraZoom - PREV_CAMERA_ZOOM_DEFAULT) < 1e-6) {
+          raw.cameraZoom = CAMERA_ZOOM_DEFAULT;
+        }
+        currentSettings = normalizeSettings(raw);
         return currentSettings;
       }
     }
@@ -214,7 +227,7 @@ function loadSettings(): GameSettings {
 function writeStorage(next: GameSettings): void {
   try {
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ ...next, settingsVersion: SETTINGS_VERSION }));
     }
   } catch {
     // Ignore storage quota/access issues; runtime state remains updated.

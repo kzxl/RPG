@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { ImmuneShieldIcon } from "../GameIcons";
 import type { MonsterTickDto } from "../../api/types";
 import { getImageUrlForAsset, getPortraitUrl } from "../../game/assetLoader";
+import {
+  getDamageTypeLabel,
+  getMonsterAffixDisplayName,
+  getMonsterDisplayName,
+  getRarityLabel,
+  getStatusDisplayName,
+} from "../../game/displayNames";
 import { t, tServer, type UiLang } from "../../i18n/uiText";
 
 interface Props {
@@ -46,14 +53,22 @@ export function TargetFrame({ lang, target }: Props) {
     ? getImageUrlForAsset("combatant", activeTarget.templateId)
     : getPortraitUrl(activeTarget.templateId);
 
+  const targetName = getMonsterDisplayName(activeTarget, lang);
   const resists = Object.entries(activeTarget.resistances ?? {}).filter(([, val]) => Math.abs(val) >= 5);
+  const affixChips = (activeTarget.affixNameKeys?.length
+    ? activeTarget.affixNameKeys.map((key, idx) => ({
+        key,
+        label: getMonsterAffixDisplayName(key, lang, activeTarget.affixNames?.[idx]),
+      }))
+    : (activeTarget.affixNames ?? []).map((af) => ({ key: af, label: af }))
+  ).slice(0, 4);
 
   return (
     <div className={`target-frame panel ${rarityClass}`} aria-live="polite">
       <div className="target-portrait-wrap">
         <img
           src={portraitSrc}
-          alt={activeTarget.name}
+          alt={targetName}
           className="target-portrait"
           onError={() => {
             if (!fallbackIds[activeTarget.templateId]) {
@@ -64,8 +79,12 @@ export function TargetFrame({ lang, target }: Props) {
       </div>
       <div className="target-body">
         <div className="target-heading">
-          <strong className="target-name">{activeTarget.name}</strong>
-          {(isRare || isMagic) && <span className={`target-rarity-badge ${isRare ? "rare" : "magic"}`}>{isRare ? "Rare" : "Magic"}</span>}
+          <strong className="target-name" title={targetName}>{targetName}</strong>
+          {(isRare || isMagic) && (
+            <span className={`target-rarity-badge ${isRare ? "rare" : "magic"}`}>
+              {getRarityLabel(isRare ? "Rare" : "Magic", lang)}
+            </span>
+          )}
           <span className="badge tabular">Lv.{activeTarget.level}</span>
           {activeTarget.isImmuneToDamage && (
             <span className="badge target-immune">
@@ -94,17 +113,20 @@ export function TargetFrame({ lang, target }: Props) {
                 {tServer(lang, activeTarget.rarePackNameKey)}
               </span>
             )}
-            {activeTarget.affixNames?.slice(0, 4).map((af) => (
-              <span key={af} className="target-chip affix">{af}</span>
+            {affixChips.map((af) => (
+              <span key={af.key} className="target-chip affix" title={af.label}>{af.label}</span>
             ))}
-            {activeTarget.activeStatuses?.slice(0, 3).map((st) => (
-              <span key={st.statusId} className="target-chip status">
-                {st.name} {st.remainingSeconds.toFixed(0)}s
-              </span>
-            ))}
+            {activeTarget.activeStatuses?.slice(0, 3).map((st) => {
+              const stName = getStatusDisplayName(st, lang);
+              return (
+                <span key={st.statusId} className="target-chip status" title={stName}>
+                  {stName} {st.remainingSeconds.toFixed(0)}s
+                </span>
+              );
+            })}
             {resists.slice(0, 3).map(([dt, val]) => (
               <span key={dt} className="target-chip resist tabular">
-                {dt} {Math.round(val)}%
+                {getDamageTypeLabel(dt, lang)} {Math.round(val)}%
               </span>
             ))}
           </div>

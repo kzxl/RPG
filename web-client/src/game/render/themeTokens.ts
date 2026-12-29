@@ -123,6 +123,8 @@ export interface BiomeAtmosphereTokens {
   runePulse: string;
   /** Opaque multiply-blend ambient RGB for the half-res dynamic lightmap. */
   ambientLight: string;
+  /** Lit biome footstep/skid dust RGB triplet ("r,g,b"). */
+  dustRgb: string;
 }
 
 export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
@@ -138,7 +140,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(68,54,44,0.42)",
     shallowWaterEdge: "rgba(46,72,78,0.42)",
     runePulse: "rgba(217,106,48,0.26)",
-    ambientLight: "rgb(138,132,126)",
+    ambientLight: "rgb(126,138,154)",
+    dustRgb: "196,178,152",
   },
   glass_march: {
     keyLight: "rgba(232,148,74,0.17)",
@@ -152,7 +155,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(90,62,40,0.44)",
     shallowWaterEdge: "rgba(64,82,76,0.38)",
     runePulse: "rgba(224,154,67,0.28)",
-    ambientLight: "rgb(148,136,122)",
+    ambientLight: "rgb(138,140,148)",
+    dustRgb: "208,186,154",
   },
   frost: {
     keyLight: "rgba(176,226,245,0.13)",
@@ -166,7 +170,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(56,80,98,0.46)",
     shallowWaterEdge: "rgba(86,154,182,0.45)",
     runePulse: "rgba(127,212,255,0.34)",
-    ambientLight: "rgb(130,140,148)",
+    ambientLight: "rgb(128,146,166)",
+    dustRgb: "212,236,248",
   },
   fen: {
     keyLight: "rgba(148,186,96,0.10)",
@@ -180,7 +185,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(48,62,46,0.45)",
     shallowWaterEdge: "rgba(68,108,74,0.50)",
     runePulse: "rgba(143,230,74,0.30)",
-    ambientLight: "rgb(118,128,112)",
+    ambientLight: "rgb(116,134,136)",
+    dustRgb: "178,196,154",
   },
   chasm: {
     keyLight: "rgba(172,110,236,0.14)",
@@ -194,7 +200,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(66,46,96,0.48)",
     shallowWaterEdge: "rgba(92,64,132,0.44)",
     runePulse: "rgba(177,112,245,0.36)",
-    ambientLight: "rgb(112,96,124)",
+    ambientLight: "rgb(108,106,144)",
+    dustRgb: "194,168,228",
   },
   keep: {
     keyLight: "rgba(156,192,220,0.11)",
@@ -208,7 +215,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(62,66,78,0.48)",
     shallowWaterEdge: "rgba(44,72,88,0.44)",
     runePulse: "rgba(62,166,191,0.28)",
-    ambientLight: "rgb(124,126,138)",
+    ambientLight: "rgb(122,132,152)",
+    dustRgb: "194,200,214",
   },
   caldera: {
     keyLight: "rgba(245,122,46,0.18)",
@@ -222,7 +230,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(92,50,34,0.46)",
     shallowWaterEdge: "rgba(148,72,34,0.44)",
     runePulse: "rgba(245,122,46,0.34)",
-    ambientLight: "rgb(122,102,94)",
+    ambientLight: "rgb(122,114,124)",
+    dustRgb: "232,178,142",
   },
   crypt: {
     keyLight: "rgba(96,178,148,0.10)",
@@ -236,7 +245,8 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(38,54,64,0.48)",
     shallowWaterEdge: "rgba(36,88,82,0.48)",
     runePulse: "rgba(46,176,138,0.30)",
-    ambientLight: "rgb(104,102,122)",
+    ambientLight: "rgb(104,114,144)",
+    dustRgb: "168,194,190",
   },
   spear_pass: {
     keyLight: "rgba(210,184,132,0.12)",
@@ -250,30 +260,33 @@ export const BIOME_ATMOSPHERE_TOKENS: Record<string, BiomeAtmosphereTokens> = {
     sanctumBlend: "rgba(70,68,66,0.46)",
     shallowWaterEdge: "rgba(58,76,92,0.42)",
     runePulse: "rgba(199,154,76,0.28)",
-    ambientLight: "rgb(134,132,136)",
+    ambientLight: "rgb(128,138,154)",
+    dustRgb: "212,202,184",
   },
   hub: {
-    keyLight: "rgba(240,194,82,0.16)",
-    keyLightEdge: "rgba(240,194,82,0)",
-    coolFill: "rgba(20,16,12,0.24)",
-    voidMist: "rgba(68,54,36,0.46)",
-    voidMistMid: "rgba(34,26,18,0.22)",
-    windWisp: "rgba(242,208,126,0.20)",
-    skirtTint: "rgba(24,18,12,0.40)",
-    roadBlend: "rgba(104,88,66,0.44)",
-    sanctumBlend: "rgba(116,94,60,0.46)",
+    keyLight: "rgba(150,174,210,0.06)",
+    keyLightEdge: "rgba(150,174,210,0)",
+    coolFill: "rgba(16,22,34,0.34)",
+    voidMist: "rgba(30,38,52,0.52)",
+    voidMistMid: "rgba(18,24,36,0.24)",
+    windWisp: "rgba(168,184,210,0.14)",
+    skirtTint: "rgba(18,18,22,0.42)",
+    roadBlend: "rgba(96,84,68,0.42)",
+    sanctumBlend: "rgba(104,88,64,0.44)",
     shallowWaterEdge: "rgba(58,92,98,0.42)",
-    runePulse: "rgba(240,194,82,0.30)",
-    ambientLight: "rgb(168,154,136)",
+    runePulse: "rgba(240,194,82,0.28)",
+    ambientLight: "rgb(200,210,228)",
+    dustRgb: "194,180,158",
   },
 };
 
 /** Opaque rgb() emitter colors stamped additively into the dynamic lightmap (see lightingLayer.ts). */
 export const LIGHT_COLORS = {
-  playerLantern: "rgb(255,196,128)",
-  brazierFire: "rgb(255,150,64)",
+  playerLantern: "rgb(255,204,142)",
+  brazierFire: "rgb(255,156,68)",
+  brazierTeal: "rgb(88,222,202)",
   magmaEmber: "rgb(240,104,44)",
-  sanctuaryLantern: "rgb(255,214,140)",
+  sanctuaryLantern: "rgb(255,196,124)",
   wardPylon: "rgb(110,214,226)",
   frostLight: "rgb(140,206,255)",
   acidLight: "rgb(150,232,86)",

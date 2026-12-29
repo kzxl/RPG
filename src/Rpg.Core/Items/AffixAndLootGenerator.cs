@@ -65,15 +65,10 @@ public static class AffixAndLootGenerator
         return item;
     }
 
-    public static string BuildGeneratedName(ItemInstance item)
+    public static (RolledAffixInstance? TopPrefix, RolledAffixInstance? TopSuffix) SelectDisplayNameAffixes(ItemInstance item)
     {
-        string baseName = Loc.Key(item.BaseItem.Name);
-        if (item.Rarity == ItemRarity.Unique && !string.IsNullOrEmpty(item.DisplayName))
-            return item.DisplayName;
-
-        // `14` §4 / [D-I02]: Common items show the plain base name; Magic/Rare assemble Highest-Tier Prefix + Base + Highest-Tier Suffix.
-        if (item.Rarity == ItemRarity.Common)
-            return baseName;
+        if (item.Rarity is ItemRarity.Common or ItemRarity.Unique)
+            return (null, null);
 
         var topPrefix = item.Prefixes
             .OrderBy(p => p.TierNumber)
@@ -84,6 +79,21 @@ public static class AffixAndLootGenerator
             .OrderBy(s => s.TierNumber)
             .ThenBy(s => s.AffixId, StringComparer.Ordinal)
             .FirstOrDefault();
+
+        return (topPrefix, topSuffix);
+    }
+
+    public static string BuildGeneratedName(ItemInstance item)
+    {
+        string baseName = Loc.Key(item.BaseItem.Name);
+        if (item.Rarity == ItemRarity.Unique && !string.IsNullOrEmpty(item.DisplayName))
+            return item.DisplayName;
+
+        // `14` §4 / [D-I02]: Common items show the plain base name; Magic/Rare assemble Highest-Tier Prefix + Base + Highest-Tier Suffix.
+        if (item.Rarity == ItemRarity.Common)
+            return baseName;
+
+        var (topPrefix, topSuffix) = SelectDisplayNameAffixes(item);
 
         string pText = topPrefix != null ? Loc.Key(topPrefix.DisplayName) : string.Empty;
         string sText = topSuffix != null ? Loc.Key(topSuffix.DisplayName) : string.Empty;

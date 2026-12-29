@@ -14,25 +14,32 @@
       "id": "VEY_1",
       "voiceCode": "V0",
       "text": "Set the cracked pieces aside; I will sort them by the morning bell.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_veyra.line.vey_1"
     },
     {
       "id": "VEY_2",
       "voiceCode": "V0",
       "text": "A steady heat saves more steel than a hurried hand.",
-      "unlockCondition": null
+      "unlockCondition": null,
+      "textKey": "loc.npc.npc_veyra.line.vey_2"
     },
     {
       "id": "VEY_3",
       "voiceCode": "V0",
       "text": "Steel from the drowned halls arrives pitted and cold. Leave it with me overnight and it will remember its edge.",
-      "unlockCondition": "flag:ACT1_COMPLETE"
+      "unlockCondition": "flag:ACT1_COMPLETE",
+      "textKey": "loc.npc.npc_veyra.line.vey_3"
     },
     {
       "id": "VEY_4",
       "voiceCode": "V0",
-      "text": "The Ossuary King\u0027s guard wore iron older than this camp. I kept one buckle to study the temper.",
-      "unlockCondition": "flag:ACT2_COMPLETE"
+      "text": "The Ossuary King's guard wore iron older than this camp. I kept one buckle to study the temper.",
+      "unlockCondition": "flag:ACT2_COMPLETE",
+      "textKey": "loc.npc.npc_veyra.line.vey_4"
     }
-  ]
+  ],
+  "nameKey": "loc.npc.npc_veyra.name",
+  "titleKey": "loc.npc.npc_veyra.title",
+  "factionKey": "loc.faction.wardens.name"
 }

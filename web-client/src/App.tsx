@@ -7,7 +7,7 @@ import { GameView } from "./components/GameView";
 import { enterMenuAudio } from "./game/gameAudio";
 import { bindAudioUnlock, playSfx } from "./game/soundEngine";
 import { LoadingScreen } from "./components/LoadingScreen";
-import { getSavedLang, hydrateServerLocale, t, type UiLang } from "./i18n/uiText";
+import { getSavedLang, hydrateServerLocale, subscribeServerLocale, t, type UiLang } from "./i18n/uiText";
 
 const AdminConsoleScreen = lazy(() => import("./components/AdminConsoleScreen"));
 
@@ -19,7 +19,23 @@ export function App() {
   const [isFirstGameLogin, setIsFirstGameLogin] = useState(false);
   const [showAdmin, setShowAdmin] = useState(() => window.location.pathname === "/admin");
   const [lang, setLang] = useState<UiLang>(() => getSavedLang());
+  const [, setLocaleRevision] = useState(0);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  useEffect(() => subscribeServerLocale(() => setLocaleRevision((v) => v + 1)), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .getLocale(lang)
+      .then((res) => {
+        if (!cancelled && res?.entries) hydrateServerLocale(lang, res.entries);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [lang]);
 
   useEffect(() => {
     setAuthExpiredHandler(() => {
@@ -78,7 +94,7 @@ export function App() {
   }, []);
 
   if (booting) {
-    return <LoadingScreen progress={null} label={t(lang, "loadingBoot")} />;
+    return <LoadingScreen lang={lang} progress={null} label={t(lang, "loadingBoot")} />;
   }
 
   if (!user) {

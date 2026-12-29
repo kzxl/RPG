@@ -15,6 +15,30 @@ namespace Rpg.Application.Session;
 
 public sealed partial class GameSessionController
 {
+    private Rpg.Application.Contracts.StatusToastArgDto BuildItemToastArg(ItemInstance item)
+        => new(item.DisplayName, null, Rpg.Application.Contracts.GameSnapshotMapper.BuildItemNameParts(item, Catalog));
+
+    private void SetPickedUpItemToast(ItemInstance item, bool stowed)
+    {
+        string msg = stowed
+            ? $"Picked up {item.DisplayName}"
+            : $"Picked up {item.DisplayName} -> Overflow Tray";
+        SetStatusToast(
+            msg,
+            new Rpg.Application.Contracts.StatusToastDto(
+                stowed ? "toast.loot.picked_up" : "toast.loot.picked_up_overflow",
+                [BuildItemToastArg(item)]));
+    }
+
+    private void SetMovingToPickupToast(ItemInstance item)
+    {
+        SetStatusToast(
+            $"Moving to pick up {item.DisplayName}...",
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.loot.moving_to_pickup",
+                [BuildItemToastArg(item)]));
+    }
+
     public bool TryPickupGroundLootAt(System.Numerics.Vector2 worldPos, float radiusMeters = RuntimeConfig.GroundLootClickRadiusMeters, float playerPickupRangeMeters = RuntimeConfig.GroundLootPickupRangeMeters)
     {
         if (GroundLoot.Count == 0) return false;
@@ -37,7 +61,7 @@ public sealed partial class GameSessionController
         if (playerDistSq > playerPickupRangeMeters * playerPickupRangeMeters)
         {
             MoveTargetWorld = entry.WorldPosition;
-            LastStatusToast = $"Moving to pick up {entry.Item.DisplayName}...";
+            SetMovingToPickupToast(entry.Item);
             return true;
         }
 
@@ -45,9 +69,7 @@ public sealed partial class GameSessionController
         bool stowed = Inventory.TryAddItem(entry.Item);
         BumpBuildVersion();
         RecordAudioVfx("SFX_LOOT_PICKUP");
-        LastStatusToast = stowed
-            ? $"Picked up {entry.Item.DisplayName}"
-            : $"Picked up {entry.Item.DisplayName} -> Overflow Tray";
+        SetPickedUpItemToast(entry.Item, stowed);
         return true;
     }
 
@@ -61,7 +83,7 @@ public sealed partial class GameSessionController
         if (playerDistSq > playerPickupRangeMeters * playerPickupRangeMeters)
         {
             MoveTargetWorld = entry.WorldPosition;
-            LastStatusToast = $"Moving to pick up {entry.Item.DisplayName}...";
+            SetMovingToPickupToast(entry.Item);
             return true;
         }
 
@@ -69,9 +91,7 @@ public sealed partial class GameSessionController
         bool stowed = Inventory.TryAddItem(entry.Item);
         BumpBuildVersion();
         RecordAudioVfx("SFX_LOOT_PICKUP");
-        LastStatusToast = stowed
-            ? $"Picked up {entry.Item.DisplayName}"
-            : $"Picked up {entry.Item.DisplayName} -> Overflow Tray";
+        SetPickedUpItemToast(entry.Item, stowed);
         return true;
     }
 
@@ -81,13 +101,11 @@ public sealed partial class GameSessionController
         if (item == null) return false;
         bool stowed = Inventory.TryAddItem(item);
         RecordAudioVfx("SFX_LOOT_PICKUP");
-        LastStatusToast = stowed
-            ? $"Picked up {item.DisplayName}"
-            : $"Picked up {item.DisplayName} -> Overflow Tray";
+        SetPickedUpItemToast(item, stowed);
         return true;
     }
 
-    public ItemInstance? TryClaimNearestLoot(float rangeMeters = RuntimeConfig.GroundLootPickupRangeMeters, ItemRarity minRarity = ItemRarity.Common, string? lootFilterMode = null)
+    public ItemInstance? TryClaimNearestLoot(float rangeMeters = RuntimeConfig.GroundLootPickupRangeMeters, ItemRarity minRarity = ItemRarity.Common, string? lootFilterMode = null, Func<Guid, bool>? canClaimItem = null)
     {
         if (GroundLoot.Count == 0) return null;
         float rSq = rangeMeters * rangeMeters;
@@ -97,6 +115,7 @@ public sealed partial class GameSessionController
         for (int i = 0; i < GroundLoot.Count; i++)
         {
             var item = GroundLoot[i].Item;
+            if (canClaimItem != null && !canClaimItem(item.InstanceId)) continue;
             if (currencyOnly)
             {
                 if (!IsPriorityLoot(item)) continue;
@@ -146,7 +165,9 @@ public sealed partial class GameSessionController
             ?? Inventory.OverflowItems.FirstOrDefault(i => i.InstanceId == itemInstanceId);
         if (item == null)
         {
-            LastStatusToast = "Item not found in satchel.";
+            SetStatusToast(
+                "Item not found in satchel.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.item.not_in_satchel"));
             return new EquipValidationResult(false, "Item not found in satchel.");
         }
 
@@ -154,7 +175,7 @@ public sealed partial class GameSessionController
         var res = Equipment.TryEquip(item, Player, Events);
         if (!res.Success)
         {
-            LastStatusToast = res.Reason;
+            SetStatusToast(res.Reason, BuildEquipFailureToast(item, res.Reason));
             return res;
         }
 
@@ -162,7 +183,9 @@ public sealed partial class GameSessionController
         ReturnDisplacedToInventory(before);
 
         BumpBuildVersion();
-        LastStatusToast = $"Equipped {item.DisplayName}";
+        SetStatusToast(
+            $"Equipped {item.DisplayName}",
+            new Rpg.Application.Contracts.StatusToastDto("toast.item.equipped", [BuildItemToastArg(item)]));
         return res;
     }
 
@@ -173,33 +196,53 @@ public sealed partial class GameSessionController
     public int AutoEquipBest()
     {
         float health = Player.Health, mana = Player.Mana, shield = Player.EnergyShield;
-        var equippedNames = new List<string>();
+        var equippedItems = new List<ItemInstance>();
         for (int pass = 0; pass < 4; pass++)
         {
-            int before = equippedNames.Count;
-            AutoEquipPass(equippedNames);
-            if (equippedNames.Count == before) break;
+            int before = equippedItems.Count;
+            AutoEquipPass(equippedItems);
+            if (equippedItems.Count == before) break;
         }
 
         Player.Health = MathF.Min(health, Player.Derived.MaxHealth);
         Player.Mana = MathF.Min(mana, Player.Derived.MaxMana);
         Player.EnergyShield = MathF.Min(shield, Player.Derived.MaxEnergyShield);
 
-        var distinctNames = equippedNames.Distinct().ToList();
-        if (distinctNames.Count == 0)
+        var distinctItems = equippedItems
+            .GroupBy(i => i.DisplayName, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .ToList();
+        if (distinctItems.Count == 0)
         {
-            LastStatusToast = "Already wearing your best gear.";
+            SetStatusToast(
+                "Already wearing your best gear.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.item.already_best_gear"));
             return 0;
         }
 
         BumpBuildVersion();
-        LastStatusToast = distinctNames.Count == 1
-            ? $"Equipped {distinctNames[0]}"
-            : $"Equipped {distinctNames.Count} items: {string.Join(", ", distinctNames)}";
-        return distinctNames.Count;
+        if (distinctItems.Count == 1)
+        {
+            SetStatusToast(
+                $"Equipped {distinctItems[0].DisplayName}",
+                new Rpg.Application.Contracts.StatusToastDto("toast.item.equipped", [BuildItemToastArg(distinctItems[0])]));
+        }
+        else
+        {
+            string namesJoined = string.Join(", ", distinctItems.Select(i => i.DisplayName));
+            var itemToasts = distinctItems
+                .Select(i => new Rpg.Application.Contracts.StatusToastDto("toast.common.literal", [BuildItemToastArg(i)]))
+                .ToList();
+            SetStatusToast(
+                $"Equipped {distinctItems.Count} items: {namesJoined}",
+                new Rpg.Application.Contracts.StatusToastDto(
+                    "toast.item.equipped_many",
+                    [new(distinctItems.Count.ToString()), new(namesJoined, Items: itemToasts)]));
+        }
+        return distinctItems.Count;
     }
 
-    private void AutoEquipPass(List<string> equippedNames)
+    private void AutoEquipPass(List<ItemInstance> equippedItems)
     {
         var candidates = Inventory.Items.Select(p => p.Item)
             .Concat(Inventory.OverflowItems)
@@ -238,7 +281,7 @@ public sealed partial class GameSessionController
             if (!res.Success) continue;
             Inventory.RemoveItem(item.InstanceId);
             ReturnDisplacedToInventory(before);
-            equippedNames.Add(item.DisplayName);
+            equippedItems.Add(item);
             bestScore = ScoreBuildPower();
         }
     }
@@ -272,7 +315,9 @@ public sealed partial class GameSessionController
         if (removed == null) return false;
         Inventory.TryAddItem(removed);
         BumpBuildVersion();
-        LastStatusToast = $"Unequipped {removed.DisplayName}";
+        SetStatusToast(
+            $"Unequipped {removed.DisplayName}",
+            new Rpg.Application.Contracts.StatusToastDto("toast.item.unequipped", [BuildItemToastArg(removed)]));
         return true;
     }
 
@@ -313,24 +358,32 @@ public sealed partial class GameSessionController
 
     public CraftingActionResult CraftItemWithOrb(Guid itemInstanceId, CurrencyOrbType orb)
     {
+        string orbCanonicalId = CurrencyAliasResolver.TryResolveCanonicalId(orb.ToString(), out var cid) ? cid : orb.ToString();
+        string orbNameKey = $"loc.cur.{orbCanonicalId.ToLowerInvariant()}.name";
+        string orbDisplayName = CurrencyAliasResolver.GetDisplayName(orbCanonicalId);
+
         int available = CurrencyStash.GetValueOrDefault(orb, 0);
         if (available <= 0)
         {
-            LastStatusToast = $"No {orb} Orbs remaining in stash.";
+            SetStatusToast(
+                $"No {orb} Orbs remaining in stash.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.craft.no_orb", [new(orbDisplayName, orbNameKey)]));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
         var item = FindOwnedItem(itemInstanceId, out bool isEquipped);
         if (item == null)
         {
-            LastStatusToast = "Target item not found.";
+            SetStatusToast(
+                "Target item not found.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.item.target_not_found"));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
         var result = HybridCraftingAndComponentSystem.ApplyCurrencyOrb(item, orb, Catalog.Affixes.Values.ToList(), Rng, Catalog.ItemRules.CraftingRules);
         if (!result.Success)
         {
-            LastStatusToast = result.Message;
+            SetStatusToast(result.Message, BuildOrbFailureToast(item, orb, orbDisplayName, orbNameKey, result.Message, Catalog.ItemRules.CraftingRules));
             return result;
         }
 
@@ -346,36 +399,54 @@ public sealed partial class GameSessionController
         Events.Publish(new Rpg.Core.Events.CombatEvent(Rpg.Core.Events.CombatEventKind.ItemCrafted, Player.Id, Guid.Empty, RefId: orb.ToString()));
         foreach (var grant in Quests.RecordProgress(Rpg.Core.World.QuestObjectiveKind.CraftItem, orb.ToString(), 1, playerLevel: Progression.Level))
             ApplyQuestRewards(grant);
-        LastStatusToast = result.Message;
+        string rarityStr = item.Rarity.ToString();
+        SetStatusToast(
+            result.Message,
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.craft.applied_orb",
+                [new(orbDisplayName, orbNameKey), BuildItemToastArg(item), new(rarityStr, $"toast.rarity.{rarityStr.ToLowerInvariant()}")]));
         return result;
     }
 
     public CraftingActionResult AttachComponentToItem(Guid itemInstanceId, string componentId)
     {
+        string compKey = $"loc.cmp.{componentId.ToLowerInvariant()}.name";
         int available = ComponentStash.GetValueOrDefault(componentId, 0);
         if (available <= 0)
         {
-            LastStatusToast = $"No {componentId} component remaining in stash.";
+            string compLabel = Catalog.Components.TryGetValue(componentId, out var missingComp) ? missingComp.Name : componentId;
+            SetStatusToast(
+                $"No {componentId} component remaining in stash.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.craft.no_component", [new(compLabel, compKey)]));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
         if (!Catalog.Components.TryGetValue(componentId, out var component))
         {
-            LastStatusToast = $"Unknown component {componentId}.";
+            SetStatusToast(
+                $"Unknown component {componentId}.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.craft.unknown_component", [new(componentId)]));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
         var item = FindOwnedItem(itemInstanceId, out bool isEquipped);
         if (item == null)
         {
-            LastStatusToast = "Target item not found.";
+            SetStatusToast(
+                "Target item not found.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.item.target_not_found"));
             return new CraftingActionResult(false, LastStatusToast);
         }
 
         var result = HybridCraftingAndComponentSystem.AttachComponent(item, component);
         if (!result.Success)
         {
-            LastStatusToast = result.Message;
+            string slotStr = item.BaseItem.Slot.ToString();
+            SetStatusToast(
+                result.Message,
+                new Rpg.Application.Contracts.StatusToastDto(
+                    "toast.craft.component_wrong_slot",
+                    [new(component.Name, compKey), new(slotStr, $"loc.slot.{slotStr.ToLowerInvariant()}")]));
             return result;
         }
 
@@ -391,7 +462,11 @@ public sealed partial class GameSessionController
         Events.Publish(new Rpg.Core.Events.CombatEvent(Rpg.Core.Events.CombatEventKind.ItemCrafted, Player.Id, Guid.Empty, RefId: componentId));
         foreach (var grant in Quests.RecordProgress(Rpg.Core.World.QuestObjectiveKind.CraftItem, componentId, 1, playerLevel: Progression.Level))
             ApplyQuestRewards(grant);
-        LastStatusToast = result.Message;
+        SetStatusToast(
+            result.Message,
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.craft.socketed",
+                [new(component.Name, compKey), BuildItemToastArg(item)]));
         return result;
     }
 
@@ -423,7 +498,7 @@ public sealed partial class GameSessionController
 
     private void GrantRandomOrbAndComponent(int orbCount = 1, int componentCount = 1, bool allowMythic = false)
     {
-        var grantedLabels = new List<string>();
+        var grants = new List<(int Count, string Name, string Key)>();
         Catalog.DropTables.TryGetValue(Rpg.Content.DropTableCatalogFactory.IdCurrencyPool, out var currencyTable);
         Catalog.DropTables.TryGetValue(Rpg.Content.DropTableCatalogFactory.IdComponentPool, out var componentTable);
 
@@ -434,11 +509,15 @@ public sealed partial class GameSessionController
                 : null)
                 ?? AffixAndLootGenerator.RollCurrencyOrb(Rng, WorldMap.CurrentEndgameTier);
             CurrencyStash[orb] = CurrencyStash.GetValueOrDefault(orb, 0) + 1;
-            string curLabel = CurrencyAliasResolver.GetDisplayName(orb.ToString());
-            grantedLabels.Add($"+1 {curLabel}");
+            var (curLabel, curKey) = ResolveStashRewardLabelAndKey(orb.ToString());
+            grants.Add((1, curLabel, curKey));
             if (orb is CurrencyOrbType.Chaos or CurrencyOrbType.Exalted)
             {
-                AddFloatingNumber($"+1 {curLabel}", Player.Position, isCritical: true, isDot: false, isImmune: false);
+                AddFloatingNumber(
+                    $"+1 {curLabel}",
+                    Player.Position,
+                    isCritical: true, isDot: false, isImmune: false,
+                    structured: new Rpg.Application.Contracts.StatusToastDto("float.loot_grant", [new("1"), new(curLabel, curKey)]));
             }
         }
 
@@ -452,14 +531,18 @@ public sealed partial class GameSessionController
                 ?? AffixAndLootGenerator.RollComponentId(Rng, compKeys, WorldMap.EffectiveMonsterLevel, allowMythic);
             if (string.IsNullOrEmpty(cid)) continue;
             ComponentStash[cid] = ComponentStash.GetValueOrDefault(cid, 0) + 1;
-            string compName = Catalog.Components.TryGetValue(cid, out var cDef) ? cDef.Name : cid;
-            grantedLabels.Add($"+1 {compName}");
-            AddFloatingNumber($"+1 {compName}", Player.Position, isCritical: false, isDot: true, isImmune: false);
+            var (compName, compKey) = ResolveStashRewardLabelAndKey(cid);
+            grants.Add((1, compName, compKey));
+            AddFloatingNumber(
+                $"+1 {compName}",
+                Player.Position,
+                isCritical: false, isDot: true, isImmune: false,
+                structured: new Rpg.Application.Contracts.StatusToastDto("float.loot_grant", [new("1"), new(compName, compKey)]));
         }
 
-        if (grantedLabels.Count > 0)
+        if (grants.Count > 0)
         {
-            LastStatusToast = $"Loot: {string.Join(", ", grantedLabels)}";
+            SetLootGrantToast(grants);
         }
     }
 
@@ -477,6 +560,8 @@ public sealed partial class GameSessionController
     public ItemTooltipModel BuildTooltip(ItemInstance item)
     {
         Equipment.EquippedItems.TryGetValue(item.BaseItem.Slot, out var equipped);
+        if (equipped != null && equipped.InstanceId == item.InstanceId)
+            equipped = null;
         return TooltipBuilder.BuildItemTooltip(item, equipped, Player, Catalog.Affixes);
     }
 
@@ -542,10 +627,13 @@ public sealed partial class GameSessionController
         string normalized = flaskName.Trim();
         if (!AllowedFlaskNames.Contains(normalized)) return false;
 
+        string flaskKey = $"loc.flask.{normalized.ToLowerInvariant()}.name";
         if (FlaskCooldownUntil.TryGetValue(normalized, out double readyAt) && Clock.ElapsedSeconds < readyAt)
         {
             double rem = readyAt - Clock.ElapsedSeconds;
-            LastStatusToast = $"{normalized} Flask on cooldown ({rem:F1}s)";
+            SetStatusToast(
+                $"{normalized} Flask on cooldown ({rem:F1}s)",
+                new Rpg.Application.Contracts.StatusToastDto("toast.flask.cooldown", [new(normalized, flaskKey), new($"{rem:F1}")]));
             return false;
         }
 
@@ -553,7 +641,9 @@ public sealed partial class GameSessionController
             charges = MaxFlaskCharges;
         if (charges <= 0)
         {
-            LastStatusToast = $"{normalized} Flask empty — defeat enemies or visit the Wellspring.";
+            SetStatusToast(
+                $"{normalized} Flask empty — defeat enemies or visit the Wellspring.",
+                new Rpg.Application.Contracts.StatusToastDto("toast.flask.empty", [new(normalized, flaskKey)]));
             return false;
         }
 
@@ -575,7 +665,11 @@ public sealed partial class GameSessionController
         }
         FlaskCharges[normalized] = charges - 1;
         FlaskCooldownUntil[normalized] = Clock.ElapsedSeconds + MathF.Max(0.5f, cooldownSeconds);
-        LastStatusToast = $"[{normalized} Flask Active ({charges - 1}/{MaxFlaskCharges} charges, {cooldownSeconds:F0}s CD)]";
+        SetStatusToast(
+            $"[{normalized} Flask Active ({charges - 1}/{MaxFlaskCharges} charges, {cooldownSeconds:F0}s CD)]",
+            new Rpg.Application.Contracts.StatusToastDto(
+                "toast.flask.active",
+                [new(normalized, flaskKey), new((charges - 1).ToString()), new(MaxFlaskCharges.ToString()), new($"{cooldownSeconds:F0}")]));
         return true;
     }
 }

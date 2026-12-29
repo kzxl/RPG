@@ -175,8 +175,14 @@ public sealed class MonsterEntity
     public float OutOfRangeSeconds { get; set; }
     public float NoLosSeconds { get; set; }
     public float ChaseStuckSeconds { get; set; }
+    public float ChaseBestDist { get; set; } = float.PositiveInfinity;
+    public Vector2 ChaseLastGoal { get; set; }
+    public bool HasChaseLastGoal { get; set; }
     public float ReturnElapsedSeconds { get; set; }
     public float ReturnStuckSeconds { get; set; }
+    public float ReturnBestDist { get; set; } = float.PositiveInfinity;
+    public Vector2 ReturnLastTarget { get; set; }
+    public bool HasReturnLastTarget { get; set; }
     public int EntityIndex { get; init; }
     public MonsterSkillEntry? PendingSkill { get; set; }
     public List<string> AppliedModIds { get; } = [];
@@ -392,6 +398,8 @@ public sealed class MonsterEntity
         OutOfRangeSeconds = 0f;
         NoLosSeconds = 0f;
         ChaseStuckSeconds = 0f;
+        ChaseBestDist = float.PositiveInfinity;
+        HasChaseLastGoal = false;
         ReAggroCooldownUntilSeconds = -1.0;
 
         if (State == MonsterAiState.Idle)
@@ -471,8 +479,12 @@ public sealed class MonsterEntity
         OutOfRangeSeconds = 0f;
         NoLosSeconds = 0f;
         ChaseStuckSeconds = 0f;
+        ChaseBestDist = float.PositiveInfinity;
+        HasChaseLastGoal = false;
         ReturnElapsedSeconds = 0f;
         ReturnStuckSeconds = 0f;
+        ReturnBestDist = float.PositiveInfinity;
+        HasReturnLastTarget = false;
         ClearBreadcrumbs();
     }
 }

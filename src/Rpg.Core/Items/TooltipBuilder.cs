@@ -6,6 +6,15 @@ using Rpg.Core.Stats;
 
 namespace Rpg.Core.Items;
 
+public sealed record TooltipSubMessage(
+    string MessageKey,
+    IReadOnlyList<TooltipMessageArg>? Args = null);
+
+public sealed record TooltipMessageArg(
+    string Value,
+    string? Key = null,
+    IReadOnlyList<TooltipSubMessage>? Items = null);
+
 public sealed record TooltipLine(
     string Text,
     string ColorHex,
@@ -16,7 +25,9 @@ public sealed record TooltipLine(
     int? Tier = null,
     string? Scope = null,
     string? RollRange = null,
-    bool IsAugmented = false);
+    bool IsAugmented = false,
+    string? MessageKey = null,
+    IReadOnlyList<TooltipMessageArg>? MessageArgs = null);
 
 public sealed record ItemTooltipModel
 {
@@ -49,28 +60,50 @@ public static class TooltipBuilder
                 MathF.Abs(local.MinDmg - item.BaseItem.MinDamage) > 0.05f ||
                 MathF.Abs(local.MaxDmg - item.BaseItem.MaxDamage) > 0.05f ||
                 MathF.Abs(local.Aps - item.BaseItem.AttackSpeed) > 0.005f;
+            string minStr = $"{local.MinDmg:F0}";
+            string maxStr = $"{local.MaxDmg:F0}";
+            string apsStr = $"{local.Aps:F2}";
+            string critStr = $"{item.BaseItem.CritChance:F1}";
             lines.Add(new TooltipLine(
-                $"Damage: {local.MinDmg:F0}–{local.MaxDmg:F0}  ·  APS: {local.Aps:F2}  ·  Crit: {item.BaseItem.CritChance:F1}%",
+                $"Damage: {minStr}–{maxStr}  ·  APS: {apsStr}  ·  Crit: {critStr}%",
                 weaponAugmented ? "#60a5fa" : "#e2e8f0",
                 Section: "Base",
-                IsAugmented: weaponAugmented));
+                IsAugmented: weaponAugmented,
+                MessageKey: "tip.base.weapon",
+                MessageArgs: [new(minStr), new(maxStr), new(apsStr), new(critStr)]));
         }
 
         if (local.Armour > 0 || local.Evasion > 0 || local.EnergyShield > 0)
         {
             var defenseParts = new List<string>(3);
-            if (local.Armour > 0) defenseParts.Add($"Armour: {local.Armour}");
-            if (local.Evasion > 0) defenseParts.Add($"Evasion: {local.Evasion}");
-            if (local.EnergyShield > 0) defenseParts.Add($"Energy Shield: {local.EnergyShield}");
+            var defenseItems = new List<TooltipSubMessage>(3);
+            if (local.Armour > 0)
+            {
+                defenseParts.Add($"Armour: {local.Armour}");
+                defenseItems.Add(new TooltipSubMessage("tip.base.stat_pair", [new("Armour", "loc.stat.armour"), new(local.Armour.ToString())]));
+            }
+            if (local.Evasion > 0)
+            {
+                defenseParts.Add($"Evasion: {local.Evasion}");
+                defenseItems.Add(new TooltipSubMessage("tip.base.stat_pair", [new("Evasion", "loc.stat.evasion"), new(local.Evasion.ToString())]));
+            }
+            if (local.EnergyShield > 0)
+            {
+                defenseParts.Add($"Energy Shield: {local.EnergyShield}");
+                defenseItems.Add(new TooltipSubMessage("tip.base.stat_pair", [new("Energy Shield", "loc.stat.energy_shield"), new(local.EnergyShield.ToString())]));
+            }
             bool defAugmented =
                 local.Armour > item.BaseItem.Armour ||
                 local.Evasion > item.BaseItem.Evasion ||
                 local.EnergyShield > item.BaseItem.EnergyShield;
+            string joinedDef = string.Join("  ·  ", defenseParts);
             lines.Add(new TooltipLine(
-                string.Join("  ·  ", defenseParts),
+                joinedDef,
                 defAugmented ? "#60a5fa" : "#cbd5e1",
                 Section: "Base",
-                IsAugmented: defAugmented));
+                IsAugmented: defAugmented,
+                MessageKey: "tip.base.defense",
+                MessageArgs: [new(joinedDef, Items: defenseItems)]));
         }
 
         foreach (var imp in item.BaseItem.ImplicitModifiers)
@@ -103,16 +136,21 @@ public static class TooltipBuilder
 
         if (!string.IsNullOrWhiteSpace(item.AttachedComponentId))
         {
+            string compName = item.AttachedComponentName ?? item.AttachedComponentId;
+            string compKey = $"loc.cmp.{item.AttachedComponentId.ToLowerInvariant()}.name";
             lines.Add(new TooltipLine(
-                $"Component: {item.AttachedComponentName ?? item.AttachedComponentId}",
+                $"Component: {compName}",
                 "#34d399",
                 Section: "Component",
-                AffixSlot: "Component"));
+                AffixSlot: "Component",
+                MessageKey: "tip.comp.header",
+                MessageArgs: [new(compName, compKey)]));
             lines.Add(new TooltipLine(
                 "[Gem Socket: Mutates Core Skills (SKL001/004/006)]",
                 "#38bdf8",
                 Section: "Component",
-                AffixSlot: "Component"));
+                AffixSlot: "Component",
+                MessageKey: "tip.comp.gem_socket"));
             foreach (var cmpMod in item.ComponentModifiers)
             {
                 lines.Add(FormatModifierLine(cmpMod, "Component", affixSlot: "Component"));
@@ -120,13 +158,32 @@ public static class TooltipBuilder
         }
 
         var reqParts = new List<string>(4) { $"Lv. {item.BaseItem.RequiredLevel}" };
-        if (item.BaseItem.RequiredStrength > 0) reqParts.Add($"{item.BaseItem.RequiredStrength} STR");
-        if (item.BaseItem.RequiredDexterity > 0) reqParts.Add($"{item.BaseItem.RequiredDexterity} DEX");
-        if (item.BaseItem.RequiredIntelligence > 0) reqParts.Add($"{item.BaseItem.RequiredIntelligence} INT");
+        var reqItems = new List<TooltipSubMessage>(4)
+        {
+            new("tip.req.level", [new(item.BaseItem.RequiredLevel.ToString())])
+        };
+        if (item.BaseItem.RequiredStrength > 0)
+        {
+            reqParts.Add($"{item.BaseItem.RequiredStrength} STR");
+            reqItems.Add(new("tip.req.str", [new(item.BaseItem.RequiredStrength.ToString())]));
+        }
+        if (item.BaseItem.RequiredDexterity > 0)
+        {
+            reqParts.Add($"{item.BaseItem.RequiredDexterity} DEX");
+            reqItems.Add(new("tip.req.dex", [new(item.BaseItem.RequiredDexterity.ToString())]));
+        }
+        if (item.BaseItem.RequiredIntelligence > 0)
+        {
+            reqParts.Add($"{item.BaseItem.RequiredIntelligence} INT");
+            reqItems.Add(new("tip.req.int", [new(item.BaseItem.RequiredIntelligence.ToString())]));
+        }
+        string reqJoined = string.Join(", ", reqParts);
         lines.Add(new TooltipLine(
-            $"Requires {string.Join(", ", reqParts)}",
+            $"Requires {reqJoined}",
             "#94a3b8",
-            Section: "Requirement"));
+            Section: "Requirement",
+            MessageKey: "tip.req.line",
+            MessageArgs: [new(reqJoined, Items: reqItems)]));
 
         string flavorText = (item.Rarity == ItemRarity.Unique || item.IsMonsterInfrequent) ? item.FlavorText : string.Empty;
         if (!string.IsNullOrWhiteSpace(flavorText))
@@ -135,21 +192,38 @@ public static class TooltipBuilder
         }
 
         var diffLines = new List<TooltipLine>();
-        if (currentlyEquippedInSlot != null && character != null)
+        if (currentlyEquippedInSlot != null && character != null &&
+            !ReferenceEquals(currentlyEquippedInSlot, item) &&
+            currentlyEquippedInSlot.InstanceId != item.InstanceId)
         {
             var currentLocal = currentlyEquippedInSlot.GetResolvedLocalStats();
             float newFlatHp = item.GetCharacterModifiers().Where(m => m.Type == ModifierType.Health && m.Mode == ModifierMode.Added).Sum(m => m.Value);
             float oldFlatHp = currentlyEquippedInSlot.GetCharacterModifiers().Where(m => m.Type == ModifierType.Health && m.Mode == ModifierMode.Added).Sum(m => m.Value);
             float hpDelta = newFlatHp - oldFlatHp;
-            if (MathF.Abs(hpDelta) > 0.1f)
+            if (MathF.Abs(hpDelta) >= 0.5f)
             {
-                diffLines.Add(new TooltipLine($"Health: {(hpDelta >= 0 ? "+" : "")}{hpDelta:F0}", hpDelta >= 0 ? "#22c55e" : "#ef4444", Section: "Compare"));
+                string deltaStr = $"{(hpDelta >= 0 ? "+" : "")}{hpDelta:F0}";
+                diffLines.Add(new TooltipLine(
+                    $"Health: {deltaStr}",
+                    hpDelta >= 0 ? "#22c55e" : "#ef4444",
+                    Section: "Compare",
+                    MessageKey: "tip.compare.health",
+                    MessageArgs: [new(deltaStr)]));
             }
 
             if (item.BaseItem.MaxDamage > 0 && currentlyEquippedInSlot.BaseItem.MaxDamage > 0)
             {
                 float dmgDelta = ((local.MinDmg + local.MaxDmg) * 0.5f * local.Aps) - ((currentLocal.MinDmg + currentLocal.MaxDmg) * 0.5f * currentLocal.Aps);
-                diffLines.Add(new TooltipLine($"Weapon DPS: {(dmgDelta >= 0 ? "+" : "")}{dmgDelta:F1}", dmgDelta >= 0 ? "#22c55e" : "#ef4444", Section: "Compare"));
+                if (MathF.Abs(dmgDelta) >= 0.05f)
+                {
+                    string dpsStr = $"{(dmgDelta >= 0 ? "+" : "")}{dmgDelta:F1}";
+                    diffLines.Add(new TooltipLine(
+                        $"Weapon DPS: {dpsStr}",
+                        dmgDelta >= 0 ? "#22c55e" : "#ef4444",
+                        Section: "Compare",
+                        MessageKey: "tip.compare.weapon_dps",
+                        MessageArgs: [new(dpsStr)]));
+                }
             }
         }
 
@@ -196,7 +270,7 @@ public static class TooltipBuilder
     {
         if (string.IsNullOrWhiteSpace(mod.AppliesTo) && mod.Value == 0f)
         {
-            return new TooltipLine("invalid modifier", "#6b7280", "Invalid", Section: section, AffixSlot: affixSlot);
+            return new TooltipLine("invalid modifier", "#6b7280", "Invalid", Section: section, AffixSlot: affixSlot, MessageKey: "tip.mod.invalid");
         }
 
         string color = mod.Mode switch
@@ -210,6 +284,7 @@ public static class TooltipBuilder
         };
 
         string text = FormatNaturalModifierText(mod);
+        var (msgKey, msgArgs) = BuildModifierMessage(mod);
         return new TooltipLine(
             text,
             color,
@@ -220,7 +295,131 @@ public static class TooltipBuilder
             Tier: tier,
             Scope: scope,
             RollRange: rollRange,
-            IsAugmented: string.Equals(scope, "Local", StringComparison.OrdinalIgnoreCase));
+            IsAugmented: string.Equals(scope, "Local", StringComparison.OrdinalIgnoreCase),
+            MessageKey: msgKey,
+            MessageArgs: msgArgs);
+    }
+
+    public static (string MessageKey, IReadOnlyList<TooltipMessageArg> Args) BuildModifierMessage(Modifier mod)
+    {
+        string target = NormalizeTargetLabel(mod.AppliesTo);
+        string? targetKey = ResolveTargetDamageKey(target);
+        bool ratioPct = IsRatioScaled(mod.Type, mod.Mode, mod.Value);
+        string num = FormatNumber(ratioPct ? mod.Value * 100f : mod.Value);
+        string signed = mod.Value >= 0f ? $"+{num}" : num;
+
+        if (mod.Mode is ModifierMode.Increased or ModifierMode.Reduced or ModifierMode.More or ModifierMode.Less)
+        {
+            string absNum = FormatNumber(MathF.Abs(mod.Value) * 100f);
+            string modeSlug = mod.Mode.ToString().ToLowerInvariant();
+            if (mod.Type == ModifierType.DamageMultiplier)
+            {
+                return string.IsNullOrEmpty(target)
+                    ? ($"tip.mod.{modeSlug}", [new(absNum), new("Damage", "loc.stat.damage")])
+                    : ($"tip.mod.{modeSlug}_dmg_type", [new(absNum), new(target, targetKey)]);
+            }
+            var (statFallback, statKey) = ResolveStatLabelAndKey(mod.Type, isPercentMode: true);
+            return ($"tip.mod.{modeSlug}", [new(absNum), new(statFallback, statKey)]);
+        }
+
+        if (ratioPct)
+        {
+            return mod.Type switch
+            {
+                ModifierType.CriticalMultiplier => ("tip.mod.added_pct_stat", [new(signed), new("Critical Strike Multiplier", "loc.stat.crit_mult")]),
+                ModifierType.DamageConversion => string.IsNullOrEmpty(target)
+                    ? ("tip.mod.convert_all", [new(num)])
+                    : ("tip.mod.convert_type", [new(num), new(target, targetKey)]),
+                ModifierType.CooldownReduction => ("tip.mod.cdr", [new(num)]),
+                ModifierType.ResourceCost => ("tip.mod.added_pct_stat", [new(signed), new("Resource Cost", "loc.stat.resource_cost")]),
+                _ => ("tip.mod.added_pct_plain", [new(signed), new(HumanizePascal(mod.Type.ToString()), ResolveStatLabelAndKey(mod.Type, false).Key)])
+            };
+        }
+
+        if (mod.Type == ModifierType.ResistancePenetration)
+        {
+            return string.IsNullOrEmpty(target)
+                ? ("tip.mod.pen_all", [new(signed)])
+                : ("tip.mod.pen_type", [new(signed), new(target, targetKey)]);
+        }
+
+        if (mod.Type == ModifierType.DamageAdded)
+        {
+            return string.IsNullOrEmpty(target)
+                ? ("tip.mod.added_stat", [new(signed), new("Damage", "loc.stat.damage")])
+                : ("tip.mod.added_dmg_type", [new(signed), new(target, targetKey)]);
+        }
+
+        if (mod.Type == ModifierType.CooldownReduction)
+            return ("tip.mod.cdr", [new(num)]);
+
+        if (mod.Type is ModifierType.BlockChance or ModifierType.BlockEffectiveness or ModifierType.AttackSpeed or ModifierType.SpellSpeed)
+        {
+            var (stLabel, stKey) = ResolveStatLabelAndKey(mod.Type, isPercentMode: false);
+            return ("tip.mod.added_pct_plain", [new(signed), new(stLabel, stKey)]);
+        }
+
+        if (mod.Type is ModifierType.CriticalChance or ModifierType.PhysicalResistance or ModifierType.FireResistance
+            or ModifierType.ColdResistance or ModifierType.LightningResistance or ModifierType.AcidResistance
+            or ModifierType.ChaosResistance or ModifierType.AllElementalResistance)
+        {
+            var (stLabel, stKey) = ResolveStatLabelAndKey(mod.Type, isPercentMode: false);
+            return ("tip.mod.added_pct_stat", [new(signed), new(stLabel, stKey)]);
+        }
+
+        var (fallbackLabel, fallbackKey) = ResolveStatLabelAndKey(mod.Type, isPercentMode: false);
+        return ("tip.mod.added_stat", [new(signed), new(fallbackLabel, fallbackKey)]);
+    }
+
+    private static (string Label, string Key) ResolveStatLabelAndKey(ModifierType type, bool isPercentMode) => type switch
+    {
+        ModifierType.DamageMultiplier or ModifierType.DamageAdded => ("Damage", "loc.stat.damage"),
+        ModifierType.AttackSpeed => ("Attack Speed", "loc.stat.attack_speed"),
+        ModifierType.SpellSpeed => ("Cast Speed", "loc.stat.cast_speed"),
+        ModifierType.Health => ("Maximum Health", "loc.stat.health"),
+        ModifierType.Mana => ("Maximum Mana", "loc.stat.mana"),
+        ModifierType.EnergyShield => ("Energy Shield", "loc.stat.energy_shield"),
+        ModifierType.Evasion => ("Evasion", "loc.stat.evasion"),
+        ModifierType.Accuracy => ("Accuracy", "loc.stat.accuracy"),
+        ModifierType.Strength => ("Strength", "loc.stat.strength"),
+        ModifierType.Dexterity => ("Dexterity", "loc.stat.dexterity"),
+        ModifierType.Intelligence => ("Intelligence", "loc.stat.intelligence"),
+        ModifierType.BlockChance => ("Chance to Block", "loc.stat.block_chance"),
+        ModifierType.BlockEffectiveness => ("Block Effectiveness", "loc.stat.block_effectiveness"),
+        ModifierType.CriticalChance => ("Critical Strike Chance", "loc.stat.crit_chance"),
+        ModifierType.CriticalMultiplier => ("Critical Strike Multiplier", "loc.stat.crit_mult"),
+        ModifierType.DamageOverTime => ("Damage over Time", "loc.stat.dot_damage"),
+        ModifierType.DamageOverTimeMultiplier => ("Damage over Time Multiplier", "loc.stat.dot_mult"),
+        ModifierType.ResourceCost => ("Resource Cost", "loc.stat.resource_cost"),
+        ModifierType.CooldownReduction => isPercentMode ? ("Cooldown Recovery", "loc.stat.cooldown_recovery") : ("Cooldown Reduction", "loc.stat.cooldown_reduction"),
+        ModifierType.PhysicalResistance => ("Physical Resistance", "loc.stat.phys_res"),
+        ModifierType.FireResistance => ("Fire Resistance", "loc.stat.fire_res"),
+        ModifierType.ColdResistance => ("Cold Resistance", "loc.stat.cold_res"),
+        ModifierType.LightningResistance => ("Lightning Resistance", "loc.stat.light_res"),
+        ModifierType.AcidResistance => ("Acid Resistance", "loc.stat.acid_res"),
+        ModifierType.ChaosResistance => ("Chaos Resistance", "loc.stat.chaos_res"),
+        ModifierType.AllElementalResistance => ("All Elemental Resistances", "loc.stat.all_ele_res"),
+        ModifierType.ResistancePenetration => ("Resistance Penetration", "loc.stat.res_pen"),
+        _ => (HumanizePascal(type.ToString()), $"loc.stat.{type.ToString().ToLowerInvariant()}")
+    };
+
+    private static string? ResolveTargetDamageKey(string target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return null;
+        return target.Trim().ToLowerInvariant() switch
+        {
+            "physical" => "loc.dmg.physical",
+            "fire" => "loc.dmg.fire",
+            "cold" => "loc.dmg.cold",
+            "lightning" => "loc.dmg.lightning",
+            "acid" => "loc.dmg.acid",
+            "chaos" => "loc.dmg.chaos",
+            "elemental" => "loc.dmg.elemental",
+            "bleed" => "loc.dmg.bleed",
+            "poison" => "loc.dmg.poison",
+            "burn" => "loc.dmg.burn",
+            _ => null
+        };
     }
 
     private static string FormatNaturalModifierText(Modifier mod)

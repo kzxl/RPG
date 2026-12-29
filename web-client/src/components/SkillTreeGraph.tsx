@@ -4,10 +4,15 @@ import type { CatalogResponse, InventoryAndBuildSnapshot } from "../api/types";
 import { getImageUrlForAsset, getSupportUrl } from "../game/assetLoader";
 import {
   getDamageTypeLabel,
+  getFishboneNodeDescription,
+  getFishboneNodeName,
+  getSkillDescription,
   getSkillDisplayName,
+  getSupportDescription,
+  getSupportDisplayName,
   isSupportCompatibleWithSkill,
 } from "../game/displayNames";
-import { type UiLang, t } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, type UiLang, t } from "../i18n/uiText";
 import { PassiveTreeCanvas } from "./PassiveTreeCanvas";
 
 type Passive = CatalogResponse["passiveNodes"][number];
@@ -73,7 +78,7 @@ export function buildFishboneConnectors(nodes: readonly FishboneLayoutNode[], ra
   return out;
 }
 
-function FishboneConnectorMap({ nodes, ranks, label }: { nodes: Fishbone[]; ranks: Record<string, number>; label: string }) {
+function FishboneConnectorMap({ nodes, ranks, label, lang }: { nodes: Fishbone[]; ranks: Record<string, number>; label: string; lang: UiLang }) {
   const connectors = useMemo(() => buildFishboneConnectors(nodes, ranks), [nodes, ranks]);
   if (nodes.length === 0) return null;
   const maxCol = nodes.reduce((m, n) => Math.max(m, n.columnIndex || 0), 0);
@@ -103,7 +108,7 @@ function FishboneConnectorMap({ nodes, ranks, label }: { nodes: Fishbone[]; rank
         const rank = ranks[n.id] ?? 0;
         return (
           <g key={n.id}>
-            <title>{`${n.name} ${rank}/${n.maxRank}`}</title>
+            <title>{`${getFishboneNodeName(n, lang)} ${rank}/${n.maxRank}`}</title>
             <circle
               cx={p.x}
               cy={p.y}
@@ -213,14 +218,14 @@ export function FishboneTreeGraph({
               onClick={() => setCore(id)}
             >
               <img src={getImageUrlForAsset("skill", id)} alt="" className="inline-currency-icon" />
-              <span>{getSkillDisplayName(id, catalog)}</span>
+              <span>{getSkillDisplayName(id, catalog, lang)}</span>
               <span className="char-fishbone-rank-badge">{curRank}/{maxRank}</span>
             </button>
           );
         })}
       </div>
 
-      <FishboneConnectorMap nodes={visible} ranks={ranks} label={getSkillDisplayName(activeCore ?? "", catalog)} />
+      <FishboneConnectorMap nodes={visible} ranks={ranks} label={getSkillDisplayName(activeCore ?? "", catalog, lang)} lang={lang} />
 
       <div className="fishbone-lanes">
         {(["UpperBranch", "CenterTrunk", "LowerBranch"] as const).map((lane) => {
@@ -244,10 +249,12 @@ export function FishboneTreeGraph({
                           : null;
                   const refundReason = rank <= 0 ? t(lang, "noRanksToRefund") : null;
                   const pipCount = Math.min(n.maxRank, 8);
+                  const nodeName = getFishboneNodeName(n, lang);
+                  const nodeDesc = getFishboneNodeDescription(n, lang);
                   return (
                     <article key={n.id} className={`node-card fishbone-card ${rank > 0 ? "allocated" : ""}`}>
                       <div className="char-fishbone-card-head">
-                        <strong className="small-label">{n.name}</strong>
+                        <strong className="small-label">{nodeName}</strong>
                         <span className="badge tabular">{rank}/{n.maxRank}</span>
                       </div>
 
@@ -260,7 +267,7 @@ export function FishboneTreeGraph({
                         ))}
                       </div>
 
-                      <div className="muted tiny-label">{n.description}</div>
+                      <div className="muted tiny-label">{nodeDesc}</div>
 
                       {(parentMissing || exclusiveTaken) && (
                         <div className="char-fishbone-meta">
@@ -332,6 +339,12 @@ export function SkillBarCustomizer({
         const saved = build.skillBar.find((s) => s.slotIndex === slot);
         const draft = drafts[slot] ?? { skill: saved?.skillId ?? "", supports: saved?.supportIds ?? [] };
         const selectedSkillDef = catalog.skills.find((s) => s.id === draft.skill);
+        const selectedSkillName = selectedSkillDef
+          ? getSkillDisplayName(selectedSkillDef.id, catalog, lang)
+          : draft.skill;
+        const selectedSkillDesc = selectedSkillDef
+          ? getSkillDescription(selectedSkillDef.id, catalog, lang)
+          : "";
         const isDirty =
           draft.skill !== (saved?.skillId ?? "") ||
           !sameStringSet(draft.supports, saved?.supportIds ?? []);
@@ -350,7 +363,7 @@ export function SkillBarCustomizer({
                 {draft.skill ? (
                   <img
                     src={getImageUrlForAsset("skill", draft.skill)}
-                    alt={selectedSkillDef?.name ?? draft.skill}
+                    alt={selectedSkillName}
                     className="char-skill-icon"
                   />
                 ) : (
@@ -361,13 +374,13 @@ export function SkillBarCustomizer({
                 className="input skill-select"
                 value={draft.skill}
                 disabled={busy}
-                aria-label={`Skill slot ${slot}`}
+                aria-label={`${t(lang, "keySkill")} ${slot}`}
                 onChange={(e) => {
                   const nextSkillId = e.target.value;
                   const nextSkill = catalog.skills.find((s) => s.id === nextSkillId);
                   const validSupports = draft.supports.filter((supId) => {
                     const sup = catalog.supports.find((x) => x.id === supId);
-                    return sup ? isSupportCompatibleWithSkill(nextSkill, sup).compatible : false;
+                    return sup ? isSupportCompatibleWithSkill(nextSkill, sup, lang).compatible : false;
                   });
                   update(slot, { skill: nextSkillId, supports: validSupports });
                 }}
@@ -376,7 +389,7 @@ export function SkillBarCustomizer({
                 {catalog.skills
                   .filter((s) => build.unlockedSkillIds.includes(s.id))
                   .map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
+                    <option key={s.id} value={s.id}>{getSkillDisplayName(s.id, catalog, lang)}</option>
                   ))}
               </select>
               {isDirty && (
@@ -390,8 +403,8 @@ export function SkillBarCustomizer({
                 onClick={() =>
                   void api
                     .assignSkillSlot(instanceId, slot, draft.skill, draft.supports)
-                    .then((r) => onBuildUpdated(r.build, r.message))
-                    .catch((e: unknown) => onError(e instanceof Error ? e.message : "Unable to save skill slot."))
+                    .then((r) => onBuildUpdated(r.build, formatStatusToast(lang, r.messageStructured, r.message)))
+                    .catch((e: unknown) => onError(formatApiError(lang, e, "errSaveSkillSlot")))
                 }
               >
                 {t(lang, "saveSlot")}
@@ -399,25 +412,28 @@ export function SkillBarCustomizer({
             </div>
 
             {selectedSkillDef && (
-              <div className="char-skill-meta-row">
-                <span className="char-skill-dmg-pill">
-                  {getDamageTypeLabel(selectedSkillDef.damageType, lang)}
-                </span>
-                <span className="char-skill-stat">
-                  <span className="muted">{t(lang, "costLabel")}:</span>
-                  <strong>{saved?.skillId === draft.skill ? saved.manaCost : selectedSkillDef.resourceCost}</strong>
-                </span>
-                <span className="char-skill-stat">
-                  <span className="muted">{t(lang, "cooldownLabel")}:</span>
-                  <strong>{(saved?.skillId === draft.skill ? saved.cooldownSeconds : selectedSkillDef.cooldown).toFixed(1)}s</strong>
-                </span>
-                {saved?.skillId === draft.skill && (
-                  <span className="char-skill-stat">
-                    <span className="muted">DPS:</span>
-                    <strong>{Math.round(saved.estimatedDps)}</strong>
+              <>
+                {selectedSkillDesc && <div className="muted tiny-label">{selectedSkillDesc}</div>}
+                <div className="char-skill-meta-row">
+                  <span className="char-skill-dmg-pill">
+                    {getDamageTypeLabel(selectedSkillDef.damageType, lang)}
                   </span>
-                )}
-              </div>
+                  <span className="char-skill-stat">
+                    <span className="muted">{t(lang, "costLabel")}:</span>
+                    <strong>{saved?.skillId === draft.skill ? saved.manaCost : selectedSkillDef.resourceCost}</strong>
+                  </span>
+                  <span className="char-skill-stat">
+                    <span className="muted">{t(lang, "cooldownLabel")}:</span>
+                    <strong>{(saved?.skillId === draft.skill ? saved.cooldownSeconds : selectedSkillDef.cooldown).toFixed(1)}s</strong>
+                  </span>
+                  {saved?.skillId === draft.skill && (
+                    <span className="char-skill-stat">
+                      <span className="muted">DPS:</span>
+                      <strong>{Math.round(saved.estimatedDps)}</strong>
+                    </span>
+                  )}
+                </div>
+              </>
             )}
 
             <div className="char-skill-links-head">
@@ -430,14 +446,16 @@ export function SkillBarCustomizer({
                 .filter((s) => build.unlockedSupportIds.includes(s.id))
                 .map((sup) => {
                   const checked = draft.supports.includes(sup.id);
-                  const compat = isSupportCompatibleWithSkill(selectedSkillDef, sup);
+                  const compat = isSupportCompatibleWithSkill(selectedSkillDef, sup, lang);
                   const disabled = busy || (!checked && (draft.supports.length >= 3 || !compat.compatible));
+                  const supName = getSupportDisplayName(sup.id, catalog, lang);
+                  const supDesc = getSupportDescription(sup.id, catalog, lang);
                   return (
                     <button
                       key={sup.id}
                       type="button"
                       disabled={disabled}
-                      title={compat.compatible ? sup.name : compat.reason}
+                      title={compat.compatible ? (supDesc ? `${supName} — ${supDesc}` : supName) : compat.reason}
                       className={`support-toggle-btn ${checked ? "active" : ""} ${!compat.compatible ? "incompatible" : ""}`}
                       onClick={() =>
                         update(slot, {
@@ -449,7 +467,7 @@ export function SkillBarCustomizer({
                       }
                     >
                       <img src={getSupportUrl(sup.id)} alt="" className="support-mini-icon" />
-                      <span>{sup.name}</span>
+                      <span>{supName}</span>
                     </button>
                   );
                 })}

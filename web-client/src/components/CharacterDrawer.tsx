@@ -12,13 +12,14 @@ import {
   Swords,
   X,
 } from "lucide-react";
-import { api, ApiError } from "../api/client";
-import type { CatalogResponse, InventoryAndBuildSnapshot, PlayerTickDto } from "../api/types";
+import { api } from "../api/client";
+import type { CatalogResponse, InventoryAndBuildSnapshot, PlayerTickDto, StatusToastDto } from "../api/types";
 import { getHeroPortraitUrl } from "../game/assetLoader";
 import { computeCombatSummary, computeXpProgress } from "../game/characterStatsView";
+import { getCurrencyDisplayName } from "../game/currencyDisplay";
 import { getArchetypeLabel, getAreaDisplayName, getQuestStatusLabel } from "../game/displayNames";
 import { useDialogA11y } from "../hooks/useDialogA11y";
-import { t, type UiLang } from "../i18n/uiText";
+import { formatApiError, formatStatusToast, t, tServer, type UiLang } from "../i18n/uiText";
 import { BestiaryCodexPanel } from "./BestiaryCodexPanel";
 import type { StoryChapterDef } from "../game/story/actChapters";
 import { CharacterStatsTab } from "./CharacterStatsTab";
@@ -73,14 +74,16 @@ export function CharacterDrawer({
 
   useDialogA11y(panelRef, onClose, !dualMode);
 
-  async function run(fn: () => Promise<{ message: string; build: InventoryAndBuildSnapshot }>) {
+  async function run(
+    fn: () => Promise<{ message: string; messageStructured?: StatusToastDto | null; build: InventoryAndBuildSnapshot }>
+  ) {
     setBusy(true);
     setError(null);
     try {
       const res = await fn();
-      onBuildUpdated(res.build, res.message);
+      onBuildUpdated(res.build, formatStatusToast(lang, res.messageStructured, res.message));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Action failed.");
+      setError(formatApiError(lang, err, "errActionFailed"));
     } finally {
       setBusy(false);
     }
@@ -96,21 +99,35 @@ export function CharacterDrawer({
     setError(null);
     try {
       let latestBuild: InventoryAndBuildSnapshot | null = null;
-      let latestMessage = "";
+      let latestToast = "";
       for (const entry of entries) {
         const res = await api.allocateAttribute(instanceId, entry.attr, entry.points);
         latestBuild = res.build;
-        latestMessage = res.message;
+        latestToast = formatStatusToast(lang, res.messageStructured, res.message);
       }
       if (latestBuild) {
         const summaryToast =
           entries.length === 1
-            ? latestMessage
-            : `Allocated ${entries.map((e) => `+${e.points} ${e.attr.toUpperCase()}`).join(", ")}.`;
+            ? latestToast
+            : entries
+                .map((e) =>
+                  formatStatusToast(
+                    lang,
+                    {
+                      messageKey: "toast.attr.allocated",
+                      args: [
+                        { value: String(e.points) },
+                        { value: e.attr.toUpperCase() },
+                      ],
+                    },
+                    `+${e.points} ${e.attr.toUpperCase()}`
+                  )
+                )
+                .join(" · ");
         onBuildUpdated(latestBuild, summaryToast);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Action failed.");
+      setError(formatApiError(lang, err, "errActionFailed"));
     } finally {
       setBusy(false);
     }
@@ -119,7 +136,7 @@ export function CharacterDrawer({
   const d = build.derivedStats;
   const summary = useMemo(() => computeCombatSummary(build), [build]);
   const xpProgress = computeXpProgress(livePlayer);
-  const areaLabel = getAreaDisplayName(build.currentAreaId, catalog);
+  const areaLabel = getAreaDisplayName(build.currentAreaId, catalog, lang);
   const loreCount = (build.unlockedLoreIds ?? []).length;
   const achCount = (build.unlockedAchievementIds ?? []).length;
 
@@ -271,7 +288,7 @@ export function CharacterDrawer({
 
             <div className="char-quick-vitals">
               <span className="char-quick-kv">
-                <span className="char-quick-kv-label">EHP</span>
+                <span className="char-quick-kv-label">{t(lang, "ehpShort")}</span>
                 <span className="char-quick-kv-val">{summary.effectiveHp}</span>
               </span>
               <span className="char-quick-kv">
@@ -285,7 +302,7 @@ export function CharacterDrawer({
                 <span className="char-quick-kv-val">{summary.physicalDrPct.toFixed(0)}%</span>
               </span>
               <span className="char-quick-kv">
-                <span className="char-quick-kv-label">CRIT</span>
+                <span className="char-quick-kv-label">{t(lang, "critShort")}</span>
                 <span className="char-quick-kv-val">{d.critChance.toFixed(1)}%</span>
               </span>
             </div>
@@ -454,11 +471,13 @@ export function CharacterDrawer({
                         <div key={q.id} className={`char-quest-card ${statusClass}`}>
                           <div className="drawer-section-head">
                             <strong className={`quest-title ${q.status === "Completed" ? "completed" : ""}`}>
-                              {q.title}
+                              {q.titleKey ? tServer(lang, q.titleKey, q.title) : q.title}
                             </strong>
                             <span className="badge">{getQuestStatusLabel(q.status, lang)}</span>
                           </div>
-                          <div className="muted small-label">{q.summary}</div>
+                          <div className="muted small-label">
+                            {q.summaryKey ? tServer(lang, q.summaryKey, q.summary) : q.summary}
+                          </div>
 
                           {q.objectives.map((obj) => {
                             const ratio =
@@ -470,7 +489,7 @@ export function CharacterDrawer({
                                 <div className="char-quest-obj-head">
                                   <span>
                                     {obj.optional ? `[${t(lang, "optionalTag")}] ` : ""}
-                                    {obj.description}
+                                    {obj.descriptionKey ? tServer(lang, obj.descriptionKey, obj.description) : obj.description}
                                   </span>
                                   <span className={obj.completed ? "quest-obj-done" : "muted"}>
                                     {obj.currentCount}/{obj.requiredCount}
@@ -490,12 +509,12 @@ export function CharacterDrawer({
                             <div className="char-quest-rewards">
                               <span className="badge tabular">+{q.rewardXp} XP</span>
                               {q.rewardFlameDust > 0 && (
-                                <span className="badge tabular">+{q.rewardFlameDust} Dust</span>
+                                <span className="badge tabular">+{q.rewardFlameDust} {getCurrencyDisplayName("CUR_FLAME_DUST", lang)}</span>
                               )}
                               {q.targetAreaId && (
                                 <span className="char-status-pill">
                                   <MapPin size={10} aria-hidden="true" />
-                                  {getAreaDisplayName(q.targetAreaId, catalog)}
+                                  {getAreaDisplayName(q.targetAreaId, catalog, lang)}
                                 </span>
                               )}
                             </div>

@@ -25,7 +25,8 @@ public sealed record SwitchChannelResponse(
     MapTerrainSnapshot MapTerrain,
     WorldTickSnapshot WorldTick,
     InventoryAndBuildSnapshot Build,
-    IReadOnlyList<ChannelChatMessageDto> RecentChat);
+    IReadOnlyList<ChannelChatMessageDto> RecentChat,
+    StatusToastDto? MessageStructured = null);
 
 public sealed record InstanceHealthSummaryDto(int ActiveInstances, int TotalConnectedClients, double AvgTickMs, double MaxTickMs, long TotalDroppedBroadcasts);
 
@@ -308,7 +309,7 @@ public sealed class GameInstanceManager : IHostedService
             _instances.TryGetValue(existingId, out var existingActor))
         {
             if (existingActor.OwnerUserId != userId)
-                return new(false, null, 403, "You do not own this character.");
+                return new(false, null, 403, "You do not own this character.", "err.char.not_owner");
 
             var prep = await existingActor.ExecuteAsync(session =>
             {
@@ -361,7 +362,7 @@ public sealed class GameInstanceManager : IHostedService
             {
                 var switched = await SwitchChannelAsync(userId, existingId, requestedChannelId, ct);
                 if (!switched.Success || switched.Value == null)
-                    return new(false, null, switched.StatusCode, switched.ErrorMessage);
+                    return new(false, null, switched.StatusCode, switched.ErrorMessage, switched.ErrorKey, switched.ErrorArgs);
 
                 var sw = switched.Value;
                 return new(true, new EnterWorldResponse(existingId, sw.MapTerrain, sw.WorldTick, sw.Build, sw.Channel, sw.RecentChat), 200);
@@ -391,7 +392,7 @@ public sealed class GameInstanceManager : IHostedService
 
         var load = await _persistence.LoadCharacterAsync(userId, characterId, ct);
         if (!load.Success || load.Value == null)
-            return new(false, null, load.StatusCode, load.ErrorMessage);
+            return new(false, null, load.StatusCode, load.ErrorMessage, load.ErrorKey, load.ErrorArgs);
 
         var rec = load.Value;
         string targetChannelId = !string.IsNullOrWhiteSpace(requestedChannelId)
@@ -400,7 +401,7 @@ public sealed class GameInstanceManager : IHostedService
 
         var targetDef = _channels.GetDefinition(targetChannelId);
         if (targetDef == null)
-            return new(false, null, 404, $"Channel '{targetChannelId}' not found.");
+            return new(false, null, 404, $"Channel '{targetChannelId}' not found.", "err.channel.not_found", [new(targetChannelId)]);
 
         var session = new GameSessionController(rec.SaveModel.RngState.Seed, initializeStarterLoadout: false, catalog: _catalog)
         {
@@ -416,7 +417,8 @@ public sealed class GameInstanceManager : IHostedService
             targetDef.Id, characterId, userId, rec.Name, rec.Archetype,
             rec.SaveModel.Level, initialArea, isPrivateInstance: false, out var joinedDef, out string joinErr))
         {
-            return new(false, null, joinErr.StartsWith("CHANNEL_FULL", StringComparison.Ordinal) ? 409 : 400, joinErr);
+            bool isFull = joinErr.StartsWith("CHANNEL_FULL", StringComparison.Ordinal);
+            return new(false, null, isFull ? 409 : 400, joinErr, isFull ? "err.channel.full" : "err.channel.join_failed", [new(targetDef.Code), new(targetDef.Name)]);
         }
 
         if (!joinedDef!.Id.Equals(targetDef.Id, StringComparison.OrdinalIgnoreCase))
@@ -484,11 +486,11 @@ public sealed class GameInstanceManager : IHostedService
     {
         var owned = GetOwnedActor(userId, instanceId);
         if (!owned.Success || owned.Value == null)
-            return new(false, null, owned.StatusCode, owned.ErrorMessage);
+            return new(false, null, owned.StatusCode, owned.ErrorMessage, owned.ErrorKey, owned.ErrorArgs);
 
         var targetDef = _channels.GetDefinition(targetChannelId);
         if (targetDef == null)
-            return new(false, null, 404, $"Channel '{targetChannelId}' not found.");
+            return new(false, null, 404, $"Channel '{targetChannelId}' not found.", "err.channel.not_found", [new(targetChannelId)]);
 
         var actor = owned.Value;
         string prevChannelId = actor.ChannelId;
@@ -503,13 +505,14 @@ public sealed class GameInstanceManager : IHostedService
             targetDef.Id, actor.CharacterId, userId, meta.Name, meta.Archetype,
             meta.Level, meta.AreaId, isPrivateInstance: false, out var joinedDef, out string err))
         {
-            return new(false, null, err.StartsWith("CHANNEL_FULL", StringComparison.Ordinal) ? 409 : 400, err);
+            bool isFull = err.StartsWith("CHANNEL_FULL", StringComparison.Ordinal);
+            return new(false, null, isFull ? 409 : 400, err, isFull ? "err.channel.full" : "err.channel.join_failed", [new(targetDef.Code), new(targetDef.Name)]);
         }
 
         await actor.ExecuteAsync(s => { actor.UpdateChannelBinding(joinedDef!.Id, joinedDef.Name); return true; }, ct);
         var binding = await BindActorToAreaAsync(actor, meta.AreaId, meta.Tier, ct: ct);
         if (binding.CooldownRejected)
-            return new(false, null, 429, "A new field instance is on cooldown.");
+            return new(false, null, 429, "A new field instance is on cooldown.", "err.instance.cooldown");
         var result = await actor.ExecuteAsync(s =>
         {
             actor.MarkDirty();
@@ -535,15 +538,16 @@ public sealed class GameInstanceManager : IHostedService
             result.Map,
             result.Tick,
             result.build,
-            chat), 200);
+            chat,
+            new StatusToastDto("toast.channel.switched", [new(joinedDef.Code), new(joinedDef.Name)])), 200);
     }
 
     public ServiceResult<GameInstanceActor> GetOwnedActor(Guid userId, Guid instanceId)
     {
         if (!_instances.TryGetValue(instanceId, out var actor))
-            return new(false, null, 404, "Active game instance not found.");
+            return new(false, null, 404, "Active game instance not found.", "err.instance.not_found");
         if (actor.OwnerUserId != userId)
-            return new(false, null, 403, "You do not own this game instance.");
+            return new(false, null, 403, "You do not own this game instance.", "err.instance.not_owner");
         return new(true, actor, 200);
     }
 

@@ -4,7 +4,7 @@
   width: min(740px, 95vw);
 }
 
-.char-drawer-panel.is-wide {
+.char-drawer-panel.is-wide:not(.dual-pane) {
   width: min(1140px, 96vw);
 }
 

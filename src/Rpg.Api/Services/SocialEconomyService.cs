@@ -35,6 +35,7 @@ public sealed record StashItemDto(
     string? AttachedComponentId = null,
     string? MonsterInfrequentId = null,
     IReadOnlyList<TooltipLineDto>? AffixLines = null,
+    ItemNamePartsDto? NameParts = null,
     string? StackMaterialId = null,
     int StackQuantity = 0);
 
@@ -58,6 +59,7 @@ public sealed record MarketListingDto(
     string? AttachedComponentId = null,
     string? MonsterInfrequentId = null,
     IReadOnlyList<TooltipLineDto>? AffixLines = null,
+    ItemNamePartsDto? NameParts = null,
     string? StackMaterialId = null,
     int StackQuantity = 0);
 
@@ -66,13 +68,15 @@ public sealed record PendingPayoutDto(
     string OrbType,
     int Amount,
     string SourceDescription,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    StatusToastDto? SourceStructured = null);
 
 public sealed record EconomyActionResult(
     bool Success,
     string Message,
     int StatusCode,
-    InventoryAndBuildSnapshot? Build = null);
+    InventoryAndBuildSnapshot? Build = null,
+    StatusToastDto? MessageStructured = null);
 
 public sealed record EconomyCurrencyBreakdownDto(
     string CanonicalId,

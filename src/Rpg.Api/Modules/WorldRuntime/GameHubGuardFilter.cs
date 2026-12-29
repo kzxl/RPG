@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 namespace Rpg.Api.Modules.WorldRuntime;
 
 public sealed record HubGuardMetricsDto(long ActiveConnections, long RateLimitedCalls, long RejectedInvalidPayloads);
-public sealed record HubFeedbackDto(string Code, string Message, string Method, int RetryAfterMs = 0);
+public sealed record HubFeedbackDto(string Code, string Message, string Method, int RetryAfterMs = 0, string? MessageKey = null);
 
 public sealed class GameHubGuardFilter : IHubFilter
 {
@@ -47,14 +47,14 @@ public sealed class GameHubGuardFilter : IHubFilter
         }
 
         string method = invocationContext.HubMethodName;
-        (string bucket, int limit, TimeSpan window, bool silent, string error) = method switch
+        (string bucket, int limit, TimeSpan window, bool silent, string error, string errorKey) = method switch
         {
-            "MoveTo" or "ForceMove" => ("movement", 45, TimeSpan.FromSeconds(1), true, "Movement rate limit reached."),
+            "MoveTo" or "ForceMove" => ("movement", 45, TimeSpan.FromSeconds(1), true, "Movement rate limit reached.", "err.hub.movement_rate_limit"),
             "CastSkill" or "CastSkillWithOptions" or "CastSkillOnTarget" or "QuickInteract" or "PickupLoot" or "InteractObject" or "UseExitPortal" or "ReturnToHub" or "ReturnFromHubPortal" or "StopAction" or "UseFlask" or "Respawn"
-                => ("actions", 25, TimeSpan.FromSeconds(1), true, "Action rate limit reached."),
-            "Ping" => ("ping", 5, TimeSpan.FromSeconds(1), true, "Ping throttled."),
-            "SendChat" => ("chat", 5, TimeSpan.FromSeconds(5), false, "Chat rate limit exceeded."),
-            _ => ("default", 60, TimeSpan.FromSeconds(1), false, "Rate limit exceeded.")
+                => ("actions", 25, TimeSpan.FromSeconds(1), true, "Action rate limit reached.", "err.hub.action_rate_limit"),
+            "Ping" => ("ping", 5, TimeSpan.FromSeconds(1), true, "Ping throttled.", "err.hub.ping_throttled"),
+            "SendChat" => ("chat", 5, TimeSpan.FromSeconds(5), false, "Chat rate limit exceeded.", "err.hub.chat_rate_limit"),
+            _ => ("default", 60, TimeSpan.FromSeconds(1), false, "Rate limit exceeded.", "err.rate_limited")
         };
 
         string connId = invocationContext.Context.ConnectionId;
@@ -80,7 +80,7 @@ public sealed class GameHubGuardFilter : IHubFilter
                     try
                     {
                         await invocationContext.Hub.Clients.Caller
-                            .SendAsync("HubFeedback", new HubFeedbackDto("RATE_LIMITED", error, method, (int)window.TotalMilliseconds))
+                            .SendAsync("HubFeedback", new HubFeedbackDto("RATE_LIMITED", error, method, (int)window.TotalMilliseconds, errorKey))
                             .ConfigureAwait(false);
                     }
                     catch (Exception)
